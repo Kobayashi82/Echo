@@ -91,7 +91,7 @@ class Voice:
     def say(self, text: str, style: str | None = "cheerful", seed: int = 0) -> Utterance:
         t0 = time.perf_counter()
         pace = self.pace if self.pace in ("slow", "fast") else None
-        lang = written_in(text, self.language)      # a Spanish sentence is never read with English rules, nor the reverse
+        lang = written_in(text, "en" if self.language == "auto" else self.language)   # never Spanish with English rules
         raw = self.libra.synthesize(text, voice=self.voice, lang=lang, style=style, pace=pace, seed=seed)
         t1 = time.perf_counter()
         sr = self.sample_rate

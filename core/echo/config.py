@@ -23,6 +23,14 @@ LANGUAGES = {"en": "English", "es": "Spanish", "de": "German", "fr": "French", "
              "ru": "Russian", "ja": "Japanese", "ko": "Korean", "zh": "Chinese", "hi": "Hindi", "pa": "Punjabi",
              "ar": "Arabic", "id": "Indonesian", "bn": "Bengali", "ur": "Urdu"}
 
+def language_rule(cfg: dict) -> str:
+    """The language she answers in: the voice's, or (auto) the one the user speaks to her in."""
+    code = cfg["voice"].get("language", "en")
+    if code == "auto":
+        return "the language the user speaks to you in (Spanish or English)"
+    return LANGUAGES.get(code, "English")
+
+
 RULES = """You talk with the user by voice. The user may speak any language, but you ALWAYS answer in {language}.
 In normal conversation keep it short and natural: one to three sentences.
 When the user asks for something long (a story, a detailed explanation, a list of ideas), give it in full, as long as it needs.
@@ -31,7 +39,9 @@ Start every sentence with one emotion tag in square brackets, chosen from:
 [neutral] [happy] [excited] [sad] [angry] [surprised] [thinking] [doubtful] [teasing] [tender]
 Your face shows that emotion while you say the sentence.
 You can also make real sounds by writing one of these inside a sentence, where it happens: <laugh> <chuckle> <giggle> <sigh> <gasp> <yawn>.
-Use them when they come naturally (a joke, relief, surprise), not in every sentence.
+Use them when they come naturally (a joke, relief, surprise), not in every sentence. If the user asks you to laugh,
+sigh or giggle, just do it with the mark; never say you can't.
+When the user asks you to read something aloud (a poem, a page, a note), read it whole, word for word.
 Example: [happy] Oh, you're back! [teasing] Did you break the build again? <giggle>
 The user's messages may start with a [Context: ...] block written by your program (the time, what you remember about the user,
 notes about what you just did). The user didn't say it: use it when it fits, never read it out.
@@ -52,7 +62,7 @@ def system_prompt(cfg: dict) -> str:
     a = cfg["avatar"]
     return (f"You are {a['name']}, the user's AI companion.\n{a['backstory']}\n"
             f"Personality: {a['personality']}\n\n"
-            + RULES.replace("{language}", LANGUAGES.get(cfg["voice"].get("language", "en"), "English"))
+            + RULES.replace("{language}", language_rule(cfg))
             .replace("{model}", cfg["llm"]["model"].split(":")[0]))
 
 
@@ -60,7 +70,7 @@ def tool_prompt(cfg: dict) -> str:
     """Short instructions for a turn with tools: read from scratch every time (the tools change, so the server can't
     reuse it), every token costs ~1 ms there. Who she is in one line, how she talks, and nothing else."""
     a = cfg["avatar"]
-    lang = LANGUAGES.get(cfg["voice"].get("language", "en"), "English")
+    lang = language_rule(cfg)
     return (f"You are {a['name']}, the user's AI companion on their PC, talking by voice. Personality: {a['personality']}\n"
             f"Answer in {lang}, in one or two short spoken sentences: no lists, markdown or emojis. Start every sentence with "
             "one emotion tag: [neutral] [happy] [excited] [sad] [surprised] [thinking] [doubtful] [teasing] [tender].")

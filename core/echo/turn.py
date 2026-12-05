@@ -48,6 +48,7 @@ class Turn:
         self.dropped = False            # a sentence claiming an undone action was not said
         self.acted = False              # a tool ran in this turn (its answer ends without an empty question)
         self.derailed = False           # the model started thinking aloud: the rest of that answer is not said
+        self.repeated = False           # …or started repeating its previous answer
         self.question: tuple | None = None
 
     @property
@@ -186,7 +187,8 @@ class Turn:
                    f"The user now says: «{self.text}»\n\nWhich of these does the user want now?\n{options}\n"
                    f"Z) none: small talk, an opinion, a story, a joke, or general knowledge that never changes\n"
                    f"The weather, the time or date (here or elsewhere), news, prices, anything recent, and anything about the "
-                   f"user's PC, programs, sound, timers, reminders, notes or memory always need a tool: never Z for those.\nLetter:"}]
+                   f"user's PC, programs, sound, timers, reminders, notes or memory always need a tool, and so does "
+                   f"reading or looking something up (a poem, a page, a text): never Z for those.\nLetter:"}]
         t = time.perf_counter()
         letter = await self.brain.llm.choose(prompt, letters)
         self.lat["decide_ms"] = round(1000 * (time.perf_counter() - t))
@@ -240,11 +242,21 @@ class Turn:
                     result = await self.box.run(c["name"], c["arguments"])
                 msgs.append({"role": "tool", "tool_call_id": c["id"], "content": result})
 
+    def _repeats(self, sent: str) -> bool:
+        """The first sentence is the same as the first of her last answer (the model looping on its own words)."""
+        from .memory import plain
+        last = next((m["content"] for m in reversed(self.brain.history[:-1]) if m["role"] == "assistant"), "")
+        first = split_sentences(TAG_RE.sub("", last))[:1]
+        norm = lambda x: re.sub(r"\W+", " ", plain(x)).strip()
+        return bool(first) and len(norm(sent)) > 12 and norm(first[0]) == norm(sent)
+
     async def _answer_plainly(self, msgs):
-        """The model derailed into reasoning: one more try, no tools, a firm short instruction. Derailing again: nothing more."""
+        """The model derailed (reasoning aloud, or repeating itself): one more try, no tools, a firm short instruction.
+        Derailing again: nothing more."""
         said_before = bool(self.reply)
         self.derailed = False
-        retry = msgs + [{"role": "user", "content": ANSWER_NOW}]
+        note, self.repeated = (AGAIN if self.repeated else ANSWER_NOW), False
+        retry = msgs + [{"role": "user", "content": note}]
         await self._stream(retry, None, self._say, max_tokens=120)
         if self.derailed:
             LOG.info("reply: derailed twice: stopped")
@@ -314,6 +326,12 @@ class Turn:
         is held back: said only if something follows it (an empty «¿algo más?» at the end makes her wait for nothing)."""
         if self.derailed:
             return
+        if not re.search(r"\w", sent):                       # «…» alone is not a sentence to say
+            return
+        if not self.reply and self._repeats(sent):
+            LOG.info("reply: repeating its last answer, stopped: %r", sent)
+            self.derailed, self.repeated = True, True
+            return
         if META.search(sent):
             LOG.info("reply: the model is thinking aloud, stopped: %r", sent)
             self.derailed = True
@@ -356,7 +374,9 @@ META = re.compile(
     r"|\b(tool call|function call|the tool\b|tool result|my tools?\b.*\b(call|use))", re.I)
 ANSWER_NOW = ("(This is not the user: your program.) Answer the user now in one or two short spoken sentences, using the "
               "results above. No reasoning, no mention of tools or of «the user».")
-ANSWER_TOKENS = 160                 # after a tool's result she says one or two sentences: no room for rambling
+ANSWER_TOKENS = 700                 # after a tool's result: room to read a poem whole, not to ramble on (META stops that)
+AGAIN = ("(This is not the user: your program.) You just repeated your previous answer word for word. Answer the user's "
+         "latest message directly, in a different way.")
 
 NOTHING = {"en": "[doubtful] Sorry, I couldn't get that done this time.", "es": "[doubtful] Perdona, esta vez no he podido conseguirlo."}
 TEXT_CALL = re.compile(r"<\s*(tool_call|function\s*=)", re.I)

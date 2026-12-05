@@ -370,7 +370,7 @@ class Core:
                 return
             pcm = self.listener.peek()[-16000 * 4:]
             text = await self._transcribe(pcm)
-            if not name_anywhere(text, name)[0]:
+            if not called(text, name)[0]:      # at the start or last after a comma: «…se llama Eco» is talking about her
                 continue
             ref = self.listener.peek_ref(len(pcm))
             played = await self._transcribe(ref) if ref is not None else ""
@@ -706,15 +706,20 @@ class Core:
     def _ack_texts() -> set:
         return {t for d in (ACKS, PREFACES) for opts in d.values() for t in opts}
 
-    def preface(self) -> str:
+    def spoken_lang(self) -> str:
+        """The language of her short fixed lines («¿Sí?», «Un momento»): the voice's, or with «auto» the interface's."""
         lang = self.cfg["voice"].get("language", "en")
+        return self.cfg["ui"].get("language", "es") if lang == "auto" else lang
+
+    def preface(self) -> str:
+        lang = self.spoken_lang()
         options = PREFACES.get(lang, PREFACES["en"])
         self.preface_n = getattr(self, "preface_n", -1) + 1
         return options[self.preface_n % len(options)]
 
     def _prepare_acks(self):
         """Makes the «yes?» of the current voice ahead (on the TTS thread, while nobody is waiting)."""
-        lang = self.cfg["voice"].get("language", "en")
+        lang = self.spoken_lang()
         for text in ACKS.get(lang, ACKS["en"]):
             self._utterance(text, "cheerful")
         for text in PREFACES.get(lang, PREFACES["en"]):
@@ -748,6 +753,7 @@ class Core:
                     self.pending.discard(m.get("id"))
                     self.unplayed.pop(m.get("id"), None)
                 elif t == "text":
+                    LOG.info("user (typed): %r", m["text"])
                     await self.set_attention(0)
                     await self.send({"type": "user_text", "text": m["text"]})
                     await self.start_turn(m["text"], source="text")
@@ -835,7 +841,7 @@ class Core:
                         ids = []
                     await ws.send(json.dumps({"type": "models", "models": ids}))
                 elif t == "voice_test":
-                    lang = self.cfg["voice"].get("language", "en")
+                    lang = self.spoken_lang()
                     await self._say("happy", VOICE_SAMPLES.get(lang, VOICE_SAMPLES["en"]))
                 elif t == "say":
                     await self.interrupt()
@@ -848,7 +854,7 @@ class Core:
 
     async def acknowledge(self):
         """«Yes?» when you only say her name: you know she heard you. Pre-made, so it sounds at once."""
-        lang = self.cfg["voice"].get("language", "en")
+        lang = self.spoken_lang()
         options = ACKS.get(lang, ACKS["en"])
         self.ack_n = getattr(self, "ack_n", -1) + 1
         text = options[self.ack_n % len(options)]
@@ -885,7 +891,7 @@ class Core:
     # ---------- tools: asking first, timers going off, settings
     async def confirm(self, tool, args: dict) -> str | None:
         """Asks before a risky tool, aloud and on screen; «yes», «no», «always» (don't ask again) or None (no answer)."""
-        lang = self.cfg["voice"].get("language", "en")
+        lang = self.spoken_lang()
         what = f"{tool.title.get('es' if lang == 'es' else 'en')}: " + ", ".join(str(v) for v in args.values() if v not in ("", None, 0))
         self.confirming = asyncio.get_running_loop().create_future()
         await self.send({"type": "confirm", "text": what, "tool": tool.name})

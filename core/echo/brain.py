@@ -34,6 +34,7 @@ class Brain:
         self._to_learn: list[tuple[str, str]] = []        # exchanges waiting for a quiet moment to learn from
         self._context = ""                                  # what changes every turn, on the last user message
         self._event: str | None = None                      # what she must tell by herself (a timer went off)
+        self._suffix = ""                                   # the language reminder, after the user's words
         self._load_conversation()
 
     @property
@@ -91,7 +92,7 @@ class Brain:
                 LOG.exception("memory: recall failed")
         # The system prompt and the history stay byte-identical from turn to turn, so the server reuses what it already
         # read (its prompt cache); what changes every turn rides on the last user message only.
-        language = cfgmod.LANGUAGES.get(self.cfg["voice"].get("language", "en"), "English")
+        language = cfgmod.language_rule(self.cfg)
         context = ["Now it is " + datetime.now().strftime("%A, %d %B %Y, %H:%M") + "."]
         where = (self.cfg.get("tools", {}).get("location") or "").strip()
         if where:
@@ -101,7 +102,7 @@ class Brain:
                            " ".join(m["text"] for m in recalled))
             LOG.info("memory: recalled %s", [m["text"] for m in recalled])
         context += notes
-        context.append(f"Answer in {language}, whatever language the user writes in.")     # last: it weighs most
+        self._suffix = f"\n[Answer in {language}.]"          # after the user's words: what comes last weighs most
         self._context = "[Context: " + " ".join(context) + "]"
         return self.prepare_messages(said, keep=self.cfg["llm"]["history_turns"] * 2, event=said is None)
 
@@ -114,7 +115,7 @@ class Brain:
             # something happened (a timer went off): not the user talking, her program asking her to say it now
             msgs.append({"role": "user", "content": self._context + "\n(This is not the user: your program.) " + (self._event or "")})
         else:
-            msgs[-1] = {"role": "user", "content": self._context + "\n" + msgs[-1]["content"]}
+            msgs[-1] = {"role": "user", "content": self._context + "\n" + msgs[-1]["content"] + self._suffix}
         return msgs
 
     def _last(self, n: int) -> list[dict]:
