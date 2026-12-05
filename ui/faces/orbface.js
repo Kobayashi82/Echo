@@ -28,7 +28,7 @@ float rim(float a, float k) {
 // the mouth's middle line (the emotion's curve) and how far it opens there (the voice, rippling along it)
 float mouthMid(float x) { float e = x / uM.x; return uM.y + uM.z * (1. - e * e) - uM.z * .5; }
 float mouthOpen(float x) {
-  float u = x / uM.x * .5 + .5, env = pow(max(0., sin(clamp(u, 0., 1.) * PI)), .8);
+  float u = x / uM.x * .5 + .5, env = pow(max(0., sin(clamp(u, 0., 1.) * PI)), .6);
   return uM.w * env * (1. + .14 * sin(u * uW.y * .5 + uW.x) + .08 * sin(u * uW.y - uW.z));
 }
 
@@ -60,6 +60,9 @@ void main() {
       body *= .45 + 1.1 * fres;
       body += c1 * .4 * fres * fres;
       body *= 1. + uEn * .35 + uThink * .35;
+      // her voice: soft waves of light rising from the centre
+      body += c2 * uEn * .3 * pow(max(0., sin(r * 11. - uTime * 7.)), 6.) * (1. - r) * (.5 + n);
+      body += c1 * uEn * .12 * exp(-r * r * 4.);
       // glass: a soft highlight up left, the bottom a little darker
       float hl = smoothstep(.5, .0, length((p - vec2(-.38, -.5)) * vec2(1., 1.6)));
       body += vec3(.9, .95, 1.) * hl * .18;

@@ -240,9 +240,12 @@ let face = null, faceId = null, state = "loading", cfg = null, ws = null, muted 
 let fading = [];                                 // the face going away, while the new one fades in
 async function useFace(id) {
   if (!FACES[id] || faceId === id) return;
-  const old = face; faceId = id;
-  try { face = await FACES[id](); }
-  catch (e) { console.error(e); $("err").textContent = t("err.webgl"); face = old; return; }
+  faceId = id;
+  let made;
+  try { made = await FACES[id](); }
+  catch (e) { console.error(e); $("err").textContent = t("err.webgl"); return; }
+  if (faceId !== id) { made.destroy(); return; }          // another face was asked for meanwhile
+  const old = face; face = made;
   if (mode === "desktop") { face.scale = face.desktopScale ?? 1.6; face.bg = 0; }
   face.canvas.style.opacity = 0;
   requestAnimationFrame(() => requestAnimationFrame(() => face.canvas.style.opacity = 1));
@@ -251,7 +254,8 @@ async function useFace(id) {
     old.canvas.style.opacity = 0; fading.push(old);
     setTimeout(() => { old.destroy(); fading = fading.filter(f => f !== old); }, 900);
   }
-  face.setState(state === "loading" ? "idle" : state, stateSince); face.resize();
+  face.setState(faceState(), stateSince); face.resize();
+  try { localStorage.echoFace = id; } catch {}
 }
 
 // the face looks attentive while she is listening, or waiting for you after being called / after answering
@@ -261,7 +265,8 @@ setInterval(() => {
   if (performance.now() / 1000 >= attentionUntil) attention = false;
   showState();
 }, 250);
-function faceState() { return state === "idle" && attention ? "listening" : state; }
+// loading: her rings turn as if thinking (she is waking up); no core: at rest
+function faceState() { return state === "idle" && attention ? "listening" : state === "loading" ? "thinking" : state === "offline" ? "idle" : state; }
 function showState() {
   face?.setState(faceState(), stateSince);
   const calm = state === "idle" && !attention && cfg?.mic?.mode !== "open";
@@ -292,7 +297,7 @@ function connect() {
     for (let i = 0; i < 8; i++) setTimeout(() => send({ type: "time", t0: Date.now() / 1000 }), 300 + i * 250);
     setTimeout(() => send({ type: "clock", offset_ms: Math.round(coreClock.offset * 1000), rtt_ms: Math.round(coreClock.rtt * 1000) }), 2600);
   };
-  ws.onclose = () => { $("st").textContent = t("st.connecting"); setTimeout(connect, 1500); };
+  ws.onclose = () => { if (state !== "loading") { state = "offline"; face?.setState("idle"); } $("st").textContent = t("st.connecting"); setTimeout(connect, 1500); };
   ws.onmessage = ev => onMsg(JSON.parse(ev.data));
 }
 const send = m => ws?.readyState === 1 && ws.send(JSON.stringify(m));
@@ -542,6 +547,8 @@ window.__echo = {
   fps() { const r = this.frames / ((performance.now() - this.t0) / 1000); this.frames = 0; this.t0 = performance.now(); return Math.round(r); },
 };
 
+// her face from the start, the last one shown here, while the core answers
+useFace((() => { try { return localStorage.echoFace; } catch {} })() || "orb");
 connect();
 let last = performance.now(), lastHue = "";
 // frames that come late (the GPU busy with her model, a slow device): draw fewer pixels; back up when it is calm
