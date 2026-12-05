@@ -213,8 +213,12 @@ class Turn:
         calls = 0
         for rnd in range(MAX_ROUNDS + 1):
             schemas = self.box.schemas(at_hand) if rnd < MAX_ROUNDS and calls < MAX_CALLS else None
-            text, tool_calls = await self._stream(msgs, schemas, self._say, required=rnd == 0 and schemas is not None,
-                                                  max_tokens=None if rnd == 0 else ANSWER_TOKENS)
+            if rnd == 0 and schemas is not None:
+                text, tool_calls = await self._first_round(msgs, schemas, at_hand[0])
+                if tool_calls is None:
+                    return
+            else:
+                text, tool_calls = await self._stream(msgs, schemas, self._say, max_tokens=ANSWER_TOKENS)
             if self.derailed:
                 await self._answer_plainly(msgs)
                 return
@@ -238,6 +242,44 @@ class Turn:
                     calls += 1
                     result = await self.box.run(c["name"], c["arguments"])
                 msgs.append({"role": "tool", "tool_call_id": c["id"], "content": result})
+
+    async def _first_round(self, msgs, schemas, chosen) -> tuple[str, list | None]:
+        """The round that must call a tool. What the model writes in it is not said as it comes: Bonsai sometimes
+        writes «I've sent play to AIMP» instead of calling (even with tool_choice=required), and that must never be
+        heard. No call: once more with only the chosen tool; still none: what it wrote goes through the usual checks
+        (claims, thinking aloud), and the request is kept in data/tool_text.jsonl to study. (None, None): the turn is over."""
+        held: list = []
+
+        async def hold(emo, sent):
+            held.append((emo, sent))
+        text, calls = await self._stream(msgs, schemas, hold, required=True)
+        if calls:
+            return text, calls
+        LOG.warning("tools: wrote instead of calling a tool: %r", text[:200])
+        self._keep_failed(msgs, schemas, text)
+        again: list = []
+
+        async def hold_again(emo, sent):
+            again.append((emo, sent))
+        text, calls = await self._stream(msgs, [chosen.schema()], hold_again, required=True)
+        if calls:
+            LOG.info("tools: called on the second try: %s", [c["name"] for c in calls])
+            return text, calls
+        LOG.warning("tools: no call on the second try either: %r", text[:200])
+        for emo, sent in held:
+            await self._say(emo, sent)
+        if self.derailed:
+            await self._answer_plainly(msgs)
+        return "", None
+
+    @staticmethod
+    def _keep_failed(msgs, schemas, text):
+        """The last few tool turns where the model wrote instead of calling, for finding out why."""
+        from . import store
+        try:
+            store.append_jsonl("tool_text.jsonl", {"t": store.now(), "messages": msgs, "tools": [s["function"]["name"] for s in schemas], "text": text})
+        except Exception as e:
+            LOG.warning("tools: couldn't keep the failed request: %s", e)
 
     def _wrong_language(self, sent: str) -> bool:
         """Her first sentence is clearly in the other of Spanish/English (the conversation dragged the model along)."""

@@ -543,6 +543,64 @@ def _app_name(app_id: str) -> str:
     return "Firefox" if a.upper() == "308046B0AF4A39CB" else a
 
 
+class _Aimp:
+    """AIMP through its own remote API (it doesn't tell Windows what it plays): window messages for orders and state,
+    shared memory for the track. Constants from AIMP's apiRemote (also used by pyaimp)."""
+    WM_COMMAND, WM_PROPERTY = 0x400 + 0x75, 0x400 + 0x77
+    PLAY, PLAYPAUSE, PAUSE, STOP, NEXT, PREV = 13, 14, 15, 16, 17, 18
+    STATE = 0x40
+
+    def __init__(self, hwnd):
+        self.hwnd = hwnd
+
+    @staticmethod
+    def find():
+        import ctypes
+        h = ctypes.windll.user32.FindWindowW("AIMP2_RemoteInfo", "AIMP2_RemoteInfo")
+        return _Aimp(h) if h else None
+
+    def _send(self, cmd) -> bool:
+        import ctypes
+        ctypes.windll.user32.SendMessageW(self.hwnd, self.WM_COMMAND, cmd, 0)
+        return True
+
+    def status(self) -> str:
+        import ctypes
+        return {0: "stopped", 1: "paused", 2: "playing"}.get(ctypes.windll.user32.SendMessageW(self.hwnd, self.WM_PROPERTY, self.STATE, 0), "idle")
+
+    def track(self) -> tuple[str, str]:
+        """(title, artist) from AIMP's shared memory (a header of 88 bytes, then album, artist, date, file, genre, title)."""
+        import ctypes
+        import struct
+        k = ctypes.windll.kernel32
+        k.OpenFileMappingW.restype = k.MapViewOfFile.restype = ctypes.c_void_p
+        k.MapViewOfFile.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_size_t]
+        k.UnmapViewOfFile.argtypes = [ctypes.c_void_p]
+        k.CloseHandle.argtypes = [ctypes.c_void_p]
+        h = k.OpenFileMappingW(4, False, "AIMP2_RemoteInfo")
+        if not h:
+            return "", ""
+        v = k.MapViewOfFile(h, 4, 0, 0, 2048)
+        try:
+            raw = ctypes.string_at(v, 2048)
+        finally:
+            k.UnmapViewOfFile(v)
+            k.CloseHandle(h)
+        lens, off, out = struct.unpack_from("<6I", raw, 40), 88, []
+        for n in lens:
+            out.append(raw[off:off + 2 * n].decode("utf-16-le", "ignore") if off + 2 * n <= len(raw) else "")
+            off += 2 * n
+        return out[5], out[1]
+
+    # the same calls as a Windows media session
+    async def try_play_async(self): return self._send(self.PLAY)
+    async def try_pause_async(self): return self._send(self.PAUSE)
+    async def try_toggle_play_pause_async(self): return self._send(self.PLAYPAUSE)
+    async def try_stop_async(self): return self._send(self.STOP)
+    async def try_skip_next_async(self): return self._send(self.NEXT)
+    async def try_skip_previous_async(self): return self._send(self.PREV)
+
+
 def _sessions() -> list[dict]:
     """Every media session: {s, app, title, artist, status}."""
     import asyncio
@@ -562,7 +620,15 @@ def _sessions() -> list[dict]:
                         "title": title, "artist": artist,
                         "status": STATUS.get(int(s.get_playback_info().playback_status), "idle")})
         return out
-    return asyncio.run(go())
+    found = asyncio.run(go())
+    aimp = _Aimp.find()
+    if aimp and not any("aimp" in x["id"] for x in found):
+        try:
+            title, artist = aimp.track()
+            found.append({"s": aimp, "app": "AIMP", "id": "aimp", "title": title, "artist": artist, "status": aimp.status()})
+        except Exception as e:
+            LOG.warning("aimp: %s", e)
+    return found
 
 
 def _matches(x: dict, player: str) -> bool:
