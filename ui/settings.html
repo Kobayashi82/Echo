@@ -47,6 +47,12 @@
 <section data-tab="Escucha">
   <div class="row"><label>Micrófono</label><select id="mic.device"></select></div>
   <div class="row"><label>Escuchar</label><select id="mic.enabled"><option value="true">Sí</option><option value="false">No (solo texto)</option></select></div>
+  <div class="row"><label>Cómo la llamas</label><select id="mic.mode">
+    <option value="hybrid">Híbrido: por su nombre, y después charla unos segundos</option>
+    <option value="wake">Solo por su nombre</option>
+    <option value="open">Charla continua (todo lo que digas es para ella)</option></select></div>
+  <small class="row" style="display:block;opacity:.55">Su nombre al empezar («Echo, …», «Oye Echo, …») o al final tras una coma («…, Echo?»). Decirlo mientras habla la interrumpe.</small>
+  <div class="row"><label>Charla tras responder (s)</label><div class="inline"><input type="range" id="mic.follow_up_s" min="3" max="30" step="1"><output></output></div></div>
   <div class="row"><label>Sensibilidad</label><div class="inline"><input type="range" id="mic.vad_threshold" min="0.2" max="0.9" step="0.05"><output></output></div></div>
   <small class="row" style="display:block;opacity:.55">Más alto = hace falta hablar más claro para que te oiga.</small>
   <div class="row"><label>Pausa que cierra tu turno (ms)</label><div class="inline"><input type="range" id="mic.min_silence_ms" min="300" max="1500" step="50"><output></output></div></div>

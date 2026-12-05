@@ -12,6 +12,7 @@ import logging
 import re
 import subprocess
 import time
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -22,11 +23,51 @@ import websockets
 from . import config as cfgmod
 
 HOST, PORT = "127.0.0.1", 8770
-LOG = logging.getLogger("k-avatar")
+LOG = logging.getLogger("echo")
 TAGS = ["neutral", "happy", "excited", "sad", "angry", "surprised", "thinking", "doubtful", "teasing", "tender"]
 TAG_RE = re.compile(r"\[(\w+)\]")
 END_RE = re.compile(r"([.!?…]+[\"')\]]*)(\s+|$)")
 SOFT_RE = re.compile(r"([,;:—])\s+")
+
+
+# fixed phrases, no AI: they only stop her
+STOP_WORDS = {"stop", "para", "parate", "calla", "callate", "silencio", "basta", "ya", "vale ya", "shut up", "quiet",
+              "enough", "cancel", "cancela", "be quiet", "stop it", "stop talking", "para ya", "dejalo", "nothing", "nada"}
+
+
+def is_stop(text: str) -> bool:
+    w = " ".join(re.findall(r"\w+", "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))))
+    return w in STOP_WORDS
+
+
+GREETINGS = {"hey", "oye", "ok", "okay", "hola", "hi", "hello", "eh", "ey", "oi", "vale", "so"}
+
+
+def sound_key(word: str) -> str:
+    """Rough spelling-independent key, so Parakeet's «Echo», «Eco» or «Ekko» all match the name."""
+    w = "".join(c for c in unicodedata.normalize("NFD", word.lower()) if c.isalpha() and not unicodedata.combining(c))
+    w = re.sub(r"(.)\1+", r"\1", w)
+    w = w.replace("ch", "k").replace("qu", "k").replace("ck", "k")
+    w = re.sub(r"c(?=[aou]|$)", "k", w).replace("q", "k").replace("h", "").replace("y", "i").replace("v", "b").replace("z", "s")
+    return re.sub(r"(.)\1+", r"\1", w)
+
+
+def called(text: str, name: str) -> tuple[bool, str]:
+    """Whether the text starts by calling her (her name, maybe after «hey»/«oye»), and what comes after it."""
+    want = [sound_key(w) for w in re.findall(r"\w+", name)]
+    words = list(re.finditer(r"\w+", text))
+    i = 0
+    while i < len(words) and i < 2 and words[i].group().lower() in GREETINGS:
+        i += 1
+    keys = [sound_key(m.group()) for m in words[i:i + len(want)]]
+    if want and keys == want:
+        end = words[i + len(want) - 1].end()
+        return True, text[end:].lstrip(" ,.!?¡¿;:-").strip()
+    # «¿qué hora es, Echo?»: her name last, after a comma
+    tail = words[-len(want):] if want and len(words) > len(want) else []
+    if tail and [sound_key(m.group()) for m in tail] == want and "," in text[words[-len(want) - 1].end():tail[0].start()]:
+        return True, text[:tail[0].start()].rstrip(" ,").strip() + text[tail[-1].end():].strip()
+    return False, text
 
 
 def clean_text(t: str) -> str:
@@ -53,6 +94,7 @@ class Core:
         self.spoken: list[str] = []        # sentences of the current reply that started playing
         self.current_text = ""             # what she is saying now (for the echo check)
         self.user_speaking = False
+        self.attentive_until = 0.0         # she listens without her name until then (after being called, or replying)
         self.loop: asyncio.AbstractEventLoop | None = None
 
     # ---------- plumbing ----------
@@ -97,6 +139,22 @@ class Core:
         await self.send({"type": "status", "text": "lista"})
         LOG.info("ready")
 
+    # ---------- how she is called ----------
+    # mic.mode: "wake"   only when you start with her name;
+    #           "hybrid" her name, and after she answers she keeps listening a few seconds (mic.follow_up_s);
+    #           "open"   everything you say is for her.
+    # In every mode her name interrupts her while she talks.
+    @property
+    def mode(self) -> str:
+        return self.cfg["mic"].get("mode", "hybrid")
+
+    def attentive(self) -> bool:
+        return self.mode == "open" or time.perf_counter() < self.attentive_until
+
+    async def set_attention(self, seconds: float):
+        self.attentive_until = time.perf_counter() + seconds if seconds > 0 else 0.0
+        await self.send({"type": "attention", "on": seconds > 0, "seconds": seconds})
+
     # ---------- listening (called from the VAD thread) ----------
     def _on_start(self):
         self.user_speaking = True
@@ -104,7 +162,7 @@ class Core:
         self.send_threadsafe({"type": "user_start"})
         if self.state in ("speaking", "thinking"):
             asyncio.run_coroutine_threadsafe(self._maybe_barge_in(), self.loop)
-        elif self.state == "idle":
+        elif self.state == "idle" and self.attentive():
             asyncio.run_coroutine_threadsafe(self.set_state("listening"), self.loop)
 
     def _on_energy(self, e: float):
@@ -124,6 +182,9 @@ class Core:
     async def _maybe_barge_in(self):
         mode = self.cfg["mic"].get("barge_in", "smart")
         if mode == "off":
+            return
+        if self.mode != "open":
+            await self._barge_in_by_name()
             return
         if mode == "smart":
             await asyncio.sleep(0.5)
@@ -149,6 +210,31 @@ class Core:
                     return
         LOG.info("barge-in%s", f": {text!r}" if mode == "smart" else "")
         await self.interrupt()
+
+    async def _barge_in_by_name(self):
+        """While she talks, only her name stops her: look at what you have said so far, a few times."""
+        name = self.cfg["avatar"]["name"]
+        for wait in (0.5, 0.4, 0.5):
+            await asyncio.sleep(wait)
+            if not self.user_speaking or self.state not in ("speaking", "thinking"):
+                return
+            pcm = self.listener.peek()
+            text = await self._transcribe(pcm)
+            yes, _ = called(text, name)
+            if not yes:
+                continue
+            if not self._is_user(text):
+                LOG.info("name heard, but in her own words: %r", text)
+                return
+            ref = self.listener.peek_ref(len(pcm))
+            if ref is not None and self._similar(text, await self._transcribe(ref)) >= self.cfg["mic"].get("echo_text_sim", 0.6):
+                LOG.info("name heard, but it was the PC: %r", text)
+                return
+            LOG.info("barge-in by name: %r", text)
+            await self.interrupt()
+            await self.set_state("listening")
+            await self.set_attention(8)
+            return
 
     def _is_user(self, text: str) -> bool:
         """False when the words are hers: what she is saying now or said earlier in this reply."""
@@ -195,6 +281,26 @@ class Core:
             LOG.info("ignored segment: %r", text)
             if self.state == "listening":
                 await self.set_state("idle")
+            return
+        yes, rest = called(text, self.cfg["avatar"]["name"])
+        if self.mode != "open":
+            if yes:
+                if not rest:                  # just her name: she waits for what you want
+                    LOG.info("called: %r", text)
+                    await self.interrupt()
+                    await self.set_state("listening")
+                    await self.set_attention(8)
+                    return
+            elif busy or not self.attentive():
+                LOG.info("not for her: %r", text)
+                if self.state == "listening":
+                    await self.set_state("idle")
+                return
+        await self.set_attention(0)
+        if is_stop(rest if yes else text):
+            LOG.info("stop: %r", text)
+            await self.interrupt()
+            await self.set_state("idle")
             return
         LOG.info("user: %r (stt %d ms)", text, stt_ms)
         await self.send({"type": "user_text", "text": text, "stt_ms": stt_ms})
@@ -300,6 +406,8 @@ class Core:
             await asyncio.sleep(0.05)
         if tid == self.turn_id:
             await self.set_state("idle")
+            if self.mode == "hybrid":
+                await self.set_attention(self.cfg["mic"].get("follow_up_s", 8))
 
     async def _llm_stream(self, msgs):
         c = self.cfg["llm"]
@@ -362,6 +470,7 @@ class Core:
                 elif t == "playback_ended":
                     self.pending.discard(m.get("id"))
                 elif t == "text":
+                    await self.set_attention(0)
                     await self.send({"type": "user_text", "text": m["text"]})
                     await self.start_turn(m["text"])
                 elif t == "interrupt":

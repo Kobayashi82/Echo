@@ -7,7 +7,11 @@ Todo funciona en local: el reconocimiento de voz, la voz y el LLM (a través de 
 ## Qué hace
 
 - **Conversación por voz.** Escucha el micrófono, detecta cuándo hablas (Silero VAD), lo transcribe con Parakeet v3 y responde en streaming. Empieza a hablar en cuanto tiene la primera frase.
-- **Puedes interrumpirla** hablando mientras responde.
+- **Tres formas de llamarla** (Ajustes › Escucha):
+  - **Híbrido**, el modo por defecto: la llamas por su nombre («Echo, …», «Oye Echo, …» o «…, Echo?») y, cuando termina de responder, sigue escuchando unos segundos sin que repitas el nombre.
+  - **Solo por su nombre.**
+  - **Charla continua**: todo lo que digas es para ella.
+- **Interrumpirla**: di su nombre mientras habla (en charla continua, basta con hablar). «Echo, para» o «calla» la cortan sin pasar por la IA.
 - **No se oye a sí misma ni a lo que suena en el PC.** La cancelación de eco usa Speex con la señal real de los altavoces (loopback WASAPI). Para películas en estéreo, compara además las palabras con lo que suena.
 - **Voz con emociones.** Usa Libra TTS (voz `nina` con efecto anime WORLD). Cada frase lleva una etiqueta de emoción que elige el estilo de la voz y la expresión de la cara.
 - **Dos caras.** Una cara de pantalla (ojos y boca de luz) y un núcleo de energía con cara.
@@ -78,7 +82,8 @@ docs/               protocolo
 
 ## Hoja de ruta
 
-- Palabra de activación y herramientas (al estilo del antiguo asistente de K-Desktop).
-- Interrupción más fiable, sin que se corte sola.
+- Herramientas (al estilo del antiguo asistente de K-Desktop): temporizadores, el tiempo, abrir programas, JSON y MCP.
+- Bajar el volumen de lo demás mientras escucha y habla.
+- Palabra de activación con detector propio (grabando tu voz, como K-Desktop), más rápida que esperar a la transcripción.
 - Varios avatares personalizables (nombre, historia, voz, cara).
 - Servidor web en el propio programa para verla desde el navegador.

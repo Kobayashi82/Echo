@@ -16,6 +16,7 @@ Local AI companion: a face on screen that listens, thinks (external LLM) and tal
 ## Conventions
 - UI text and commit messages are in Spanish. Code, comments and identifiers are in English.
 - The avatar always answers in **English**. The user speaks Spanish or English.
+- Listening modes (`mic.mode`): `wake`, `hybrid` or `open`. `called()` in server.py matches her name by sound, either at the start or after a final comma. Her name interrupts her in every mode. `STOP_WORDS` stop her without the LLM.
 - Every LLM sentence starts with an emotion tag. `STYLE_FOR_EMOTION` in voice.py maps it to a Libra style.
 - `config.save()` stores only the values that differ from `DEFAULTS`. Add new settings to `DEFAULTS`.
 - Avatar identity (name, backstory, personality) lives in `cfg["avatar"]`. Speaking rules live in `config.RULES`.
@@ -35,4 +36,4 @@ Local AI companion: a face on screen that listens, thinks (external LLM) and tal
 - Useful log check: `grep -a "user:\|dropped\|barge\|ignored\|latency" logs/core.log`.
 
 ## Hardware
-RTX 4070 Super 12 GB. Avatar Bonsai (8k ctx) uses about 7.1 GB and Libra about 1.8 GB.
+RTX 4070 Super 12 GB. Bonsai 2.5 is hybrid (1 attention layer in 4): KV is about 35 KB per token. The avatar entry runs at 32k ctx, about 8 GB. Libra uses about 1.8 GB.

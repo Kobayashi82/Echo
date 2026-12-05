@@ -80,7 +80,7 @@ const FACES = {
   screen: async () => new (await import("./faces/screenface.js")).ScreenFace($("face"), speaker),
   orb: async () => new (await import("./faces/orbface.js")).OrbFace($("face"), speaker),
 };
-let face = null, faceId = null, state = "loading", cfg = null, ws = null, muted = false;
+let face = null, faceId = null, state = "loading", cfg = null, ws = null, muted = false, attention = false;
 
 async function useFace(id) {
   if (!FACES[id] || faceId === id) return;
@@ -89,8 +89,13 @@ async function useFace(id) {
   face.setState(state === "loading" ? "idle" : state); face.resize();
 }
 const ST = { loading: "cargando", idle: "en reposo", listening: "escuchando", thinking: "pensando", speaking: "hablando" };
+// the face looks attentive while she is listening, or waiting for you after being called / after answering
+function faceState() { return state === "idle" && attention ? "listening" : state; }
 function showState() {
-  $("st").textContent = muted ? "micro silenciado" : ST[state] || state;
+  face?.setState(faceState());
+  const calm = state === "idle" && !attention && cfg?.mic?.mode !== "open";
+  $("st").textContent = muted ? "micro silenciado" : state === "idle" && attention ? "te escucho"
+    : calm ? `di «${cfg?.avatar?.name || "Echo"}»` : ST[state] || state;
   $("status").classList.toggle("muted", muted);
   $("bg").style.opacity = state === "idle" ? 0.55 : 1;
 }
@@ -106,10 +111,11 @@ const send = m => ws?.readyState === 1 && ws.send(JSON.stringify(m));
 let youTimer;
 async function onMsg(m) {
   switch (m.type) {
-    case "hello": cfg = m.config; showName(); await useFace(cfg.display.face); state = m.state; face?.setState(state); showState(); break;
-    case "config": cfg = m.config; showName(); await useFace(cfg.display.face); shell?.config?.(cfg); break;
+    case "hello": cfg = m.config; showName(); await useFace(cfg.display.face); state = m.state; showState(); break;
+    case "config": cfg = m.config; showName(); await useFace(cfg.display.face); showState(); shell?.config?.(cfg); break;
     case "status": if (state === "loading") $("st").textContent = m.text; break;
-    case "state": state = m.value; face?.setState(state); showState(); break;
+    case "state": state = m.value; showState(); break;
+    case "attention": attention = m.on; showState(); break;
     case "user_energy": face?.setUserEnergy?.(m.value); break;
     case "user_text":
       $("you").textContent = "«" + m.text + "»"; $("you").classList.add("on");

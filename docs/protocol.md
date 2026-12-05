@@ -12,6 +12,7 @@ El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mis
 | `config` | `config` | la configuración cambió |
 | `status` | `text` | mensaje mientras carga (voz, oído, LLM) |
 | `state` | `value`: `loading` `idle` `listening` `thinking` `speaking` | estado del avatar |
+| `attention` | `on`, `seconds` | te escucha sin que digas su nombre (tras llamarla o tras responder, en modo híbrido) |
 | `user_start` | — | has empezado a hablar |
 | `user_energy` | `value` 0..1 | tu volumen mientras escucha (anima la cara) |
 | `user_text` | `text`, `stt_ms`? | lo que has dicho (o escrito) |

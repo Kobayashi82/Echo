@@ -40,7 +40,7 @@ DEFAULTS = {
         "model": "llama-bonsai2.5-27b-ptq1-avatar:nothink",
         "temperature": 0.8,
         "max_tokens": 2000,
-        "history_turns": 12,
+        "history_turns": 20,
         "start_command": r"E:\ProjectAI\LLM\Llama-Swap\Llama-Swap.vbs",
     },
     "avatar": DEFAULT_AVATAR,
@@ -48,6 +48,8 @@ DEFAULTS = {
     "mic": {
         "device": None,            # None = Windows default input
         "enabled": True,
+        "mode": "hybrid",          # wake (only her name) | hybrid (name, then a few seconds of conversation) | open
+        "follow_up_s": 8,          # hybrid: how long she keeps listening after answering
         "vad_threshold": 0.5,
         "min_silence_ms": 600,     # pause that ends your turn
         "min_speech_ms": 250,
