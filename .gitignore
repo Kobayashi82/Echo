@@ -9,3 +9,5 @@ vendor/
 lab/assets/
 lab/audio/
 lab-server.log
+config/
+logs/

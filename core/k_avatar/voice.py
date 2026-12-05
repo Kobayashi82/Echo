@@ -45,6 +45,7 @@ class Voice:
         from .tts import TTS
 
         self.voice, self.pitch, self.formant, self.effect = voice, pitch, formant, effect
+        self.fast_align = True
         self.libra = LibraTTS(str(LIBRA_DIR))
         self.sample_rate = self.libra.sample_rate
         asr = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", str(PARAKEET_DIR), quantization="int8")
@@ -60,7 +61,7 @@ class Voice:
         sr = self.sample_rate
         # effect and alignment in parallel (both CPU; alignment listens to the clean voice)
         fx = self._pool.submit(anime, raw, sr, self.pitch, self.formant) if self.effect else None
-        al = self._pool.submit(self.aligner.visemes, raw, sr, text)
+        al = self._pool.submit(self.aligner.visemes_fast if self.fast_align else self.aligner.visemes, raw, sr, text)
         phonemes, visemes, heard = al.result()
         pcm = fx.result() if fx else raw
         t2 = time.perf_counter()

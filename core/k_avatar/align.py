@@ -110,3 +110,26 @@ class Aligner:
                 phonemes.append((p, round(t * 1000, 1), round((t + dd) * 1000, 1)))
                 t += dd
         return phonemes, to_visemes(phonemes), res.text
+
+
+    def visemes_fast(self, pcm: np.ndarray, sr: int, text: str):
+        """Vowel shapes only (the app takes how open the mouth is from the audio itself): the text's phonemes with
+        Paradee's relative durations, spread over the part of the audio that has sound. ~20 ms, no recognition."""
+        hop = int(sr * 0.01)
+        n = len(pcm) // hop
+        if n == 0:
+            return [], [], ""
+        rms = np.sqrt(np.mean(pcm[: n * hop].reshape(n, hop) ** 2, axis=1))
+        loud = np.nonzero(rms > 0.06 * (rms.max() + 1e-9))[0]
+        if len(loud) == 0:
+            return [], [], ""
+        s, e = loud[0] * 0.01, (loud[-1] + 1) * 0.01
+        wp = self._word_phonemes(text)
+        seq = [(p, d) for _, ph in wp for p, d in ph]
+        total = sum(d for _, d in seq) or 1
+        phonemes, t = [], s
+        for p, d in seq:
+            dd = (e - s) * d / total
+            phonemes.append((p, round(t * 1000, 1), round((t + dd) * 1000, 1)))
+            t += dd
+        return phonemes, to_visemes(phonemes), text

@@ -1,0 +1,360 @@
+"""K-Avatar core: listens, thinks, speaks. WebSocket on 127.0.0.1:8770 (see PROTOCOL.md).
+
+  mic -> echo cancellation -> VAD -> Parakeet -> LLM (streaming) -> sentences -> Libra + effect -> app
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import difflib
+import json
+import logging
+import re
+import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import httpx
+import numpy as np
+import websockets
+
+from . import config as cfgmod
+
+HOST, PORT = "127.0.0.1", 8770
+LOG = logging.getLogger("k-avatar")
+TAGS = ["neutral", "happy", "excited", "sad", "angry", "surprised", "thinking", "doubtful", "teasing", "tender"]
+TAG_RE = re.compile(r"\[(\w+)\]")
+END_RE = re.compile(r"([.!?…]+[\"')\]]*)(\s+|$)")
+SOFT_RE = re.compile(r"([,;:—])\s+")
+
+
+def clean_text(t: str) -> str:
+    t = re.sub(r"[*_#`~>|]", "", t)
+    t = re.sub(r"\s+", " ", t)
+    return t.strip()
+
+
+class Core:
+    def __init__(self):
+        self.cfg = cfgmod.load()
+        self.clients: set = set()
+        self.state = "loading"
+        self.history: list[dict] = []
+        self.tts_pool = ThreadPoolExecutor(1, thread_name_prefix="tts")   # Libra (CUDA graphs) on one thread
+        self.cpu_pool = ThreadPoolExecutor(2, thread_name_prefix="cpu")
+        self.voice = None
+        self.listener = None
+        self.echo = None
+        self.turn = None            # running response task
+        self.turn_id = 0
+        self.utt_seq = 0
+        self.pending: set[int] = set()     # utterances sent and not finished playing
+        self.spoken: list[str] = []        # sentences of the current reply that started playing
+        self.current_text = ""             # what she is saying now (for the echo check)
+        self.user_speaking = False
+        self.loop: asyncio.AbstractEventLoop | None = None
+
+    # ---------- plumbing ----------
+    async def send(self, msg: dict):
+        data = json.dumps(msg)
+        for ws in list(self.clients):
+            try:
+                await ws.send(data)
+            except Exception:
+                self.clients.discard(ws)
+
+    def send_threadsafe(self, msg: dict):
+        if self.loop:
+            asyncio.run_coroutine_threadsafe(self.send(msg), self.loop)
+
+    async def set_state(self, s: str):
+        if s != self.state:
+            self.state = s
+            await self.send({"type": "state", "value": s})
+
+    # ---------- startup ----------
+    async def load(self):
+        await self.send({"type": "status", "text": "cargando voz y oído…"})
+        from .echo import EchoProcessor
+        from .listen import Listener
+        from .voice import Voice
+
+        v = self.cfg["voice"]
+        self.voice = await asyncio.get_running_loop().run_in_executor(
+            self.tts_pool, lambda: Voice(v["name"], v["pitch"], v["formant"], v["effect"]))
+        self.asr = self.voice.asr
+        try:
+            self.echo = EchoProcessor()
+        except Exception as e:
+            LOG.warning("echo cancellation unavailable: %s", e)
+        self.listener = Listener(self.cfg["mic"], self._on_start, self._on_energy, self._on_end, echo=self.echo)
+        self.listener.start()
+        await self.set_state("idle")
+        await self.send({"type": "status", "text": "lista"})
+        LOG.info("ready")
+
+    # ---------- listening (called from the VAD thread) ----------
+    def _on_start(self):
+        self.user_speaking = True
+        self.send_threadsafe({"type": "user_start"})
+        if self.state in ("speaking", "thinking"):
+            asyncio.run_coroutine_threadsafe(self._maybe_barge_in(), self.loop)
+        elif self.state == "idle":
+            asyncio.run_coroutine_threadsafe(self.set_state("listening"), self.loop)
+
+    def _on_energy(self, e: float):
+        self.send_threadsafe({"type": "user_energy", "value": round(e, 3)})
+
+    def _on_end(self, pcm):
+        self.user_speaking = False
+        asyncio.run_coroutine_threadsafe(self._segment(pcm), self.loop)
+
+    async def _maybe_barge_in(self):
+        mode = self.cfg["mic"].get("barge_in", "smart")
+        if mode == "off":
+            return
+        if mode == "smart":
+            await asyncio.sleep(0.45)
+            if not self.user_speaking or self.state not in ("speaking", "thinking"):
+                return
+            text = await self._transcribe(self.listener.peek())
+            if not self._is_user(text):
+                LOG.info("barge-in ignored (echo?): %r", text)
+                return
+        LOG.info("barge-in%s", f": {text!r}" if mode == "smart" else "")
+        await self.interrupt()
+
+    def _is_user(self, text: str) -> bool:
+        words = re.findall(r"\w+", text.lower())
+        if len(words) < 1:
+            return False
+        said = " ".join(re.findall(r"\w+", self.current_text.lower()))
+        ratio = difflib.SequenceMatcher(None, " ".join(words), said).ratio() if said else 0
+        return ratio < 0.6
+
+    async def _transcribe(self, pcm) -> str:
+        if pcm is None or len(pcm) < 1600:
+            return ""
+        return (await asyncio.get_running_loop().run_in_executor(
+            self.cpu_pool, lambda: self.asr.recognize(pcm, sample_rate=16000))).strip()
+
+    async def _segment(self, pcm):
+        if pcm is None:
+            if self.state == "listening":
+                await self.set_state("idle")
+            return
+        t0 = time.perf_counter()
+        busy = self.state in ("speaking", "thinking")
+        if busy and self.cfg["mic"].get("barge_in", "smart") == "off":
+            return
+        text = await self._transcribe(pcm)
+        stt_ms = round(1000 * (time.perf_counter() - t0))
+        if not text or not re.search(r"\w", text) or (busy and not self._is_user(text)):
+            LOG.info("ignored segment: %r", text)
+            if self.state == "listening":
+                await self.set_state("idle")
+            return
+        LOG.info("user: %r (stt %d ms)", text, stt_ms)
+        await self.send({"type": "user_text", "text": text, "stt_ms": stt_ms})
+        await self.start_turn(text, t_user_end=t0, stt_ms=stt_ms)
+
+    # ---------- turns ----------
+    async def interrupt(self):
+        if self.turn and not self.turn.done():
+            self.turn.cancel()
+        if self.pending or self.state == "speaking":
+            await self.send({"type": "stop"})
+        if self.spoken:
+            self.history.append({"role": "assistant", "content": " ".join(self.spoken) + " …"})
+            self.spoken = []
+        self.pending.clear()
+        self.current_text = ""
+
+    async def start_turn(self, text: str, t_user_end: float | None = None, stt_ms: int = 0):
+        await self.interrupt()
+        self.turn_id += 1
+        self.turn = asyncio.create_task(self._respond(text, self.turn_id, t_user_end or time.perf_counter(), stt_ms))
+
+    async def _respond(self, text: str, tid: int, t0: float, stt_ms: int):
+        lat = {"stt_ms": stt_ms}
+        await self.set_state("thinking")
+        self.history.append({"role": "user", "content": text})
+        n = self.cfg["llm"]["history_turns"] * 2
+        msgs = [{"role": "system", "content": self.cfg["personality"]}] + self.history[-n:]
+        q: asyncio.Queue = asyncio.Queue()
+        speaker = asyncio.create_task(self._speak_worker(q, tid, t0, lat))
+        reply = []
+        try:
+            buf, emotion, first = "", "neutral", True
+            async for piece in self._llm_stream(msgs):
+                if "first_token_ms" not in lat:
+                    lat["first_token_ms"] = round(1000 * (time.perf_counter() - t0))
+                buf += piece
+                while True:
+                    m = END_RE.search(buf)
+                    if not m and first and len(buf) > 40:
+                        m = SOFT_RE.search(buf, 25)       # get the first audio out sooner
+                    if not m:
+                        break
+                    sent, buf = buf[: m.end()].strip(), buf[m.end():]
+                    emotion, sent = self._take_tags(sent, emotion)
+                    if sent:
+                        reply.append(f"[{emotion}] {sent}")
+                        await q.put((emotion, sent))
+                        first = False
+            emotion, rest = self._take_tags(buf, emotion)
+            if rest.strip():
+                reply.append(f"[{emotion}] {rest.strip()}")
+                await q.put((emotion, rest.strip()))
+            await q.put(None)
+            await speaker
+            self.history.append({"role": "assistant", "content": " ".join(reply)})
+            self.spoken = []
+            LOG.info("latency %s", lat)
+            await self.send({"type": "latency", **lat})
+        except asyncio.CancelledError:
+            speaker.cancel()
+            raise
+        except Exception as e:
+            speaker.cancel()
+            LOG.exception("turn failed")
+            await self.send({"type": "error", "text": str(e)})
+            await self.set_state("idle")
+
+    def _take_tags(self, s: str, emotion: str):
+        tags = TAG_RE.findall(s)
+        for t in tags:
+            if t.lower() in TAGS:
+                emotion = t.lower()
+        return emotion, clean_text(TAG_RE.sub("", s))
+
+    async def _speak_worker(self, q: asyncio.Queue, tid: int, t0: float, lat: dict):
+        loop = asyncio.get_running_loop()
+        from .voice import STYLE_FOR_EMOTION
+        while True:
+            item = await q.get()
+            if item is None:
+                break
+            emotion, sent = item
+            u = await loop.run_in_executor(self.tts_pool, lambda: self.voice.say(sent, STYLE_FOR_EMOTION.get(emotion, "cheerful")))
+            if tid != self.turn_id:
+                return
+            LOG.info("tts %r: %s", sent[:40], u.timings)
+            self.utt_seq += 1
+            uid = self.utt_seq
+            self.pending.add(uid)
+            pcm16 = (np.clip(u.pcm, -1, 1) * 32767).astype(np.int16).tobytes()
+            if "first_audio_ms" not in lat:
+                lat["first_audio_ms"] = round(1000 * (time.perf_counter() - t0))
+                lat["first_tts_ms"] = u.timings["tts_ms"] + u.timings["post_ms"]
+            await self.send({"type": "utterance", "id": uid, "turn": tid, "emotion": emotion, "text": sent,
+                             "sample_rate": u.sample_rate, "visemes": u.visemes,
+                             "pcm16": base64.b64encode(pcm16).decode()})
+        # wait until everything sent has been played
+        while self.pending and tid == self.turn_id:
+            await asyncio.sleep(0.05)
+        if tid == self.turn_id:
+            await self.set_state("idle")
+
+    async def _llm_stream(self, msgs):
+        c = self.cfg["llm"]
+        body = {"model": c["model"], "messages": msgs, "stream": True,
+                "temperature": c["temperature"], "max_tokens": c["max_tokens"]}
+        await self._ensure_llm()
+        async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=5)) as cli:
+            async with cli.stream("POST", c["url"].rstrip("/") + "/chat/completions", json=body) as r:
+                r.raise_for_status()
+                async for line in r.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    try:
+                        delta = json.loads(data)["choices"][0]["delta"]
+                    except (ValueError, KeyError, IndexError):
+                        continue
+                    if delta.get("content"):
+                        yield delta["content"]
+
+    async def _ensure_llm(self):
+        url = self.cfg["llm"]["url"].rstrip("/") + "/models"
+        async with httpx.AsyncClient(timeout=3) as cli:
+            try:
+                (await cli.get(url)).raise_for_status()
+                return
+            except Exception:
+                pass
+            cmd = self.cfg["llm"].get("start_command")
+            if not cmd or not Path(cmd).exists():
+                raise RuntimeError("El servidor del LLM no responde en " + url)
+            await self.send({"type": "status", "text": "arrancando el LLM…"})
+            subprocess.Popen(["wscript.exe", cmd], cwd=str(Path(cmd).parent))
+            for _ in range(60):
+                await asyncio.sleep(1)
+                try:
+                    (await cli.get(url)).raise_for_status()
+                    return
+                except Exception:
+                    pass
+            raise RuntimeError("El LLM no arrancó")
+
+    # ---------- app messages ----------
+    async def handle(self, ws):
+        self.clients.add(ws)
+        await ws.send(json.dumps({"type": "hello", "state": self.state, "config": self.cfg}))
+        try:
+            async for raw in ws:
+                m = json.loads(raw)
+                t = m.get("type")
+                if t == "playback_started":
+                    for u_text in [m.get("text")]:
+                        if u_text:
+                            self.current_text = u_text
+                            self.spoken.append(u_text)
+                    await self.set_state("speaking")
+                elif t == "playback_ended":
+                    self.pending.discard(m.get("id"))
+                elif t == "text":
+                    await self.send({"type": "user_text", "text": m["text"]})
+                    await self.start_turn(m["text"])
+                elif t == "interrupt":
+                    await self.interrupt(); await self.set_state("idle")
+                elif t == "mute":
+                    if self.listener:
+                        self.listener.muted = bool(m.get("on"))
+                    await self.send({"type": "muted", "value": bool(m.get("on"))})
+                elif t == "get_config":
+                    await ws.send(json.dumps({"type": "config", "config": self.cfg}))
+                elif t == "set_config":
+                    self.cfg = cfgmod.update(self.cfg, m.get("patch", {}))
+                    if self.listener:
+                        self.listener.cfg = self.cfg["mic"]
+                    if self.voice:
+                        v = self.cfg["voice"]
+                        self.voice.voice, self.voice.pitch, self.voice.formant, self.voice.effect = v["name"], v["pitch"], v["formant"], v["effect"]
+                    await self.send({"type": "config", "config": self.cfg})
+                elif t == "clear_history":
+                    self.history.clear()
+        finally:
+            self.clients.discard(ws)
+
+    async def main(self):
+        self.loop = asyncio.get_running_loop()
+        async with websockets.serve(self.handle, HOST, PORT, max_size=32 * 1024 * 1024):
+            LOG.info("listening on ws://%s:%d", HOST, PORT)
+            await self.load()
+            await asyncio.Future()
+
+
+def run():
+    logdir = cfgmod.ROOT / "logs"
+    logdir.mkdir(exist_ok=True)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
+                        handlers=[logging.FileHandler(logdir / "core.log", encoding="utf-8"), logging.StreamHandler()])
+    asyncio.run(Core().main())
+
+
+if __name__ == "__main__":
+    run()
