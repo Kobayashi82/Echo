@@ -580,3 +580,39 @@ function connect() {
   relabel();
   connect();
 })();
+
+// ---- the face cards: each face drawn live (the same code as the screen), going through a few moods and talking now and then
+const PREVIEW_MOODS = [["happy", 0], ["neutral", 1], ["surprised", 0], ["teasing", 1], ["thinking", 0], ["tender", 1], ["excited", 1], ["doubtful", 0]];
+async function facePreviews() {
+  const mods = { screen: () => import("./faces/screenface.js").then(m => m.ScreenFace), orb: () => import("./faces/orbface.js").then(m => m.OrbFace) };
+  const live = [];
+  for (const box of $$(".face-preview")) {
+    const speaker = { speaking: false, energy: 0, weights: { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 } };
+    try {
+      const face = new (await mods[box.dataset.face]())(box, speaker);
+      face.scale = box.dataset.face === "orb" ? 1.3 : 1.95;
+      face.setState("listening");
+      live.push({ box, face, speaker });
+    } catch { box.remove(); }
+  }
+  if (!live.length) return;
+  let last = performance.now();
+  (function loop(now) {
+    requestAnimationFrame(loop);
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    const t = now / 1000, [mood, talks] = PREVIEW_MOODS[Math.floor(t / 2.8) % PREVIEW_MOODS.length];
+    for (const { box, face, speaker } of live) {
+      if (!box.offsetParent) continue;                           // its page isn't showing: nothing to draw
+      if (face.f.emotion !== mood) { face.setEmotion(mood); face.setState(mood === "thinking" ? "thinking" : "listening"); }
+      const r = box.getBoundingClientRect();
+      if (Math.abs(r.width - face.w) > 1 || Math.abs(r.height - face.h) > 1) face.resize();
+      const on = !!talks && t % 2.8 < 2.2;
+      speaker.speaking = on;
+      speaker.energy = on ? Math.max(0, 0.5 + 0.5 * Math.sin(t * 16) * Math.sin(t * 5.1)) : 0;
+      const v = ["aa", "ih", "ou", "ee", "oh"][Math.floor(t * 6) % 5];
+      for (const w in speaker.weights) speaker.weights[w] += ((w === v ? speaker.energy : 0) - speaker.weights[w]) * 0.3;
+      face.update(dt);
+    }
+  })(last);
+}
+facePreviews();

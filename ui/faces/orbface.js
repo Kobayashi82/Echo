@@ -14,9 +14,11 @@ uniform vec2 uTilt;           // eyes' tilt, each side
 uniform vec4 uM;              // mouth: half width, y, curve, waveform amplitude
 uniform vec4 uW;              // waveform: phase, frequency, second phase, how open (vowel)
 uniform float uBlush;
+uniform float uBoot, uShock, uZ, uSpark, uRot;   // HUD starting up, the mood-change wave, sleep Zs, sparks, face tilt
 out vec4 o;
 
-float hist(float x) { x = fract(x) * ${N}.; int i = int(x); return mix(uHist[i], uHist[(i + 1) % ${N}], fract(x)); }
+// the voice history around the rim, mirrored (newest in the middle, oldest at both ends): no seam where they meet
+float hist(float x) { x = abs(fract(x) * 2. - 1.) * ${N - 1}.; int i = int(x); return mix(uHist[i], uHist[min(i + 1, ${N - 1})], fract(x)); }
 // the rim's radius at angle a, for ring k: the recent voice runs around it
 float rim(float a, float k) {
   float u = a / (2. * PI) + uSpin * (mod(k, 2.) > .5 ? -.08 : .08) + k * .17;
@@ -36,7 +38,7 @@ void main() {
   float r = length(p), a = atan(p.y, p.x), px = uPx * 1.3;
   vec3 c1 = hsl2rgb(uHue, 1., .55), c2 = hsl2rgb(uHue + 40., 1., .6), c3 = hsl2rgb(uHue - 30., 1., .5);
   vec3 col = vec3(0.);
-  float w = uWake;
+  float w = uWake, cov = 0.;   // cov: how solid the pixel is (the sphere is glass: mostly opaque on the desktop)
 
   if (r > 1.75) {                      // far from her: only the soft light behind
     if (uBg > .5) col += c1 * .06 * w * exp(-(r - 1.) * 1.2);
@@ -62,7 +64,8 @@ void main() {
       float hl = smoothstep(.5, .0, length((p - vec2(-.38, -.5)) * vec2(1., 1.6)));
       body += vec3(.9, .95, 1.) * hl * .18;
       body *= 1. - .25 * smoothstep(.2, 1., p.y);
-      col += body * w * smoothstep(1. + px, 1. - px, r / rim(a, 0.) );
+      float inS = smoothstep(1. + px, 1. - px, r / rim(a, 0.));
+      col += body * w * inS; cov = inS * (.55 + .4 * w);
     }
 
     // the rim: three thin rings rippling with the voice
@@ -81,12 +84,15 @@ void main() {
       float rr = 1.1 + .14 * h + .03 * sin(uTime * (1. + h) + id);
       vec2 dp = vec2(f * 2. * PI * r / cells, r - rr);
       float tw = .5 + .5 * sin(uTime * (2. + 3. * h) + h * 30.);
-      col += c2 * w * tw * step(.55, h) * (1. + uEn * 2.) * exp(-length(dp) * 90.) * .9;
+      col += c2 * w * tw * step(.55 - .35 * uSpark, h) * (1. + uEn * 2. + uSpark * 1.5) * exp(-length(dp) * 90.) * .9;
     }
 
     // HUD rings: a dashed one, three arcs turning the other way (a bright one runs while she thinks), the ticks
     {
-      float s = .5 + .5 * w;
+      // starting up (waking, the page opening): the rings grow out to their place
+      float boot = 1. - pow(1. - uBoot, 3.), r0 = r;
+      float r = r0 / mix(.6, 1., boot);
+      float s = (.5 + .5 * w) * boot;
       float d1 = abs(r - 1.3) - .0025;
       float dash = step(.4, fract((a / (2. * PI) + uSpin * .03) * 72.));
       col += c1 * s * .55 * dash * smoothstep(px, 0., d1);
@@ -97,16 +103,30 @@ void main() {
       // the runner: an arc of light chasing round while she thinks
       float run = fract(a / (2. * PI) - uTime * .55);
       float tail = smoothstep(.0, .22, run) * step(run, .22);
-      col += c2 * uThink * 1.6 * tail * (smoothstep(px, 0., abs(r - 1.4) - .01) + .3 * exp(-abs(r - 1.4) * 30.));
+      col += c2 * uThink * boot * 1.6 * tail * (smoothstep(px, 0., abs(r - 1.4) - .01) + .3 * exp(-abs(r - 1.4) * 30.));
       float d3 = abs(r - 1.52) - .0015;
       float ta = (a / (2. * PI) + .5) * 120., tick = fract(ta), big = step(mod(floor(ta), 10.), .5);
       col += c1 * s * .28 * step(tick, .18) * smoothstep(px, 0., d3 - big * .012);
       // while you talk to her: the inner ring lights up with your voice
-      col += c2 * uListen * .9 * smoothstep(px, 0., abs(r - 1.3) - .004) * (.4 + .6 * hist(a / (2. * PI) * 2.));
+      col += c2 * uListen * boot * .9 * smoothstep(px, 0., abs(r - 1.3) - .004) * (.4 + .6 * hist(a / (2. * PI) * 2.));
+    }
+
+    // a change of mood: a ring of light leaves the rim
+    if (uShock < 1.) {
+      float rs = 1. + uShock * .85, k = (1. - uShock) * (1. - uShock);
+      col += c2 * w * k * (smoothstep(px, 0., abs(r - rs) - .006) * 1.3 + .35 * exp(-abs(r - rs) * 22.));
+    }
+    // asleep: Zs drift up from her
+    if (uZ > .01) for (int i = 0; i < 2; i++) {
+      float ph = fract(uTime / 3.2 + float(i) * .5);
+      float d = sdZ(p - vec2(.85 + ph * .45, -.95 - ph * .55), .1 + .09 * ph) - .014;
+      vec3 zc = c1 * .8;
+      col += (zc * smoothstep(px, -px, d) * 1.4 + zc * .4 * exp(-max(d, 0.) * 30.)) * uZ * sin(ph * PI);
     }
 
     // the face: two eyes (or happy arcs) and the mouth, white-hot in the plasma's colour
     if (r < 1.) {
+      p = mat2(cos(uRot), -sin(uRot), sin(uRot), cos(uRot)) * p;     // the face leans a little
       vec3 fcol = mix(vec3(1.), c1, .25) * 1.6 * w;
       float dF = 1e3;
       for (int i = 0; i < 2; i++) {
@@ -133,7 +153,7 @@ void main() {
     }
   }
   col = tonemap(col * 1.1);
-  o = vec4(col, clamp(max(col.r, max(col.g, col.b)), 0., 1.));
+  o = vec4(col, clamp(max(max(col.r, max(col.g, col.b)), cov), 0., 1.));
 }`;
 
 export class OrbFace extends GLFace {
@@ -147,7 +167,9 @@ export class OrbFace extends GLFace {
     this.flow = 0;                     // the plasma's own time: faster while she thinks or talks
     this.userE = new Smooth(0); this.userTarget = 0;
     this.think = new Smooth(0); this.en = new Smooth(0);
+    this.sleepy = new Smooth(0); this.spark = new Smooth(0); this.lean = new Smooth(0);
     this.scale = 1; this.bg = 1;
+    this.desktopScale = 1.3;          // on the desktop its rings must fit the window
     this.resize();
   }
   setEmotion(e) { this.f.setEmotion(e); }
@@ -169,20 +191,28 @@ export class OrbFace extends GLFace {
     // the steady turn comes from the shared clock, so screens opened at different times turn alike
     this.extra = (this.extra + dt * (((thinking ? 1.6 : 0) + en * 0.8) * s.energy + 0.15 * (s.energy - 1))) % 1000;
     this.flow += dt * (0.5 + th * 1.2 + en * 1.5) * s.energy;
+    this.extra += dt * (1 - f.sweep) * 6;          // starting up: the rings spin into place
     const spin = t * 0.15 + this.extra;
-    const cx = W / 2, cy = H * 0.46, R = Math.min(W, H) * 0.25 * this.scale * (0.9 + 0.1 * wake) * (1 + en * 0.05 + Math.sin(t * 1.3) * 0.006);
+    const cx = W / 2, cy = H * (this.bg ? 0.46 : 0.5), R = Math.min(W, H) * 0.235 * this.scale * (0.9 + 0.1 * wake) * (1 + en * 0.05 + Math.sin(t * 1.3) * 0.006 + f.pop * 0.05);
     this.cx = cx; this.cy = cy; this.R = R;
     const u = {
       uRes: [this.canvas.width, this.canvas.height], uCenter: [cx * d, cy * d], uR: R * d, uPx: 1 / (R * d),
       uTime: t % 3600, uWake: wake, uHue: s.hue, uEn: en, uThink: th, uSpin: spin % 3600, uBg: this.bg,
       uListen: this.userE.v, uFlow: this.flow % 3600, uHist: this.hist, uBlush: s.blush,
+      uBoot: f.sweep, uShock: Math.min(1, f.kick / 0.9),
     };
+    const idleFor = f.st === "idle" ? f.time - f.stateSince : 0;
+    this.sleepy.to(idleFor > 45 ? 1 : 0, dt, 1.5);
+    u.uZ = this.sleepy.v > 0.6 ? (this.sleepy.v - 0.6) / 0.4 : 0;
+    u.uSpark = this.spark.to(f.emotion === "excited" || f.emotion === "happy" && sp.speaking ? 1 : 0, dt, 0.3);
+    const lean = { doubtful: 0.08, teasing: -0.07, thinking: 0.05, tender: -0.05 }[f.emotion] ?? 0;
+    u.uRot = this.lean.to(lean, dt, 0.35) + f.sway() * 0.025 * s.energy;
     // eyes: soft ellipses (lid = squash), or happy arcs
     const gx = f.gaze.x.v * 0.12, gy = -f.gaze.y.v * 0.1;
     for (const side of [-1, 1]) {
       const i = side < 0 ? 0 : 1;
       const k = s.size * (1 + s.asym * (side > 0 ? 0.12 : -0.05)) * (1 + this.userE.v * 0.1);
-      const lid = Math.min(1, s.lid + f.blink.v);
+      const lid = Math.min(1, s.lid + f.blink.v + this.sleepy.v * 0.6);
       const arc = Math.min(1, s.arc + (side < 0 ? s.wink : 0));
       const ex = side * 0.3 + gx, ey = -0.12 + gy;
       const eh = 0.2 * k * (1 - lid), ew = 0.1 * k;

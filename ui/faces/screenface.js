@@ -14,7 +14,12 @@ uniform float uShine;
 uniform vec2 uMA, uMC, uMB1, uMB2; uniform float uMW, uMOpen;   // mouth: corners, upper and lower control points
 uniform vec4 uD0, uD1, uD2;           // thinking dots: x, y, r, alpha
 uniform vec4 uBl0, uBl1; uniform float uBlush;
+uniform float uRot, uPop, uSweep, uZ, uTear, uStar;   // head tilt, bounce, waking sweep, sleep Zs, tear, sparkles
+uniform vec2 uTearAt;
 out vec4 o;
+
+// a four-pointed glint of light
+float star(vec2 p, float s) { p = abs(p) / s; return exp(-p.x * 9. - p.y * 1.6) + exp(-p.y * 9. - p.x * 1.6) + .6 * exp(-length(p) * 6.); }
 
 // an eye: its distance (lid cut included) and the inside shading
 float eyeD(vec2 p, vec4 E, vec4 L) {
@@ -68,20 +73,25 @@ void main() {
     }
   }
 
+  // the head: tilted a little, bouncing when the mood changes
+  float cr = cos(uRot), sr = sin(uRot);
+  p = mat2(cr, -sr, sr, cr) * p / uPop;
+  px /= uPop;
+
   // eyes, or their happy arcs
-  vec3 face = vec3(0.); float dAll = 1e3;
+  vec3 face = vec3(0.); float dAll = 1e3, cov = 0.;   // cov: how much of the pixel is solid (opaque on the desktop)
   for (int i = 0; i < 2; i++) {
     vec4 E = i == 0 ? uE0 : uE1, L = i == 0 ? uL0 : uL1, A = i == 0 ? uA0 : uA1;
     if (L.w > .01) {
       float d = eyeD(p, E, L);
       float a = smoothstep(px, -px, d) * L.w;
-      face += eyeFill(p, E, L, d, base) * a;
+      face += eyeFill(p, E, L, d, base) * a; cov = max(cov, a);
       face += glow(d, base, L.w);
       dAll = min(dAll, d);
     }
     if (A.w > .01) {
       float d = sdArc(p, A.xy, A.z, -PI * .88, -PI * .12) - .15;
-      face += base * 1.3 * smoothstep(px, -px, d) * A.w + glow(d, base, A.w);
+      face += base * 1.3 * smoothstep(px, -px, d) * A.w + glow(d, base, A.w); cov = max(cov, smoothstep(px, -px, d) * A.w);
       dAll = min(dAll, d);
     }
   }
@@ -108,14 +118,14 @@ void main() {
       in_ += hsl2rgb(uHue - 20., .9, .6) * uWake * .55 * tongue;
       m = mix(m, in_, deep);
     }
-    face += m * a + glow(d, base, 1.);
+    face += m * a + glow(d, base, 1.); cov = max(cov, a);
     dAll = min(dAll, d);
   }
 
   // thinking: three dots drifting above, to the side she looks at
   for (int i = 0; i < 3; i++) {
     vec4 D = i == 0 ? uD0 : i == 1 ? uD1 : uD2;
-    if (D.w > .001) { float d = sdCircle(p - D.xy, D.z); face += (base2 * 1.2 * smoothstep(px, -px, d) + glow(d, base2, .8)) * D.w; }
+    if (D.w > .001) { float d = sdCircle(p - D.xy, D.z); face += (base2 * 1.2 * smoothstep(px, -px, d) + glow(d, base2, .8)) * D.w; cov = max(cov, smoothstep(px, -px, d) * D.w); }
   }
   // blush
   if (uBlush > .01) for (int i = 0; i < 2; i++) {
@@ -124,13 +134,44 @@ void main() {
     face += hsl2rgb(345., .9, .62) * uWake * uBlush * (.45 * smoothstep(.15, -.25, d) + .2 * exp(-max(d, 0.) * 3.));
   }
 
+  // sad: a tear rolls down from the outer corner of an eye, now and then
+  if (uTear > .01) {
+    float ph = fract(uTime / 3.4);
+    vec2 tp = p - uTearAt - vec2(0., ph * ph * 1.5);
+    float d = smin(sdCircle(tp, .11), sdCircle(tp + vec2(0., .15), .025), .12);
+    float a = uTear * smoothstep(0., .12, ph) * (1. - smoothstep(.65, 1., ph));
+    vec3 tc = mix(base2, vec3(1.), .45);
+    face += (tc * smoothstep(px, -px, d) * .9 + glow(d, tc, .6)) * a;
+    cov = max(cov, smoothstep(px, -px, d) * a);
+  }
+  // excited: glints of light twinkling around the eyes
+  if (uStar > .01) for (int i = 0; i < 3; i++) {
+    float fi = float(i), ph = fract(uTime * .7 + fi * .37);
+    vec2 at = vec2(fi == 1. ? 2.85 : -2.9 + fi * .1, -1.75 + fi * .55) + vec2(0., -ph * .25);
+    face += vec3(1.) * mix(base2, vec3(1.), .6) * star(p - at, .2 + .1 * sin(ph * PI)) * sin(ph * PI) * uStar * .9;
+  }
+  // asleep: Zs drift up from her
+  if (uZ > .01) for (int i = 0; i < 2; i++) {
+    float ph = fract(uTime / 3.2 + float(i) * .5);
+    vec2 at = vec2(2.7 + ph * .9, -1.6 - ph * 1.3);
+    float d = sdZ(p - at, .22 + .2 * ph) - .035;
+    vec3 zc = hsl2rgb(uHue, .9, .6) * .8;                         // its own light: she is dimmed while asleep
+    face += (zc * smoothstep(px, -px, d) + glow(d, zc, .7)) * uZ * sin(ph * PI);
+  }
+  // waking up: a band of light sweeps down over her
+  if (uSweep < 1.) {
+    float ys = mix(-3.5, 3.5, uSweep), band = exp(-abs(p.y - ys) * 3.);
+    face *= 1. + 1.8 * band * (1. - uSweep);
+    if (uBg > .5) col += base * .5 * exp(-abs(p.y - ys) * 40.) * sin(uSweep * PI);
+  }
+
   // the screen's own lines across the face, faint, and a slow shimmer
   float lines = .88 + .12 * sin(fc.y * 1.9);
   face *= lines * (.96 + .04 * sin(uTime * 2.3 + p.y * 1.5));
   col += face;
 
   col = tonemap(col * 1.15);
-  float a = clamp(max(col.r, max(col.g, col.b)), 0., 1.);
+  float a = clamp(max(max(col.r, max(col.g, col.b)), cov * uWake), 0., 1.);
   o = vec4(col, a);
 }`;
 
@@ -167,13 +208,15 @@ export class ScreenFace extends GLFace {
     const U = Math.min(W, H) / 10 * this.scale;
     // breathing: a slow rise and fall, a bounce while you talk to her, a nod with her own voice
     const bob = Math.sin(t * 1.3) * 0.04 * s.energy + ue * 0.12 * Math.sin(t * 9) + this.talk.v * 0.06;
-    const cx = W / 2, cy = H * 0.45;
+    // angry: a small tremble
+    const shake = s.tilt > 0.5 ? (s.tilt - 0.5) * 0.12 : 0;
+    const cx = W / 2 + Math.sin(t * 43) * shake * U, cy = H * 0.45 + Math.sin(t * 37 + 1) * shake * U * 0.5;
     const gx = f.gaze.x.v * 0.6, gy = -f.gaze.y.v * 0.4 + bob;
     const sleepy = this.sleepy.v;
     const u = {
       uRes: [this.canvas.width, this.canvas.height], uCenter: [cx * d, cy * d], uU: U * d, uPx: 1 / (U * d),
       uTime: t % 3600, uWake: f.wake.v, uHue: s.hue, uBg: this.bg, uUser: ue, uTalk: this.talk.v, uSleep: sleepy,
-      uGlint: [f.gaze.x.v * 0.08, -f.gaze.y.v * 0.06], uShine: 0.55 + 0.35 * Math.min(1, s.size - 0.9) + 0.25 * s.blush,
+      uGlint: [f.gaze.x.v * 0.08, -f.gaze.y.v * 0.06], uShine: (0.55 + 0.35 * Math.min(1, s.size - 0.9) + 0.25 * s.blush) * (1 - 0.75 * this.sleepy.v),
     };
     // eyes (a little wider while you talk to her); the lid comes down with the blink, sleep and the emotion
     for (const side of [-1, 1]) {
@@ -181,7 +224,7 @@ export class ScreenFace extends GLFace {
       const size = s.size * (1 + s.asym * (side > 0 ? 0.12 : -0.05)) * (1 + ue * 0.12);
       const w = 1.05 * size, h = 1.45 * size;
       const hh = Math.max(0.12, h * (1 - 0.92 * f.blink.v));
-      const lidCut = Math.min(0.85, s.lid + s.asym * (side > 0 ? 0.25 : -0.1) + sleepy * 0.45);
+      const lidCut = Math.min(0.85, s.lid + s.asym * (side > 0 ? 0.25 : -0.1) + sleepy * 0.6);
       const arc = Math.min(1, s.arc + (side < 0 ? s.wink : 0)), open = 1 - arc;
       const ex = side * 1.9 + gx, ey = -0.6 + gy;
       u["uE" + i] = [ex, ey + (h - hh) * 0.08, w / 2, hh / 2];
@@ -208,6 +251,17 @@ export class ScreenFace extends GLFace {
       const a = Math.max(0, Math.sin(t * 4 - i * 0.7));
       u["uD" + i] = [2.9 + i * 0.55, -(2.1 + i * 0.35) - a * 0.12 + bob, 0.1 + i * 0.03, (0.25 + 0.75 * a) * this.think];
     }
+    // the head: a slow sway, more when doubtful or teasing; the bounce from the mood change
+    const lean = { doubtful: 0.07, teasing: -0.06, thinking: 0.05, tender: -0.04, sad: 0.03 }[f.emotion] ?? 0;
+    this.lean = (this.lean ?? 0) + (lean - (this.lean ?? 0)) * (1 - Math.exp(-dt / 0.35));
+    u.uRot = f.sway() * 0.02 * s.energy + this.lean;
+    u.uPop = 1 + f.pop * 0.06;
+    u.uSweep = f.sweep;
+    u.uZ = sleepy > 0.6 ? (sleepy - 0.6) / 0.4 : 0;
+    this.sad = (this.sad ?? 0) + ((f.emotion === "sad" ? 1 : 0) - (this.sad ?? 0)) * (1 - Math.exp(-dt / 0.4));
+    u.uTear = this.sad; u.uTearAt = [u.uE1[0] + 0.32, u.uE1[1] + u.uE1[3] * 0.8];
+    this.excite = (this.excite ?? 0) + ((f.emotion === "excited" || f.emotion === "surprised" && sp.speaking ? 1 : 0) - (this.excite ?? 0)) * (1 - Math.exp(-dt / 0.3));
+    u.uStar = this.excite;
     // the area she covers, for the desktop's click-through
     this.box = [cx - 3.4 * U, cy - 2.6 * U, cx + 3.4 * U, cy + 2.8 * U];
     this.draw(u);

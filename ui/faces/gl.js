@@ -40,6 +40,11 @@ float sdBezier(vec2 pos, vec2 A, vec2 B, vec2 C) {
   }
   return sqrt(res);
 }
+// a Z for sleeping, size s
+float sdZ(vec2 p, float s) {
+  vec2 a = vec2(-.5, -.5) * s, b = vec2(.5, -.5) * s, c = vec2(-.5, .5) * s, d = vec2(.5, .5) * s;
+  return min(min(sdSegment(p, a, b), sdSegment(p, b, c)), sdSegment(p, c, d));
+}
 float smin(float a, float b, float k) { float h = clamp(.5 + .5 * (b - a) / k, 0., 1.); return mix(b, a, h) - k * h * (1. - h); }
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p) {

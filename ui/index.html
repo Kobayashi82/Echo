@@ -14,12 +14,15 @@
   #drag { position: fixed; top: 0; left: 0; right: 140px; height: 36px; -webkit-app-region: drag; display: none; }
   body.window #drag { display: block; }
   body.desktop { background: transparent; }
+  /* the screen: a soft light where she is, a fine grid that fades out toward the edges */
   #bg { position: fixed; inset: 0; transition: opacity .8s;
+    background: radial-gradient(70% 60% at 50% 45%, hsl(var(--hue) 70% 14% / .55), transparent 70%), #04070d; }
+  #bg::before { content: ""; position: absolute; inset: 0;
     background:
-      radial-gradient(70% 60% at 50% 45%, hsl(var(--hue) 70% 14% / .55), transparent 70%),
-      linear-gradient(hsl(var(--hue) 80% 60% / .045) 1px, transparent 1px) 0 0 / 48px 48px,
-      linear-gradient(90deg, hsl(var(--hue) 80% 60% / .045) 1px, transparent 1px) 0 0 / 48px 48px,
-      #04070d; }
+      radial-gradient(circle at 1px 1px, hsl(var(--hue) 90% 70% / .22) 1px, transparent 1.5px) 0 0 / 48px 48px,
+      linear-gradient(hsl(var(--hue) 80% 60% / .05) 1px, transparent 1px) 0 0 / 48px 48px,
+      linear-gradient(90deg, hsl(var(--hue) 80% 60% / .05) 1px, transparent 1px) 0 0 / 48px 48px;
+    -webkit-mask-image: radial-gradient(75% 75% at 50% 46%, #000 25%, transparent 90%); mask-image: radial-gradient(75% 75% at 50% 46%, #000 25%, transparent 90%); }
   #face { position: fixed; inset: 0; }
   #face canvas { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .8s ease; }
   .fx { position: fixed; inset: 0; pointer-events: none; }
@@ -28,6 +31,13 @@
   .corner { position: fixed; width: 60px; height: 60px; border: 2px solid var(--c); opacity: .55; filter: drop-shadow(0 0 6px var(--c)); }
   .tl { top: 28px; left: 28px; border-right: 0; border-bottom: 0; } .tr { top: 28px; right: 28px; border-left: 0; border-bottom: 0; }
   .bl { bottom: 28px; left: 28px; border-right: 0; border-top: 0; } .br { bottom: 28px; right: 28px; border-left: 0; border-top: 0; }
+  .corner { transition: opacity .6s; } body.active .corner { opacity: .9; }
+  .corner::after { content: ""; position: absolute; width: 4px; height: 4px; background: var(--c); box-shadow: 0 0 6px var(--c); }
+  .tl::after { top: 6px; left: 6px; } .tr::after { top: 6px; right: 6px; } .bl::after { bottom: 6px; left: 6px; } .br::after { bottom: 6px; right: 6px; }
+  /* thin HUD lines out of the name and the clock */
+  #name::after, #clock::before { content: ""; position: absolute; top: 50%; width: 140px; height: 1px; opacity: .45; }
+  #name::after { left: calc(100% + 8px); background: linear-gradient(90deg, var(--c), transparent); }
+  #clock::before { right: calc(100% + 18px); background: linear-gradient(270deg, var(--c), transparent); }
   #name { position: fixed; top: 44px; left: 104px; letter-spacing: .5em; font-weight: 600; font-size: 18px; color: var(--c); text-shadow: 0 0 12px var(--c); }
   #status { position: fixed; top: 72px; left: 104px; font-size: 13px; letter-spacing: .3em; opacity: .75; text-transform: uppercase; display: flex; gap: 10px; align-items: center; }
   /* while she listens without her name, a ✕ (on hover) ends the conversation at once */
@@ -40,21 +50,36 @@
   #end-talk::after { content: attr(data-label); position: absolute; left: 30px; top: 50%; transform: translateY(-50%); white-space: nowrap;
     font-size: 10px; letter-spacing: .25em; text-transform: uppercase; color: var(--c); opacity: 0; transition: opacity .2s; pointer-events: none; }
   #end-talk:hover::after { opacity: .85; }
-  #status i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); animation: pulse 1.6s infinite; }
-  #status.muted i { background: #f55; box-shadow: 0 0 10px #f55; animation: none; }
+  /* the state at a glance: four small bars. Asleep they breathe; listening they follow your voice, speaking hers
+     (--l0..--l3, set every frame); thinking they run as a loader; muted, red and still */
+  #ind { display: flex; align-items: center; gap: 2px; height: 14px; width: 17px; }
+  #ind b { flex: 1; height: calc(3px + var(--l, 0) * 11px); min-height: 3px; border-radius: 2px; background: var(--c); box-shadow: 0 0 8px var(--c);
+    transition: height .08s linear, background .4s; animation: breathe 3.2s ease-in-out infinite; }
+  #ind b:nth-child(1) { --l: var(--l0); } #ind b:nth-child(2) { --l: var(--l1); animation-delay: .2s; }
+  #ind b:nth-child(3) { --l: var(--l2); animation-delay: .4s; } #ind b:nth-child(4) { --l: var(--l3); animation-delay: .6s; }
+  #status.live #ind b { animation: none; }
+  #status.thinking #ind b { animation: load .9s ease-in-out infinite; } #status.thinking #ind b:nth-child(2) { animation-delay: .12s; }
+  #status.thinking #ind b:nth-child(3) { animation-delay: .24s; } #status.thinking #ind b:nth-child(4) { animation-delay: .36s; }
+  #status.muted #ind b { background: #f55; box-shadow: 0 0 8px #f55; animation: none; height: 3px; }
+  @keyframes breathe { 50% { opacity: .35; } }
+  @keyframes load { 0%, 100% { height: 3px; } 40% { height: 14px; } }
   @keyframes pulse { 50% { opacity: .25; } }
   #clock { position: fixed; top: 44px; right: 104px; text-align: right; font-size: 30px; font-weight: 300; letter-spacing: .08em; color: var(--c); text-shadow: 0 0 12px var(--cd); }
   #date { position: fixed; top: 84px; right: 104px; font-size: 13px; letter-spacing: .25em; opacity: .6; text-transform: uppercase; }
-  #you { position: fixed; left: 12%; right: 12%; top: 14%; text-align: center; font-size: clamp(14px, 1.3vw, 22px); opacity: 0; transition: opacity .6s; color: #9fb6c8; font-style: italic; }
+  #you { position: fixed; left: 12%; right: 12%; top: 14%; text-align: center; font-size: clamp(14px, 1.3vw, 22px); opacity: 0; transition: opacity .6s; color: #9fb6c8; font-style: italic; text-shadow: 0 0 14px #000, 0 0 4px #000, 0 0 2px #000; }
   #you.on { opacity: .85; }
   #subs { position: fixed; left: 10%; right: 10%; bottom: 9%; text-align: center; font-size: clamp(18px, 2.1vw, 34px); line-height: 1.35;
     text-shadow: 0 0 18px #000, 0 0 4px #000; min-height: 2.7em; transition: opacity .6s; }
-  #subs .said { color: #fff; } #subs .todo { color: #fff3; }
+  /* each word lights up as she says it */
+  #subs { display: flex; flex-direction: column; justify-content: flex-end; } #subs p { margin: 0; }
+  #subs span { color: #ffffff38; transition: color .22s ease, text-shadow .4s ease; }
+  #subs span.on { color: #fff; text-shadow: 0 0 18px #000, 0 0 4px #000, 0 0 22px hsl(var(--hue) 90% 60% / .35); }
+  #subs.out { opacity: 0; }
   #err { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); color: #ff8a8a; font-size: 15px; text-shadow: 0 0 8px #000; }
   /* above the row of controls (they would be under it), and the captions move up while it is open */
   #input { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); width: min(760px, 84%); display: none; align-items: flex-end; gap: 8px; z-index: 3; }
   #input.on { display: flex; }
-  body.typing #subs { bottom: 180px; }
+  body.typing #subs { bottom: 180px; } body.typing #confirm { bottom: 190px; }
   body.desktop #input { bottom: 3%; width: 92%; }
   #input textarea { flex: 1; min-height: 50px; max-height: 32vh; resize: none; padding: 13px 16px; border-radius: 10px; border: 1px solid var(--c);
     background: #050b14ee; color: #fff; font: inherit; font-size: 18px; line-height: 1.4; outline: none; box-shadow: 0 0 18px var(--cd); overflow-y: auto; }
@@ -65,7 +90,7 @@
   #input button:disabled { opacity: .35; cursor: default; box-shadow: none; border-color: var(--cd); }
   #input button svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   /* desktop mode: no HUD, compact captions */
-  body.desktop .hud { display: none; }
+  body.desktop .hud, body.desktop #status { display: none; }
   body.desktop #subs { bottom: 2%; left: 4%; right: 4%; font-size: 15px; min-height: 0; background: #050b14cc; border-radius: 10px; padding: 6px 10px; }
   body.desktop #subs:empty { display: none; }
   body.desktop #you { top: 2%; font-size: 12px; }
@@ -154,7 +179,7 @@
 <div class="hud corner tl"></div><div class="hud corner tr"></div><div class="hud corner bl"></div><div class="hud corner br"></div>
 <div id="name" class="hud">ECHO</div>
 <div id="drag"></div>
-<div id="status" class="hud"><i></i><span id="st"></span><button id="end-talk" data-i18n-label="ctl.end"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div id="status" class="hud"><i id="ind"><b></b><b></b><b></b><b></b></i><span id="st"></span><button id="end-talk" data-i18n-label="ctl.end"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <div id="clock" class="hud"></div><div id="date" class="hud"></div>
 <div id="timers"></div>
 <div id="confirm"><div class="q" data-i18n="confirm.q"></div><div class="what"></div>
@@ -219,7 +244,7 @@ async function useFace(id) {
   const old = face; faceId = id;
   try { face = await FACES[id](); }
   catch (e) { console.error(e); $("err").textContent = t("err.webgl"); face = old; return; }
-  if (mode === "desktop") { face.scale = 1.6; face.bg = 0; }
+  if (mode === "desktop") { face.scale = face.desktopScale ?? 1.6; face.bg = 0; }
   face.canvas.style.opacity = 0;
   requestAnimationFrame(() => requestAnimationFrame(() => face.canvas.style.opacity = 1));
   if (old) {
@@ -249,9 +274,11 @@ function showState() {
   $("status").classList.toggle("attentive", state === "idle" && attention || state === "listening");
   const busy = state === "thinking" || state === "speaking";
   $("status").classList.toggle("busy", busy);
+  $("status").classList.toggle("thinking", state === "thinking" && !muted);
   $("end-talk").dataset.label = t(busy ? "ctl.stop" : "ctl.end");
   document.querySelector('#controls [data-act="mute"]').classList.toggle("muted", muted);
   $("bg").style.opacity = state === "idle" ? 0.55 : 1;
+  document.body.classList.toggle("active", state !== "idle" || attention);
 }
 
 // ---- connection to the core
@@ -293,15 +320,31 @@ async function onMsg(m) {
       $("you").textContent = "«" + m.text + "»"; $("you").classList.add("on");
       clearTimeout(youTimer); youTimer = setTimeout(() => $("you").classList.remove("on"), 6000); break;
     case "utterance": speaker.enqueue(m); break;
-    case "stop": speaker.stop(); $("subs").innerHTML = ""; break;
+    case "stop": speaker.stop(); clearSubs(); break;
     case "muted": muted = m.value; showState(); break;
     case "time": coreClock.sample(m.t0, m.now, Date.now() / 1000); break;
     case "voice_here": voiceHere = m.value; screens = m.screens; speaker.setAudible(voiceHere); relabel(); break;
     case "error": $("err").textContent = m.text; setTimeout(() => $("err").textContent = "", 8000); break;
   }
 }
-speaker.onstart = u => { face?.setEmotion(u.emotion); cur = u; send({ type: "playback_started", id: u.id, text: u.text }); };
-speaker.onfinish = u => { send({ type: "playback_ended", id: u.id }); if (cur === u) setTimeout(() => { if (!speaker.speaking) $("subs").innerHTML = ""; }, 2500); };
+speaker.onstart = u => { face?.setEmotion(u.emotion); cur = u; if (!u.test) send({ type: "playback_started", id: u.id, text: u.text }); };
+speaker.onfinish = u => { if (!u.test) send({ type: "playback_ended", id: u.id }); if (cur === u) setTimeout(() => { if (!speaker.speaking) clearSubs(); }, 2500); };
+// the captions fade out, then go
+function clearSubs() {
+  $("subs").classList.add("out");
+  setTimeout(() => { if ($("subs").classList.contains("out")) { $("subs").innerHTML = ""; subsAt = {}; } }, 600);
+}
+
+// ---- the status bars: your voice while she listens, hers while she speaks
+let barsLive = false;
+function bars(t) {
+  const st = face?.f?.st, e = muted ? 0 : speaker.speaking ? speaker.energy : st === "listening" ? (face.userE?.v ?? 0) : -1;
+  const live = e >= 0;
+  if (live !== barsLive) { barsLive = live; $("status").classList.toggle("live", live); }
+  const ind = $("ind").style;
+  for (let i = 0; i < 4; i++)
+    ind.setProperty("--l" + i, live ? Math.min(1, e * (0.55 + 0.45 * Math.sin(t * (9 + i * 3.1) + i * 1.7))).toFixed(2) : 0);
+}
 
 // ---- captions: words lit as they are spoken
 let cur = null, subsAt = {};
@@ -324,8 +367,13 @@ function subs() {
   let k = 0;
   while (k < words.length && ends[k] <= p + 0.02) k++;
   if (subsAt.clip === cur && subsAt.k === k) return;          // only when one more word is lit, not every frame
+  const box = $("subs");
+  if (subsAt.clip !== cur) {                                 // a new sentence: its words, all still dim
+    box.innerHTML = `<p>${words.map(w => `<span>${esc(w)}</span>`).join(" ")}</p>`;
+    box.classList.remove("out");
+  }
   subsAt = { clip: cur, k };
-  $("subs").innerHTML = `<span class="said">${esc(words.slice(0, k).join(" "))}</span> <span class="todo">${esc(words.slice(k).join(" "))}</span>`;
+  box.querySelectorAll("span").forEach((el, i) => el.classList.toggle("on", i < k));
 }
 const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 
@@ -464,7 +512,7 @@ shell?.on?.("cmd", c => {
 
 // for tests (screenshots): set the face, its state and a fake voice from the outside
 window.__echo = {
-  get face() { return face; }, speaker, useFace,
+  get face() { return face; }, speaker, useFace, msg: m => onMsg(m),
   fake(on) {   // a made-up voice: the mouth moves as if she spoke
     speaker._fake = on;
     if (!speaker._realUpdate) {
@@ -477,6 +525,17 @@ window.__echo = {
       };
     }
     if (!on) { speaker.speaking = false; speaker.energy = 0; for (const v in speaker.weights) speaker.weights[v] = 0; }
+  },
+  // a made-up sentence (a buzz shaped like speech), played here only: the core is not told
+  say(text, emotion = "happy", seconds = 3) {
+    const sr = 16000, n = sr * seconds, b = new Uint8Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, env = Math.max(0, Math.sin(t * Math.PI * 3.1)) * (0.4 + 0.6 * Math.abs(Math.sin(t * 9)));
+      const v = Math.round(9000 * env * Math.sin(2 * Math.PI * 180 * t)) & 0xffff;
+      b[2 * i] = v & 255; b[2 * i + 1] = v >> 8;
+    }
+    let bin = ""; for (let i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]);
+    speaker.enqueue({ id: "test" + Math.random(), test: true, text, emotion, sample_rate: sr, visemes: [], pcm16: btoa(bin) });
   },
   frames: 0, t0: performance.now(),
   fps() { const r = this.frames / ((performance.now() - this.t0) / 1000); this.frames = 0; this.t0 = performance.now(); return Math.round(r); },
@@ -507,7 +566,7 @@ function governor(dt) {
     for (const f of fading) f.update(dt);
     document.documentElement.style.setProperty("--hue", (face.f?.s.hue ?? 190).toFixed(0));
   }
-  subs(); hitTest();
+  subs(); hitTest(); bars(now / 1000);
   window.__echo.frames++;
 })(last);
 </script>

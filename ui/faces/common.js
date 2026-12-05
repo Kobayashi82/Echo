@@ -71,10 +71,19 @@ export class FaceState {
     this.wake = new Smooth(0);   // 0 asleep/dim .. 1 fully present
     this.time = clock.now(); this.since = this.time;
     this.stateSince = this.time;   // when the current state began (the core says it on connecting)
+    this.pop = 0; this.popV = 0;   // a springy bounce when the mood changes (faces scale by 1 + pop)
+    this.kick = 99;                // seconds since the mood changed, for one-off effects
+    this.sweep = 0;                // a light sweeping down as she wakes up (and when the page opens): 0..1, 1 done
   }
   // long asleep: nothing moves fast, the page may draw fewer frames
   quiet() { return this.st === "idle" && this.time - this.stateSince > 45 && this.emotion === "neutral"; }
-  setEmotion(e) { this.emotion = SHAPES[e] ? e : "neutral"; this.since = this.time; }
+  setEmotion(e) {
+    e = SHAPES[e] ? e : "neutral";
+    if (e !== this.emotion && e !== "neutral") { this.popV += SHAPES[e].energy * 1.6; this.kick = 0; }
+    this.emotion = e; this.since = this.time;
+  }
+  // a slow sway of the head, the same on every screen (from the shared time)
+  sway() { const T = this.time; return Math.sin(T * 0.37) * 0.6 + Math.sin(T * 0.61 + 1) * 0.4; }
   setState(s, since) { if (s !== this.state) { this.state = s; this.stateSince = since ?? clock.now(); } else if (since) this.stateSince = since; }
   update(dt, speaking) {
     // smooth time: frame by frame, nudged toward the shared clock (some browsers give Date.now in coarse steps,
@@ -90,6 +99,11 @@ export class FaceState {
       else this.s[k] += (target[k] - (this.s[k] ?? 0)) * (1 - Math.exp(-dt / 0.18));
     }
     const st = speaking ? "speaking" : this.state;
+    if (this.st === "idle" && st !== "idle" && this.wake.v < 0.6) this.sweep = 0;     // waking up
+    this.sweep = Math.min(1, this.sweep + dt / 0.9);
+    // the bounce: a damped spring
+    this.popV += (-170 * this.pop - 11 * this.popV) * dt; this.pop += this.popV * dt;
+    this.kick += dt;
     this.wake.to(st === "idle" ? 0.35 : 1, dt, st === "idle" ? 1.2 : 0.25);
     // blink
     this.blink.v = blinkAt(this.time);
