@@ -41,6 +41,8 @@ class Turn:
         self.reply: list[str] = []
         self.emotion = "neutral"
         self.dropped = False            # a sentence claiming an undone action was not said
+        self.fallback_tools = None      # a chat turn that had tool candidates: if she claims an action, they are used
+        self.to_tools = None
         self.acted = False              # a tool ran in this turn (its answer ends without an empty question)
         self.derailed = False           # the model started thinking aloud: the rest of that answer is not said
         self.repeated = False           # …or started repeating its previous answer
@@ -89,7 +91,7 @@ class Turn:
             await speaker
             core.spoken = []
             if self.reply and handled_ok(self):
-                self.brain.finish(self.text or "", " ".join(self.reply), event=bool(self.event))
+                self.brain.finish(self.text or "", claims.for_history(self.reply, self.lang), event=bool(self.event))
             LOG.info("reply: %s", " ".join(self.reply))
             LOG.info("latency %s", self.lat)
             await core.send({"type": "latency", **self.lat})
@@ -168,12 +170,14 @@ class Turn:
                 LOG.warning("tools: decision failed (%s): chat", e)
             LOG.info("tools: decision %s -> %s", letter, "chat" if letter in (None, "Z") else candidates["ABCDEFGH".index(letter)].name)
         if letter in (None, "Z"):
+            # a chat; but if she then says she did something («I've paused it»), the decision was wrong: tools after all
+            self.fallback_tools = candidates
             await self._chat(msgs)
             return
         # the chosen one first, then the other candidates (several things in one order)
         i = "ABCDEFGH".index(letter)
         order = [candidates[i]] + [t for k, t in enumerate(candidates) if k != i]
-        await self._tools(order)
+        await self._tools(order, likely=order[0])
 
     async def _decide(self, candidates) -> str | None:
         letters = "ABCDEFGH"[:len(candidates)] + "Z"
@@ -191,11 +195,14 @@ class Turn:
         self.lat["decide_ms"] = round(1000 * (time.perf_counter() - t))
         return letter
 
-    async def _tools(self, at_hand):
-        """The tool turn: short context, only the tools at hand, at most MAX_ROUNDS rounds and MAX_CALLS calls."""
+    async def _tools(self, at_hand, likely=None):
+        """The tool turn: short context, only the tools at hand, at most MAX_ROUNDS rounds and MAX_CALLS calls.
+        likely: the tool picked for this order, named to the model after the user's words."""
         system = cfgmod.tool_prompt(self.core.cfg)
         full = self.brain.prepare_messages(self.text, keep=TOOL_HISTORY)
         msgs = [{"role": "system", "content": system}] + full[1:]
+        if likely is not None and msgs[-1]["role"] == "user":
+            msgs[-1] = {**msgs[-1], "content": msgs[-1]["content"] + prompts.LIKELY[prompts.texts(self.lang)].format(name=likely.name)}
         self.acted = True
         preface = asyncio.create_task(self._preface())
         try:
@@ -407,7 +414,19 @@ class Turn:
         worked = {self.box.get(d.tool).kind if self.box.get(d.tool) else "" for d in self.box.turn_done if d.ok}
         if "kdesktop" in worked:            # a K-Desktop command may open, close, change the volume… anything but her own notes and timers
             worked |= {"open", "close", "volume", "media", "delete"}
+        if claims.no_ability(sent) and (self.fallback_tools or self.acted):
+            if self.fallback_tools and not self.acted:
+                LOG.info("claims: a chat said it can't (%r): tool turn with %s", sent, [t.name for t in self.fallback_tools])
+                self.to_tools, self.derailed = self.fallback_tools, True
+                return
+            LOG.info("claims: «I can't» not said (tools were at hand): %r", sent)
+            self.dropped = True
+            return
         if claims.unfounded(sent, worked):
+            if self.fallback_tools and not self.acted:
+                LOG.info("claims: a chat claimed an action (%r): tool turn with %s", sent, [t.name for t in self.fallback_tools])
+                self.to_tools, self.derailed = self.fallback_tools, True     # stops the chat; _chat goes on with the tools
+                return
             LOG.info("claims: not said (no tool did it): %r", sent)
             self.dropped = True
             return
@@ -416,6 +435,11 @@ class Turn:
 
     async def _chat(self, msgs):
         await self._stream(msgs, None, self._say)
+        if self.to_tools:
+            tools, self.to_tools, self.fallback_tools = self.to_tools, None, None
+            self.derailed = False
+            await self._tools(tools)
+            return
         if self.derailed:
             await self._answer_plainly(msgs)
 

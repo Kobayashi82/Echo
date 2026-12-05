@@ -112,6 +112,12 @@ WRONG_LANGUAGE = {
     "en": "(This is not the user: your program.) You must answer in English. Say it again, in English.",
     "es": "(No es el usuario: es tu programa.) Tienes que responder en español. Dilo otra vez, en español.",
 }
+# the tool turn: which tool the chooser and the decision picked (a small model otherwise reaches for a near one:
+# «para la música» → now_playing instead of pausing)
+LIKELY = {
+    "en": "\n[Your program: the tool that most likely does this is {name}. Call it, and any other this order also needs.]",
+    "es": "\n[Tu programa: la herramienta que más probablemente hace esto es {name}. Llámala, y cualquier otra que esta orden también necesite.]",
+}
 EVENT = {"en": "(This is not the user: your program.) ", "es": "(No es el usuario: es tu programa.) "}
 
 _DAYS_ES = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]

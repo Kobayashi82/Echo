@@ -75,7 +75,12 @@ export class FaceState {
   setEmotion(e) { this.emotion = SHAPES[e] ? e : "neutral"; this.since = this.time; }
   setState(s, since) { if (s !== this.state) { this.state = s; this.stateSince = since ?? clock.now(); } else if (since) this.stateSince = since; }
   update(dt, speaking) {
-    this.time = clock.now();
+    // smooth time: frame by frame, nudged toward the shared clock (some browsers give Date.now in coarse steps,
+    // and a busy GPU makes frames uneven: reading the clock every frame looked jerky). Far off: it jumps.
+    this.time += dt;
+    const off = clock.now() - this.time;
+    if (Math.abs(off) > 0.5) this.time += off;
+    else this.time += off * Math.min(1, dt * 2);
     if (this.emotion !== "neutral" && this.time - this.since > 9) this.emotion = "neutral";
     const target = { lookUp: 0, asym: 0, blush: 0, wink: 0, mouthOpen: 0, ...SHAPES[this.emotion] };
     for (const k in target) {

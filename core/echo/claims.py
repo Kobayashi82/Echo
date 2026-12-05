@@ -20,16 +20,43 @@ CLAIMS = {
              r"\b(he|te he) (abierto|lanzado|arrancado)", r"\b(abierto|abriendo)\b.*\b(ya|listo|para ti)", r"\bya (esta|tienes) abiert"],
     "volume": [r"\b(turned|turning|put) (the volume|it) (up|down)", r"\bvolume (is )?(now )?(at|up|down|set)", r"\bmuted\b|\bunmuted\b",
                r"\b(he |ya )?(subido|bajado|silenciado) (el volumen|el sonido)", r"\bvolumen (al|subido|bajado|puesto)"],
-    "media": [r"\b(i'?ve|i have) (paused|resumed|skipped|stopped)", r"\b(paused|skipped to the next)", r"\b(he |lo he )?(pausado|reanudado|parado|saltado)",
+    "media": [r"\b(i'?ve|i have|i) (just )?(paused|resumed|skipped|stopped)\b", r"\bskipped to the next",
+              r"\b(i'?ve|i have) (started|put on) (the |your )?(music|song|track|video|playing)",
+              r"\b(he|lo he|la he|te he) (pausado|reanudado|parado|saltado|puesto)\b",
               r"\bsiguiente cancion (puesta|ya)"],
     "memory": [r"\bi'?ll remember (that|it)\b", r"\b(saved|stored) (it |that )?(in|to) my memory", r"\blo (recordare|tendre en cuenta)",
                r"\bguardado en (mi|la) memoria"],
-    "close": [r"\b(i'?ve|i have|i) (just )?(closed|quit|shut down) \w+", r"\b(he |lo he |ya esta )?cerrad[oa]\b",
-              r"\bclosed (it|that|both|them)\b"],
-    "delete": [r"\b(i'?ve|i have) (deleted|removed|cancelled|canceled|cleared)", r"\b(deleted|removed|cancelled|canceled)\b",
-               r"\b(he |lo he |ya esta )?(borrado|eliminado|cancelado|quitado)"],
+    "close": [r"\b(i'?ve|i have|i) (just )?(closed|quit|shut down) \w+", r"\b(he|lo he|la he|te he) cerrad[oa]\b",
+              r"\b(i'?ve |i have )?closed (it|that|both|them)\b"],
+    "delete": [r"\b(i'?ve|i have|i) (just )?(deleted|removed|cancelled|canceled|cleared)\b",
+               r"\b(he|lo he|la he|te he|los he|las he) (borrado|eliminado|cancelado|quitado)\b"],
 }
 DENIAL = re.compile(r"\b(can'?t|cannot|couldn'?t|unable|not able|don'?t have|no puedo|no he podido|no pude|no tengo|todavia no|aun no|no se puede)\b")
+# «I don't have a tool for that»: said when she does have one (the model talked itself out of it, or read it in the
+# conversation): not said when tools were at hand, and never kept in the conversation (it would believe it next time)
+NO_ABILITY = re.compile(
+    r"\b(i (don'?t|do not) have (a |the |any )?(tool|ability|way|access|function|feature|option)s?\b"
+    r"|i'?m (not able|unable) to (control|play|pause|open|close|run|change|send)"
+    r"|i (can'?t|cannot) (control|play|pause|open|close|run|change|send|access)\b"
+    r"|no tengo (una |la |ninguna )?(herramienta|forma|manera|capacidad|acceso|funcion)"
+    r"|no (puedo|soy capaz de) (controlar|poner|pausar|abrir|cerrar|ejecutar|cambiar|enviar|mandar))")
+
+
+# her own «that didn't work» lines (HONEST here, NOTHING in turn.py)
+GAVE_UP = re.compile(r"(actually, i couldn'?t really do that|i couldn'?t get that done this time|en realidad no he podido hacerlo|"
+                     r"esta vez no he podido conseguirlo)")
+
+
+def no_ability(sentence: str) -> bool:
+    return bool(NO_ABILITY.search(plain(sentence)))
+
+
+def for_history(reply: list[str], lang: str) -> str:
+    """What she said, as the conversation keeps it: without «I can't do that» lines that would teach her she can't."""
+    kept = [s for s in reply if not no_ability(s) and not GAVE_UP.search(plain(s))]
+    return " ".join(kept) or "[neutral] …"
+
+
 HONEST = {"en": "[doubtful] Actually, I couldn't really do that.", "es": "[doubtful] En realidad no he podido hacerlo."}
 _RX = {k: [re.compile(p) for p in ps] for k, ps in CLAIMS.items()}
 
