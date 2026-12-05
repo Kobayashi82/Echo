@@ -531,50 +531,127 @@ def _volume(args, ctx):
               f"(was {round(before * 100)}%).", undo=undo)
 
 
-def _media_session():
+# What plays: every program that tells Windows (System Media Transport Controls). Windows' own «current» session is
+# just the last one that changed, so orders go to the player named, or to the only one that fits.
+BROWSERS = ("chrome", "msedge", "edge", "firefox", "308046b0af4a39cb", "opera", "brave", "vivaldi")
+WEB_PLAYERS = ("youtube", "netflix", "twitch", "prime video", "disney", "navegador", "browser", "web")
+STATUS = {4: "playing", 5: "paused", 3: "stopped"}
+
+
+def _app_name(app_id: str) -> str:
+    a = app_id.split("!")[-1].replace(".exe", "").replace(".EXE", "")
+    return "Firefox" if a.upper() == "308046B0AF4A39CB" else a
+
+
+def _sessions() -> list[dict]:
+    """Every media session: {s, app, title, artist, status}."""
     import asyncio
 
     from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as M
 
     async def go():
         m = await M.request_async()
-        return m.get_current_session()
+        out = []
+        for s in m.get_sessions():
+            try:
+                p = await s.try_get_media_properties_async()
+                title, artist = p.title or "", p.artist or ""
+            except Exception:
+                title = artist = ""
+            out.append({"s": s, "app": _app_name(s.source_app_user_model_id), "id": s.source_app_user_model_id.lower(),
+                        "title": title, "artist": artist,
+                        "status": STATUS.get(int(s.get_playback_info().playback_status), "idle")})
+        return out
     return asyncio.run(go())
 
 
-def _now_playing(args, ctx):
-    import asyncio
-    try:
-        s = _media_session()
-        if s is None:
-            return ok("Nothing is playing (no media session).")
+def _matches(x: dict, player: str) -> bool:
+    """Whether a session is the player named: its program (aimp, spotify, chrome…) or, for a site (youtube, netflix…),
+    a browser. Empty: any."""
+    p = plain_name(player)
+    if not p:
+        return True
+    if any(w in p for w in WEB_PLAYERS):
+        return any(b in x["id"] for b in BROWSERS)
+    return p.replace(" ", "") in x["id"].replace(" ", "") or p in plain_name(x["app"])
 
-        async def props():
-            return await s.try_get_media_properties_async()
-        p = asyncio.run(props())
-        status = {4: "playing", 5: "paused", 3: "stopped"}.get(int(s.get_playback_info().playback_status), "idle")
-        app = s.source_app_user_model_id.split("!")[-1].replace(".exe", "")
-        return ok(f"In {app} ({status}): '{p.title}'" + (f" by {p.artist}" if p.artist else "") + ".")
+
+def plain_name(t: str) -> str:
+    import unicodedata
+    return unicodedata.normalize("NFKD", t or "").encode("ascii", "ignore").decode().lower().strip()
+
+
+def _describe(x: dict) -> str:
+    what = f"'{x['title']}'" + (f" by {x['artist']}" if x["artist"] else "") if x["title"] else "something"
+    return f"{x['app']} ({x['status']}): {what}"
+
+
+def _now_playing(args, ctx):
+    try:
+        found = [x for x in _sessions() if _matches(x, args.get("player", ""))]
     except Exception as e:
         return fail(f"Couldn't read what is playing ({e}).")
+    if not found:
+        return ok("Nothing is playing (no player has a media session)." if not args.get("player") else
+                  f"{args['player']} has no media session (not open, or it doesn't tell Windows what it plays).")
+    found.sort(key=lambda x: x["status"] != "playing")
+    return ok("; ".join(_describe(x) for x in found) + ".")
 
 
 def _media(args, ctx):
     import asyncio
-    action = args["action"]
+    import time as _t
+    action, player = args["action"], args.get("player", "").strip()
     try:
-        s = _media_session()
-        if s is None:
-            return fail("No player is open.")
-        call = {"play": s.try_play_async, "pause": s.try_pause_async, "play_pause": s.try_toggle_play_pause_async,
-                "next": s.try_skip_next_async, "previous": s.try_skip_previous_async, "stop": s.try_stop_async}[action]
+        sessions = _sessions()
+        if player:
+            # just opened: give it a few seconds to show up
+            for _ in range(12):
+                targets = [x for x in sessions if _matches(x, player)]
+                if targets:
+                    break
+                _t.sleep(0.5)
+                sessions = _sessions()
+            else:
+                return fail(f"{player} has no media session: it is not open yet, or it doesn't tell Windows what it plays.")
+            targets = targets[:1]
+        else:
+            playing = [x for x in sessions if x["status"] == "playing"]
+            paused = [x for x in sessions if x["status"] == "paused"]
+            if not sessions:
+                return fail("No player is open.")
+            if action in ("pause", "stop"):
+                targets = playing or sessions[:1]
+            elif action == "play":
+                if playing:
+                    return ok("Already playing: " + "; ".join(_describe(x) for x in playing) + ".")
+                if len(paused) > 1:
+                    return fail("Several players are paused: " + "; ".join(_describe(x) for x in paused) +
+                                ". Ask the user which one, then call media_control again with 'player'.")
+                targets = paused[:1] or sessions[:1]
+            else:                                   # play_pause, next, previous: what is playing, else the only one
+                targets = playing[:1] or (sessions if len(sessions) == 1 else [])
+                if not targets:
+                    return fail("Several players are open: " + "; ".join(_describe(x) for x in sessions) +
+                                ". Ask the user which one, then call media_control again with 'player'.")
+        names = {"play": "try_play_async", "pause": "try_pause_async", "play_pause": "try_toggle_play_pause_async",
+                 "next": "try_skip_next_async", "previous": "try_skip_previous_async", "stop": "try_stop_async"}
+        others = [x for x in sessions if x["status"] == "playing" and x not in targets] if action in ("play", "play_pause") else []
 
         async def go():
-            return await call()
+            done = [await getattr(x["s"], names[action])() for x in targets]
+            for x in others:                        # one thing at a time: the rest pause
+                await x["s"].try_pause_async()
+            return done
         done = asyncio.run(go())
     except Exception as e:
         return fail(f"Couldn't control the player ({e}).")
-    return ok(f"{action} sent to the player." if done else f"The player didn't accept '{action}'.")
+    if not any(done):
+        return fail(f"{targets[0]['app']} didn't accept '{action}'.")
+    said = f"{action} sent to " + ", ".join(x["app"] for x in targets) + "."
+    if others:
+        said += " Paused " + ", ".join(x["app"] for x in others) + " so they don't play over each other."
+    return ok(said)
 
 
 def _pc_status(args, ctx):
@@ -718,11 +795,15 @@ TOOLS = [
          ["sube el volumen", "baja el volumen un poco", "pon el volumen al 30", "silencia el ordenador", "turn the volume up", "mute"],
          _volume, {"action": {**S, "enum": ["get", "set", "up", "down", "mute", "unmute"]},
                    "level": {**N, "description": "0-100 for set; step for up/down", "default": 10}}, kind="volume"),
-    Tool("now_playing", "pc", T("Qué suena", "Now playing"), "What is playing on the PC (song, video, player).",
-         ["qué suena", "qué canción es esta", "quién canta esto", "what song is this", "what's playing"], _now_playing, reads_only=True),
-    Tool("media_control", "pc", T("Controlar lo que suena", "Media control"), "Play, pause, next, previous or stop the current player.",
-         ["pausa la música", "pon la siguiente canción", "para el vídeo", "pause", "next song", "resume the music"], _media,
-         {"action": {**S, "enum": ["play", "pause", "play_pause", "next", "previous", "stop"]}}, kind="media"),
+    Tool("now_playing", "pc", T("Qué suena", "Now playing"), "What is playing or paused on the PC, in every player.",
+         ["qué suena", "qué canción es esta", "quién canta esto", "what song is this", "what's playing"], _now_playing,
+         {"player": {**S, "description": "only this player (e.g. aimp, spotify, youtube); empty: all", "default": ""}}, reads_only=True),
+    Tool("media_control", "pc", T("Controlar lo que suena", "Media control"),
+         "Play, pause, next, previous or stop a player. Name the player whenever the user names one or has just opened one "
+         "(e.g. 'aimp', 'spotify', 'youtube'); playing one pauses the others.",
+         ["pausa la música", "pon la siguiente canción", "para el vídeo", "continúa la música en aimp", "pause", "next song", "resume the music"], _media,
+         {"action": {**S, "enum": ["play", "pause", "play_pause", "next", "previous", "stop"]},
+          "player": {**S, "description": "the player's or site's name, as the user says it; empty: the one that fits", "default": ""}}, kind="media"),
     Tool("pc_status", "pc", T("Estado del PC", "PC status"), "CPU, RAM, disk, GPU (use, VRAM, temperature) and battery.",
          ["cómo va el ordenador", "cuánta memoria queda", "a qué temperatura está la gráfica", "how busy is the pc", "how much ram is free"],
          _pc_status, reads_only=True),
