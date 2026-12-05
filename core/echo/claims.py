@@ -24,6 +24,8 @@ CLAIMS = {
               r"\bsiguiente cancion (puesta|ya)"],
     "memory": [r"\bi'?ll remember (that|it)\b", r"\b(saved|stored) (it |that )?(in|to) my memory", r"\blo (recordare|tendre en cuenta)",
                r"\bguardado en (mi|la) memoria"],
+    "close": [r"\b(i'?ve|i have|i) (just )?(closed|quit|shut down) \w+", r"\b(he |lo he |ya esta )?cerrad[oa]\b",
+              r"\bclosed (it|that|both|them)\b"],
     "delete": [r"\b(i'?ve|i have) (deleted|removed|cancelled|canceled|cleared)", r"\b(deleted|removed|cancelled|canceled)\b",
                r"\b(he |lo he |ya esta )?(borrado|eliminado|cancelado|quitado)"],
 }

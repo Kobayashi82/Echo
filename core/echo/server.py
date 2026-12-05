@@ -572,7 +572,7 @@ class Core:
             await self.start_turn(text, t_user_end=t0, stt_ms=stt_ms)
             return
         if (self.turn_said and not self.turn_heard and time.perf_counter() - self.turn_t < 12
-                and self.brain.retract(self.turn_said)):
+                and self.turn_source == "voice" and self.brain.retract(self.turn_said)):
             LOG.info("merged with what you said before: %r + %r", self.turn_said, text)
             text = self.turn_said + " " + text
         LOG.info("user: %r (stt %d ms)", text, stt_ms)
@@ -688,7 +688,7 @@ class Core:
                 self.brain.resume()
             if self.no_follow_up:
                 self.no_follow_up = False
-            elif self.mode == "hybrid" or keep_attention:
+            elif (self.mode == "hybrid" and self.turn_source == "voice") or keep_attention:
                 await self.set_attention(self.cfg["mic"].get("follow_up_s", 8))
 
     def _utterance(self, text: str, style: str):

@@ -457,6 +457,39 @@ def _open_app(args, ctx):
     return ok(f"Opened {hit[0]}.")
 
 
+def _close_app(args, ctx):
+    """Closes a program as its window's ✕ would (no force): its processes found by the program's name."""
+    import psutil
+    from ..memory import plain
+    want = re.sub(r"[^a-z0-9]", "", plain(re.sub(r"^(el|la|los|las|the)\s+", "", args["name"].strip(), flags=re.I)))
+    hit = find_app(args["name"], ctx.meaning)
+    exe = Path(hit[1]).stem.lower() if hit and hit[1].lower().endswith(".exe") else ""
+    names = {"bloc de notas": "notepad", "notepad": "notepad", "calculadora": "calculatorapp", "explorador de archivos": "explorer"}
+    target = names.get(plain(args["name"]).strip(), "")
+    procs = []
+    for p in psutil.process_iter(["pid", "name"]):
+        n = re.sub(r"[^a-z0-9]", "", (p.info["name"] or "").lower().removesuffix(".exe"))
+        if n and (n == exe or n == target or (len(want) > 3 and (n == want or n.startswith(want)))):
+            procs.append(p)
+    if not procs:
+        return fail(f"'{args['name']}' doesn't seem to be open.")
+    if any(p.info["name"].lower() == "explorer.exe" for p in procs):
+        return fail("Won't close Windows' explorer (it runs the desktop).")
+    pids = sorted({p.pid for p in procs})
+    subprocess.run(["taskkill"] + [a for pid in pids for a in ("/PID", str(pid))], capture_output=True, timeout=10,
+                   creationflags=subprocess.CREATE_NO_WINDOW)
+    for _ in range(16):                              # a program may take a few seconds to close
+        time.sleep(0.25)
+        still = [p for p in procs if p.is_running()]
+        if len(still) < len(procs):
+            break
+    label = hit[0] if hit else args["name"]
+    reopen = (lambda: (os.startfile(hit[1]), f"Opened {label} again.")[1]) if hit else None
+    if len(still) == len(procs):
+        return fail(f"{label} didn't close (it may be asking to save something, or it hides in the tray).")
+    return ok(f"Closed {label}." + (" Some of its processes are still running in the background." if still else ""), undo=reopen)
+
+
 def _endpoint_volume():
     from pycaw.pycaw import AudioUtilities
     return AudioUtilities.GetSpeakers().EndpointVolume
@@ -678,6 +711,9 @@ TOOLS = [
     Tool("open_app", "pc", T("Abrir un programa", "Open a program"), "Opens an installed program by its name.",
          ["abre spotify", "arranca el bloc de notas", "lanza steam", "open discord", "start visual studio code"],
          _open_app, {"name": S}, kind="open"),
+    Tool("close_app", "pc", T("Cerrar un programa", "Close a program"), "Closes an open program the normal way, as its window's close button.",
+         ["cierra steam", "cierra el bloc de notas", "quita discord", "close spotify", "quit discord"], _close_app, {"name": S},
+         risk="once", kind="close"),
     Tool("volume", "pc", T("Volumen", "Volume"), "The speakers' volume: get, set to a level, up/down by a step, mute or unmute.",
          ["sube el volumen", "baja el volumen un poco", "pon el volumen al 30", "silencia el ordenador", "turn the volume up", "mute"],
          _volume, {"action": {**S, "enum": ["get", "set", "up", "down", "mute", "unmute"]},

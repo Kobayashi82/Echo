@@ -341,12 +341,15 @@ class Turn:
 
     async def _chat(self, msgs):
         await self._stream(msgs, None, self._say)
+        if self.derailed:
+            await self._answer_plainly(msgs)
 
 
 # the model thinking aloud («Wait, I should check the timer tool… Since the user is asking… Final answer:»): never said
 META = re.compile(
-    r"^\W*(wait\b(?!\s+(for|until|till|up|a \w+))|hmm+,? wait|let me (re|check|call|think|verify|try|see|look|use)|but first\b|since the user|"
-    r"final answer|actually,? the tool|i should (not|just|check|call|say|use|answer)|so i should|now i (need|will|should)|"
+    r"^\W*(wait\W+(i |let me|maybe|actually|the user|so |no,|that|but )|hmm+,? wait|let me (re|check|call|think|verify|try|see|look|use)|"
+    r"but first\b|since the user|final answer|actually,? the tool|i should (not|just|check|call|say|use|answer)|"
+    r"so i should (just|not|check|call|say|use|answer)|now i (need|will|should)|"
     r"i need to (check|call|see|use)|okay,? so (the|i)|the answer (is|should)|my (answer|response) (is|should))"
     r"|\bthe user (is|asks|asked|wants|said|says|might|may)\b|\b(list_?timers|set_?timer|set_?reminder|web_?search|read_?page|"
     r"find_?tools|date_?math|convert_?(units|currency)|now_?playing|media_?control|pc_?status|add_?note|find_?notes|open_?app)\b"
