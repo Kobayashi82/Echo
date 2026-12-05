@@ -75,7 +75,7 @@ const STR = {
     "brain.maxtokens.hint": "Lo máximo que puede escribir de una vez (un cuento largo son unos 1.500).",
     "brain.history": "Turnos que recuerda de la conversación", "brain.newtopic": "Tema nuevo tras",
     "brain.newtopic.hint": "Horas sin hablar tras las que empieza una conversación nueva. Los recuerdos se quedan.",
-    "brain.keep": "Mantener el modelo cargado", "brain.keep.hint": "Mientras Echo está abierto. Si el servidor lo descarga, la siguiente respuesta tarda unos segundos más.",
+    "brain.keep": "Mantener el modelo cargado tras hablar", "brain.keep.hint": "Nunca lo carga por su cuenta: solo cuando le hablas. Después lo mantiene este rato para que una pausa no cueste una recarga de unos segundos. «—»: lo decide el servidor.",
     "brain.forget": "Olvidar la conversación", "brain.forgotten": "Conversación olvidada",
 
     // memory
@@ -165,7 +165,7 @@ const STR = {
     "brain.maxtokens.hint": "The most she can write in one go (a long story is about 1,500).",
     "brain.history": "Turns of the conversation she keeps", "brain.newtopic": "New topic after",
     "brain.newtopic.hint": "Hours without talking after which a new conversation starts. Memories stay.",
-    "brain.keep": "Keep the model loaded", "brain.keep.hint": "While Echo is open. If the server unloads it, the next answer takes a few seconds longer.",
+    "brain.keep": "Keep the model loaded after talking", "brain.keep.hint": "It never loads it on its own: only when you talk to her. Then it keeps it this long so a pause doesn't cost a reload of a few seconds. “—”: the server decides.",
     "brain.forget": "Forget the conversation", "brain.forgotten": "Conversation forgotten",
 
     "memory.lead": "What she knows about you. When she answers, the memories related to what you say come to mind.",

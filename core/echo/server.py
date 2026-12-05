@@ -161,6 +161,7 @@ class Core:
         self.turn_said = ""         # what the user said in the running turn
         self.turn_t = 0.0           # when it started
         self.turn_heard = False     # whether any of its answer has sounded yet
+        self.turn_source = "voice"  # voice | text: a typed conversation doesn't turn the other programs down
         self.tts_pool = ThreadPoolExecutor(1, thread_name_prefix="tts")   # Libra (CUDA graphs) on one thread
         self.cpu_pool = ThreadPoolExecutor(2, thread_name_prefix="cpu")
         self.voice = None
@@ -245,10 +246,15 @@ class Core:
         return self.cfg["mic"].get("mode", "hybrid")
 
     def _should_duck(self) -> bool:
-        """Others down while she is listening to you, thinking or talking (and waiting for your answer)."""
+        """Others down while she listens to you, and while she thinks and answers what you SAID (and waits for your
+        next words). A typed conversation leaves the volume alone: the mic has nothing to do with it."""
         if not self.cfg["mic"].get("duck", True):
             return False
-        if self.state in ("listening", "thinking", "speaking") or self.named_early:
+        if self.state == "listening" or self.named_early:
+            return True
+        if self.turn_source != "voice":
+            return False
+        if self.state in ("thinking", "speaking"):
             return True
         return self.mode != "open" and time.perf_counter() < self.attentive_until
 
@@ -263,10 +269,13 @@ class Core:
                 self.ducker.restore()
 
     async def _keep_warm(self):
-        """Keeps her model in memory while Echo runs (Llama-Swap unloads it after a while: the next answer took 4 s)."""
+        """While you are talking with her (the last turn less than llm.keep_minutes ago) her model stays loaded, so a
+        pause doesn't cost a 4 s reload. It never loads it by itself: only you talking to her does."""
         while True:
             await asyncio.sleep(240)
-            if self.cfg["llm"].get("keep_loaded", True) and self.state == "idle" and self.brain:
+            minutes = self.cfg["llm"].get("keep_minutes", 30)
+            recent = time.perf_counter() - self.turn_t < minutes * 60 if self.turn_t else False
+            if minutes and recent and self.state == "idle" and self.brain and await self.brain.llm.loaded() is not False:
                 await self.brain.llm.warm()
 
     def attentive(self) -> bool:
@@ -540,11 +549,11 @@ class Core:
         self.unplayed.clear()
         self.current_text = ""
 
-    async def start_turn(self, text: str, t_user_end: float | None = None, stt_ms: int = 0):
+    async def start_turn(self, text: str, t_user_end: float | None = None, stt_ms: int = 0, source: str = "voice"):
         await self.interrupt()
         if self.brain:
             self.brain.busy()                   # no memory learning while she answers
-        self.turn_t, self.turn_heard = time.perf_counter(), False
+        self.turn_t, self.turn_heard, self.turn_source = time.perf_counter(), False, source
         self.turn_id += 1
         self.turn = asyncio.create_task(self._respond(text, self.turn_id, t_user_end or time.perf_counter(), stt_ms))
 
@@ -692,7 +701,7 @@ class Core:
                 elif t == "text":
                     await self.set_attention(0)
                     await self.send({"type": "user_text", "text": m["text"]})
-                    await self.start_turn(m["text"])
+                    await self.start_turn(m["text"], source="text")
                 elif t == "shutdown":          # the app is closing: put the volumes back, then go
                     LOG.info("shutdown requested")
                     await self.shutdown()
@@ -770,6 +779,7 @@ class Core:
 
     async def _say(self, emotion: str, text: str, keep_attention: bool = False):
         """Says a text as it is (no AI): trying a voice, or «yes?» when called."""
+        self.turn_source = "voice" if keep_attention else "text"
         await self.interrupt()
         self.turn_id += 1
         q: asyncio.Queue = asyncio.Queue()

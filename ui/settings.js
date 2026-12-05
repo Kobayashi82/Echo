@@ -67,7 +67,7 @@ function patchFor(path, value) {
   o[ks.at(-1)] = value;
   return patch;
 }
-const FORMAT = { pct: v => `${Math.round(v * 100)} %`, x: v => `×${Number(v).toFixed(2)}`, s: v => `${v} s`, ms: v => `${v} ms`, h: v => `${v} h` };
+const FORMAT = { min: v => (Number(v) ? `${v} min` : "—"), pct: v => `${Math.round(v * 100)} %`, x: v => `×${Number(v).toFixed(2)}`, s: v => `${v} s`, ms: v => `${v} ms`, h: v => `${v} h` };
 function paintRange(el) {
   const out = el.parentElement.querySelector("output");
   if (out) out.textContent = (FORMAT[out.dataset.format] ?? (v => v))(el.value);

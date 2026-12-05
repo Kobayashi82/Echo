@@ -61,7 +61,7 @@ DEFAULTS = {
         "max_tokens": 2000,
         "history_turns": 20,
         "new_topic_hours": 6,
-        "keep_loaded": True,       # keep her model in memory while Echo runs (no 4 s reload)      # after this long without talking, a new conversation starts (memories stay)
+        "keep_minutes": 30,        # keep her model loaded this long after the last turn (0: let the server decide)      # after this long without talking, a new conversation starts (memories stay)
         "start_command": r"E:\ProjectAI\LLM\Llama-Swap\Llama-Swap.vbs",
     },
     "avatar": DEFAULT_AVATAR,

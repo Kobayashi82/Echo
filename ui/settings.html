@@ -136,7 +136,9 @@
     <label class="field"><span data-i18n="brain.url"></span><input type="text" data-key="llm.url" spellcheck="false"></label>
     <label class="field"><span data-i18n="brain.model"></span><select data-key="llm.model" id="models"></select></label>
     <label class="field"><span data-i18n="brain.start"></span><input type="text" data-key="llm.start_command" spellcheck="false"></label>
-    <div class="field row"><span><span data-i18n="brain.keep"></span><small data-i18n="brain.keep.hint"></small></span><button class="toggle" data-key="llm.keep_loaded"></button></div>
+    <label class="field"><span data-i18n="brain.keep"></span>
+      <div class="range"><input type="range" data-key="llm.keep_minutes" min="0" max="120" step="5"><output data-format="min"></output></div>
+      <small data-i18n="brain.keep.hint"></small></label>
   </div>
   <div class="card">
     <label class="field"><span data-i18n="brain.temperature"></span><div class="range"><input type="range" data-key="llm.temperature" min="0" max="1.5" step="0.05"><output></output></div></label>
