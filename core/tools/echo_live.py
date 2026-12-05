@@ -10,7 +10,7 @@ import torch
 from silero_vad import load_silero_vad
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from k_avatar import echo as E  # noqa: E402
+from echo import aec as E  # noqa: E402
 
 secs = float(sys.argv[1]) if len(sys.argv) > 1 else 20
 resets, delays = [], []

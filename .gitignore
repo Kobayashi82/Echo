@@ -1,13 +1,12 @@
+# dependencies
 node_modules/
 .venv/
 __pycache__/
 dist/
-*.vrm
+
+# big or local files (not in the repo)
 models/
-.env
-vendor/
-lab/assets/
-lab/audio/
-lab-server.log
 config/
 logs/
+core/tools/clips/
+.env

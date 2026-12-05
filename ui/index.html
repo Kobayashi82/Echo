@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Nina</title>
+<title>Echo</title>
 <style>
   :root { color-scheme: dark; --hue: 190; --c: hsl(var(--hue) 95% 62%); --cd: hsl(var(--hue) 90% 55% / .35);
     font-family: "Segoe UI", "Bahnschrift", system-ui, sans-serif; }
@@ -49,25 +49,27 @@
   body.desktop #err { top: 4%; font-size: 12px; }
   body.grab { cursor: grab; }
 </style>
-<script type="importmap">
-{ "imports": { "three": "./node_modules/three/build/three.module.js" } }
-</script>
 </head>
 <body>
 <div id="bg" class="hud"></div>
 <div id="face"></div>
 <div class="fx scan hud"></div><div class="fx vignette hud"></div>
 <div class="hud corner tl"></div><div class="hud corner tr"></div><div class="hud corner bl"></div><div class="hud corner br"></div>
-<div id="name" class="hud">NINA</div>
+<div id="name" class="hud">ECHO</div>
 <div id="status" class="hud"><i></i><span id="st">conectando…</span></div>
 <div id="clock" class="hud"></div><div id="date" class="hud"></div>
 <div id="you"></div>
 <div id="err"></div>
 <div id="subs"></div>
 <div class="ticks hud"></div>
-<div id="input"><input id="msg" placeholder="Escribe a Nina y pulsa Enter (Esc para cerrar)"></div>
+<div id="input"><input id="msg" placeholder="Escribe y pulsa Enter (Esc para cerrar)"></div>
 <script type="module">
 import { Speaker } from "./lipsync.js";
+function showName() {
+  const n = cfg?.avatar?.name || "Echo";
+  document.getElementById("name").textContent = n.toUpperCase(); document.title = n;
+  document.getElementById("msg").placeholder = `Escribe a ${n} y pulsa Enter (Esc para cerrar)`;
+}
 const $ = id => document.getElementById(id);
 const shell = window.shell;                     // Electron preload (absent in a plain browser)
 const qs = new URLSearchParams(location.search);
@@ -104,8 +106,8 @@ const send = m => ws?.readyState === 1 && ws.send(JSON.stringify(m));
 let youTimer;
 async function onMsg(m) {
   switch (m.type) {
-    case "hello": cfg = m.config; await useFace(cfg.display.face); state = m.state; face?.setState(state); showState(); break;
-    case "config": cfg = m.config; await useFace(cfg.display.face); shell?.config?.(cfg); break;
+    case "hello": cfg = m.config; showName(); await useFace(cfg.display.face); state = m.state; face?.setState(state); showState(); break;
+    case "config": cfg = m.config; showName(); await useFace(cfg.display.face); shell?.config?.(cfg); break;
     case "status": if (state === "loading") $("st").textContent = m.text; break;
     case "state": state = m.value; face?.setState(state); showState(); break;
     case "user_energy": face?.setUserEnergy?.(m.value); break;

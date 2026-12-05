@@ -3,9 +3,9 @@ import sys, time, threading
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np, sounddevice as sd, soundfile as sf
-from k_avatar.echo import EchoProcessor
-from k_avatar.listen import Listener
-A = Path(__file__).resolve().parents[2] / "lab" / "audio"
+from echo.aec import EchoProcessor
+from echo.listen import Listener
+A = Path(__file__).resolve().parent / "clips"
 x = np.concatenate([sf.read(A / f"nina{i}.wav", dtype="float32")[0] for i in (1, 2, 4)])
 cfg = {"vad_threshold": 0.5, "min_silence_ms": 600, "min_speech_ms": 250, "enabled": True}
 ev = []

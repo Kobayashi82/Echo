@@ -271,6 +271,49 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/a2/55/8f8cab2afd404cf578136ef2cc5dfb50baa1761b68c9da1fb1e4eed343c9/docopt-0.6.2.tar.gz", hash = "sha256:49b3a825280bd66b3aa83585ef59c4a8c82f2c8a522dbe754a8bc8d08c85c491", size = 25901, upload-time = "2014-06-16T11:18:57.406Z" }
 
 [[package]]
+name = "echo-core"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "en-core-web-sm" },
+    { name = "httpx" },
+    { name = "libra-tts" },
+    { name = "onnx" },
+    { name = "onnx-asr", extra = ["hub"] },
+    { name = "paradee" },
+    { name = "pyworld" },
+    { name = "safetensors" },
+    { name = "silero-vad" },
+    { name = "soundcard" },
+    { name = "sounddevice" },
+    { name = "soundfile" },
+    { name = "soxr" },
+    { name = "tokenizers" },
+    { name = "torch" },
+    { name = "websockets" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "en-core-web-sm", url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" },
+    { name = "httpx", specifier = ">=0.29.0" },
+    { name = "libra-tts", url = "https://github.com/ekambrar100/Libra-TTS/archive/refs/heads/main.zip" },
+    { name = "onnx", specifier = ">=1.23.2" },
+    { name = "onnx-asr", extras = ["hub"], specifier = ">=0.12.0" },
+    { name = "paradee", git = "https://github.com/sahilmahendrakar/paradee?rev=2de547e45da92840a636c499eb0782e988be1e47" },
+    { name = "pyworld", specifier = ">=0.3.5" },
+    { name = "safetensors", specifier = ">=0.8.0" },
+    { name = "silero-vad", specifier = ">=6.3" },
+    { name = "soundcard", specifier = ">=0.4.6" },
+    { name = "sounddevice", specifier = ">=0.5.6" },
+    { name = "soundfile", specifier = ">=0.14.0" },
+    { name = "soxr", specifier = ">=1.2.0" },
+    { name = "tokenizers", specifier = ">=0.23.3" },
+    { name = "torch", specifier = "==2.14.1", index = "https://download.pytorch.org/whl/cu130" },
+    { name = "websockets", specifier = ">=17.4" },
+]
+
+[[package]]
 name = "en-core-web-sm"
 version = "3.8.0"
 source = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
@@ -435,49 +478,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/df/bf/f7da0350254c0ed7c72f3e33cef02e048281fec7ecec5f032d4aac52226b/jinja2-3.1.6.tar.gz", hash = "sha256:0137fb05990d35f1275a587e9aee6d56da821fc83491a0fb838183be43f66d6d", size = 245115, upload-time = "2025-03-05T20:05:02.478Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl", hash = "sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67", size = 134899, upload-time = "2025-03-05T20:05:00.369Z" },
-]
-
-[[package]]
-name = "k-avatar-core"
-version = "0.1.0"
-source = { virtual = "." }
-dependencies = [
-    { name = "en-core-web-sm" },
-    { name = "httpx" },
-    { name = "libra-tts" },
-    { name = "onnx" },
-    { name = "onnx-asr", extra = ["hub"] },
-    { name = "paradee" },
-    { name = "pyworld" },
-    { name = "safetensors" },
-    { name = "silero-vad" },
-    { name = "soundcard" },
-    { name = "sounddevice" },
-    { name = "soundfile" },
-    { name = "soxr" },
-    { name = "tokenizers" },
-    { name = "torch" },
-    { name = "websockets" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "en-core-web-sm", url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" },
-    { name = "httpx", specifier = ">=0.29.0" },
-    { name = "libra-tts", url = "https://github.com/ekambrar100/Libra-TTS/archive/refs/heads/main.zip" },
-    { name = "onnx", specifier = ">=1.23.2" },
-    { name = "onnx-asr", extras = ["hub"], specifier = ">=0.12.0" },
-    { name = "paradee", git = "https://github.com/sahilmahendrakar/paradee?rev=2de547e45da92840a636c499eb0782e988be1e47" },
-    { name = "pyworld", specifier = ">=0.3.5" },
-    { name = "safetensors", specifier = ">=0.8.0" },
-    { name = "silero-vad", specifier = ">=6.3" },
-    { name = "soundcard", specifier = ">=0.4.6" },
-    { name = "sounddevice", specifier = ">=0.5.6" },
-    { name = "soundfile", specifier = ">=0.14.0" },
-    { name = "soxr", specifier = ">=1.2.0" },
-    { name = "tokenizers", specifier = ">=0.23.3" },
-    { name = "torch", specifier = "==2.14.1", index = "https://download.pytorch.org/whl/cu130" },
-    { name = "websockets", specifier = ">=17.4" },
 ]
 
 [[package]]

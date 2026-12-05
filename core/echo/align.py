@@ -38,7 +38,7 @@ def parakeet_words(result):
 class Aligner:
     def __init__(self, asr_ts, paradee_tts):
         self.asr = asr_ts            # onnx_asr model .with_timestamps()
-        self.ptts = paradee_tts      # k_avatar.tts.TTS (for G2P + duration predictor)
+        self.ptts = paradee_tts      # echo.tts.TTS (for G2P + duration predictor)
 
     def _word_phonemes(self, text: str):
         """[(word, [(phoneme, rel_duration)])] from misaki + Paradee durations."""

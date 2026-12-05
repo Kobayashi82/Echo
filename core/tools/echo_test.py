@@ -11,9 +11,9 @@ import torch
 from silero_vad import load_silero_vad
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from k_avatar.echo import EchoProcessor, now_tick, FRAME, SR  # noqa: E402
+from echo.aec import EchoProcessor, now_tick, FRAME, SR  # noqa: E402
 
-clip = Path(__file__).resolve().parents[2] / "lab" / "audio" / "nina1.wav"
+clip = Path(__file__).resolve().parent / "clips" / "nina1.wav"
 x, sr = sf.read(clip, dtype="float32")
 x = np.concatenate([x, x])  # ~9 s
 
@@ -57,7 +57,7 @@ print(f"micro crudo rms {rms(raw[skip:]):.4f} -> limpio {rms(clean[skip:]):.4f} 
 for name, y in (("crudo", raw), ("limpio", clean), ("detector", det)):
     m, f = vad_max(y[skip:]); print(f"VAD {name:9s} (tras 3 s) max {m:.2f}, voz {100 * f:.0f}%")
 # simulated user voice over the echo: does the detector still hear it?
-other, osr = sf.read(Path(__file__).resolve().parents[2] / "lab" / "audio" / "line1.wav", dtype="float32")
+other, osr = sf.read(Path(__file__).resolve().parent / "clips" / "line1.wav", dtype="float32")
 import soxr
 other = soxr.resample(other, osr, SR)[: SR * 3] * 0.6
 mix = raw.copy(); mix[SR * 5: SR * 5 + len(other)] += other
@@ -69,7 +69,7 @@ d2 = np.concatenate([echo2.process(mix[i:i + FRAME], ticks[i // FRAME])[1] for i
 seg = d2[SR * 5: SR * 8]
 m, f = vad_max(seg); print(f"VAD detector con TU voz simulada encima: max {m:.2f}, voz {100 * f:.0f}%")
 print(f"suprimido rms {rms(det[skip:]):.4f}")
-out = Path(__file__).resolve().parents[2] / "lab" / "audio" / "echo_test"
+out = Path(__file__).resolve().parents[2] / "logs" / "echo_test"
 out.mkdir(exist_ok=True)
 sf.write(out / "raw.wav", raw, SR); sf.write(out / "clean.wav", clean, SR)
 # reference over the same span, on the clock (no delay applied), and the mic ticks

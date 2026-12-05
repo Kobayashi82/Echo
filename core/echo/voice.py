@@ -76,7 +76,7 @@ if __name__ == "__main__":
 
     import soundfile as sf
 
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "lab" / "audio"
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "tools" / "clips"
     out.mkdir(parents=True, exist_ok=True)
     lines = [
         ("Oh! You're back! I missed you... well, kind of.", "cheerful"),

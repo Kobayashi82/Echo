@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Nina · Ajustes</title>
+<title>Echo · Ajustes</title>
 <style>
   :root { color-scheme: dark; font-family: "Segoe UI", system-ui, sans-serif; --a: #3d8bff; }
   body { margin: 0; background: #0e121a; color: #e4e9f2; font-size: 14px; }
@@ -25,7 +25,7 @@
 </style>
 </head>
 <body>
-<header><h1>Ajustes de Nina</h1><p id="conn">Conectando con el núcleo…</p></header>
+<header><h1>Ajustes</h1><p id="conn">Conectando con el núcleo…</p></header>
 <nav id="tabs"></nav>
 
 <section data-tab="Pantalla">
@@ -63,9 +63,11 @@
   <div class="row"><label></label><button class="btn" id="forget">Olvidar la conversación</button></div>
 </section>
 
-<section data-tab="Personalidad">
-  <textarea id="personality"></textarea>
-  <p style="opacity:.6;font-size:12px">Las etiquetas de emoción ([happy], [sad]…) mueven la cara y eligen el estilo de la voz: mantén esa instrucción.</p>
+<section data-tab="Avatar">
+  <div class="row"><label>Nombre</label><input type="text" id="avatar.name"></div>
+  <div class="row"><label>Historia</label><textarea id="avatar.backstory" style="min-height:110px"></textarea></div>
+  <div class="row"><label>Personalidad</label><textarea id="avatar.personality" style="min-height:110px"></textarea></div>
+  <p style="opacity:.6;font-size:12px">Se escribe en inglés (ella siempre contesta en inglés). Las reglas de cómo habla (respuestas cortas, etiquetas de emoción) las pone el programa.</p>
 </section>
 
 <footer><span id="msg"></span><button class="btn" id="close">Cerrar</button><button class="btn primary" id="save">Guardar</button></footer>
@@ -83,7 +85,7 @@ document.querySelectorAll("input[type=range]").forEach(r => { const o = r.parent
 
 const get = (o, path) => path.split(".").reduce((a, k) => a?.[k], o);
 function fill() {
-  document.querySelectorAll("[id*='.'], #personality").forEach(el => {
+  document.querySelectorAll("[id*='.']").forEach(el => {
     const v = get(cfg, el.id); if (v === undefined) return;
     if (el.tagName === "SELECT" && ![...el.options].some(o => o.value === String(v))) { const o = new Option(String(v), String(v)); el.add(o); }
     el.value = v === null ? "" : String(v); el._upd?.();
@@ -91,7 +93,7 @@ function fill() {
 }
 function collect() {
   const patch = {};
-  document.querySelectorAll("[id*='.'], #personality").forEach(el => {
+  document.querySelectorAll("[id*='.']").forEach(el => {
     let v = el.value;
     if (el.type === "range") v = Number(v);
     else if (v === "true" || v === "false") v = v === "true";

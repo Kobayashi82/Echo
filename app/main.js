@@ -1,4 +1,4 @@
-// K-Avatar app: Nina's screen. Full screen on a chosen monitor, or floating over the desktop.
+// Echo app: the avatar's screen. Full screen on a chosen monitor, or floating over the desktop.
 // Starts the core (Python) if it isn't running, and stops it on exit.
 const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, protocol, net } = require("electron");
 const path = require("path");
@@ -8,13 +8,13 @@ const { spawn, execFile } = require("child_process");
 const { pathToFileURL } = require("url");
 
 const ROOT = path.resolve(__dirname, "..");
-const WEB = path.join(ROOT, "lab");                  // pages + assets
+const WEB = path.join(ROOT, "ui");                   // pages
 const CORE = path.join(ROOT, "core");
 const CONFIG = path.join(ROOT, "config", "config.json");
 const STATE_FILE = path.join(app.getPath("userData"), "window.json");
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: "kavatar", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
+  { scheme: "echo", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
 ]);
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -37,7 +37,7 @@ async function startCore() {
   if (await portOpen(8770)) return;                      // already running (started by hand)
   fs.mkdirSync(path.join(ROOT, "logs"), { recursive: true });
   const out = fs.openSync(path.join(ROOT, "logs", "core.out"), "a");
-  core = spawn("uv", ["run", "python", "-m", "k_avatar.server"], {
+  core = spawn("uv", ["run", "python", "-m", "echo.server"], {
     cwd: CORE, windowsHide: true, stdio: ["ignore", out, out], env: { ...process.env, PYTHONIOENCODING: "utf-8" },
   });
   core.on("exit", code => { core = null; if (!quitting) console.log("core exited", code); });
@@ -48,7 +48,7 @@ function stopCore() {
 }
 
 // ---------- windows ----------
-function pageUrl() { return `kavatar://app/screen.html?mode=${display.mode}`; }
+function pageUrl() { return `echo://app/index.html?mode=${display.mode}`; }
 const webPrefs = { preload: path.join(__dirname, "preload.js"), backgroundThrottling: false, autoplayPolicy: "no-user-gesture-required" };
 
 function createWindow() {
@@ -56,7 +56,7 @@ function createWindow() {
   const displays = screen.getAllDisplays();
   if (display.mode === "screen") {
     const d = displays[Math.min(display.monitor, displays.length - 1)] || screen.getPrimaryDisplay();
-    win = new BrowserWindow({ ...d.bounds, frame: false, backgroundColor: "#04070d", title: "Nina", autoHideMenuBar: true, webPreferences: webPrefs });
+    win = new BrowserWindow({ ...d.bounds, frame: false, backgroundColor: "#04070d", title: "Echo", autoHideMenuBar: true, webPreferences: webPrefs });
     win.setBounds(d.bounds);
     win.setFullScreen(true);
   } else {
@@ -64,7 +64,7 @@ function createWindow() {
     const b = state.desktopBounds || { width: size, height: size, x: wa.x + wa.width - size - 40, y: wa.y + wa.height - size };
     win = new BrowserWindow({
       ...b, transparent: true, frame: false, resizable: false, hasShadow: false, alwaysOnTop: true, skipTaskbar: true,
-      backgroundColor: "#00000000", title: "Nina", webPreferences: webPrefs,
+      backgroundColor: "#00000000", title: "Echo", webPreferences: webPrefs,
     });
     win.setAlwaysOnTop(true, "screen-saver");
     win.setIgnoreMouseEvents(true, { forward: true });
@@ -78,10 +78,10 @@ function createWindow() {
 function openSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.focus(); return; }
   settingsWin = new BrowserWindow({
-    width: 820, height: 720, title: "Nina · Ajustes", autoHideMenuBar: true, backgroundColor: "#0e121a",
+    width: 820, height: 720, title: "Echo · Ajustes", autoHideMenuBar: true, backgroundColor: "#0e121a",
     webPreferences: { preload: path.join(__dirname, "preload.js") },
   });
-  settingsWin.loadURL("kavatar://app/settings.html");
+  settingsWin.loadURL("echo://app/settings.html");
 }
 
 function applyDisplay(patch) {
@@ -143,7 +143,7 @@ ipcMain.on("apply-display", (_e, patch) => applyDisplay(patch));
 ipcMain.on("config", (_e, cfg) => { if (cfg?.display) { display = { ...display, face: cfg.display.face }; refreshTray(); } });
 
 app.whenReady().then(async () => {
-  protocol.handle("kavatar", req => {
+  protocol.handle("echo", req => {
     const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, "");
     const file = path.join(WEB, rel);
     if (!file.startsWith(WEB)) return new Response("forbidden", { status: 403 });
@@ -154,7 +154,7 @@ app.whenReady().then(async () => {
   await startCore();
   createWindow();
   tray = new Tray(trayIcon());
-  tray.setToolTip("Nina");
+  tray.setToolTip("Echo");
   tray.on("click", toggleWin);
   refreshTray();
   // global cursor for the desktop mode's click-through

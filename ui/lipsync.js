@@ -1,5 +1,5 @@
-// Shared audio player + viseme track with coarticulation.
-// Both avatars read the same smoothed weights, driven by AudioContext.currentTime.
+// Plays the core's utterances back to back and drives the mouth: openness from the audio envelope,
+// vowel shape from the viseme track. Faces read the smoothed weights, on the AudioContext clock.
 
 export const VISEMES = ["aa", "ih", "ou", "ee", "oh"];
 
@@ -14,41 +14,10 @@ export class Speaker {
     this.weights = Object.fromEntries(VISEMES.map(v => [v, 0]));
     this.energy = 0;      // 0..1 overall mouth openness (for simple avatars)
     this.speaking = false;
-    this.buffers = new Map();
-    this.envs = new Map();      // clip id -> mouth-openness envelope (10 ms frames) from the audio itself
     this.lastShape = { aa: 0.6, ih: 0.2, ou: 0, ee: 0.2, oh: 0 };
-    this.onend = null;
-  }
-
-  async load(clip) {
-    if (!this.buffers.has(clip.id)) {
-      const data = await (await fetch(`audio/${clip.audio}`)).arrayBuffer();
-      const buf = await this.ctx.decodeAudioData(data);
-      this.buffers.set(clip.id, buf);
-      this.envs.set(clip.id, envelope(buf));
-    }
-    return this.buffers.get(clip.id);
-  }
-
-  async play(clip) {
-    await this.ctx.resume();
-    this.stop();
-    const buf = await this.load(clip);
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    src.connect(this.ctx.destination);
-    this.t0 = this.ctx.currentTime + 0.05;
-    src.start(this.t0);
-    src.onended = () => { if (this.src === src) { this.speaking = false; this.clip = null; this.onend?.(); } };
-    this.src = src;
-    this.clip = clip;
-    this.env = this.envs.get(clip.id);
-    this.idx = 0;
-    this.speaking = true;
   }
 
   stop() {
-    if (this.src) { try { this.src.stop(); } catch {} this.src = null; }
     for (const u of this.queue ?? []) { try { u.src.stop(); } catch {} }
     this.queue = [];
     this.clip = null;
@@ -85,7 +54,7 @@ export class Speaker {
     if (cur) {
       if (this.clip !== cur) { this.clip = cur; this.env = cur.env; this.idx = 0; this.t0 = cur.start; }
       this.speaking = true;
-    } else if (!this.src) {
+    } else {
       this.speaking = false; this.clip = null;
     }
   }

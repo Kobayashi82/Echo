@@ -1,0 +1,84 @@
+# Echo
+
+Un compañero de IA local con cara, voz y conversación. Le hablas (en español o inglés) y te contesta hablando en inglés. Mientras tanto, una cara de luz en la pantalla escucha, piensa, habla con la boca sincronizada y pone emociones.
+
+Todo funciona en local: el reconocimiento de voz, la voz y el LLM (a través de un servidor compatible con OpenAI, como Llama-Swap o llama.cpp).
+
+## Qué hace
+
+- **Conversación por voz.** Escucha el micrófono, detecta cuándo hablas (Silero VAD), lo transcribe con Parakeet v3 y responde en streaming. Empieza a hablar en cuanto tiene la primera frase.
+- **Puedes interrumpirla** hablando mientras responde.
+- **No se oye a sí misma ni a lo que suena en el PC.** La cancelación de eco usa Speex con la señal real de los altavoces (loopback WASAPI). Para películas en estéreo, compara además las palabras con lo que suena.
+- **Voz con emociones.** Usa Libra TTS (voz `nina` con efecto anime WORLD). Cada frase lleva una etiqueta de emoción que elige el estilo de la voz y la expresión de la cara.
+- **Dos caras.** Una cara de pantalla (ojos y boca de luz) y un núcleo de energía con cara.
+- **Dos modos.** A pantalla completa en el monitor que elijas, o flotando sobre el escritorio.
+- **Ajustes**: pantalla, voz, micrófono, modelo y avatar (nombre, historia y personalidad).
+
+## Cómo está hecho
+
+```
+ micrófono + loopback de altavoces
+        │
+┌───────▼──────────────────────────┐   WebSocket 127.0.0.1:8770   ┌──────────────────────────┐
+│ core/  (Python 3.12, uv)         │ ───────────────────────────► │ app/ + ui/  (Electron)   │
+│  cancelación de eco → VAD        │   estados, frases con audio, │  caras en Canvas 2D      │
+│  → Parakeet (STT) → LLM          │   visemas, emociones         │  reproduce el audio      │
+│  → Libra (TTS) + efecto + visemas│ ◄─────────────────────────── │  y mueve la boca         │
+└──────────────────────────────────┘   qué está sonando, texto,   └──────────────────────────┘
+                                        ajustes
+```
+
+- **`core/`** (Python 3.12, gestionado con `uv`) hace todo el audio y la IA. Ver [docs/protocol.md](docs/protocol.md).
+- **`app/`** (Electron) abre la ventana, arranca el núcleo, la bandeja y los ajustes.
+- **`ui/`** (HTML + JavaScript, sin compilación) contiene la pantalla y las caras. Es una página web normal: más adelante se podrá servir también desde el núcleo para verla en el navegador.
+
+## Requisitos
+
+- Windows 10/11 con una gráfica NVIDIA (CUDA 13). Libra usa unos 1,8 GB de VRAM.
+- [uv](https://docs.astral.sh/uv/) y Node.js.
+- Un servidor LLM compatible con OpenAI. Por defecto, Llama-Swap en `http://localhost:8082/v1` con el modelo `llama-bonsai2.5-27b-ptq1-avatar:nothink`. Si no responde, Echo lo arranca con el comando configurado.
+
+## Instalación
+
+```sh
+cd core && uv sync          # entorno de Python (torch cu130, Libra, Paradee, Parakeet...)
+cd ../app && npm install    # Electron
+```
+
+Los modelos van en `models/` (no están en el repo):
+
+- `models/libra/` es [Ekam/Libra-TTS](https://huggingface.co/Ekam/Libra-TTS) (Apache 2.0).
+- `models/parakeet-v3/` se descarga solo la primera vez (Parakeet TDT 0.6B v3, int8, de onnx-asr).
+
+## Uso
+
+- Doble clic en **`Echo.vbs`**, o `npm start` dentro de `app/`.
+- Atajos en la pantalla:
+  - **T** o **Enter**: escribirle.
+  - **M**: silenciar el micrófono.
+  - **Espacio**: cortarla.
+  - **Esc**: ocultar.
+- El resto está en el icono de la bandeja: modo, cara, ajustes, reiniciar el núcleo y salir.
+
+La configuración se guarda en `config/config.json`, solo con lo que cambias respecto a los valores por defecto. Los registros van a `logs/core.log`.
+
+## Estructura
+
+```
+Echo.vbs            lanzador sin consola
+app/                Electron: ventanas, bandeja, arranque del núcleo
+ui/                 index.html (pantalla), settings.html, lipsync.js, faces/
+core/echo/          server.py (turnos, WebSocket), listen.py (micrófono + VAD), aec.py (cancelación de eco),
+                    voice.py (Libra + efecto + visemas), voicefx.py, align.py, tts.py (Paradee: fonemas y duraciones),
+                    config.py (ajustes y avatar)
+core/bin/           speexdsp.dll
+core/tools/         pruebas manuales: chat_test, selftalk_test, listen_live, echo_live, echo_test
+docs/               protocolo
+```
+
+## Hoja de ruta
+
+- Palabra de activación y herramientas (al estilo del antiguo asistente de K-Desktop).
+- Interrupción más fiable, sin que se corte sola.
+- Varios avatares personalizables (nombre, historia, voz, cara).
+- Servidor web en el propio programa para verla desde el navegador.

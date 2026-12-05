@@ -1,4 +1,4 @@
-"""K-Avatar core: listens, thinks, speaks. WebSocket on 127.0.0.1:8770 (see PROTOCOL.md).
+"""Echo core: listens, thinks, speaks. WebSocket on 127.0.0.1:8770 (see docs/protocol.md).
 
   mic -> echo cancellation -> VAD -> Parakeet -> LLM (streaming) -> sentences -> Libra + effect -> app
 """
@@ -76,7 +76,7 @@ class Core:
     # ---------- startup ----------
     async def load(self):
         await self.send({"type": "status", "text": "cargando voz y oído…"})
-        from .echo import EchoProcessor
+        from .aec import EchoProcessor
         from .listen import Listener
         from .voice import Voice
 
@@ -222,7 +222,7 @@ class Core:
         await self.set_state("thinking")
         self.history.append({"role": "user", "content": text})
         n = self.cfg["llm"]["history_turns"] * 2
-        msgs = [{"role": "system", "content": self.cfg["personality"]}] + self.history[-n:]
+        msgs = [{"role": "system", "content": cfgmod.system_prompt(self.cfg)}] + self.history[-n:]
         q: asyncio.Queue = asyncio.Queue()
         speaker = asyncio.create_task(self._speak_worker(q, tid, t0, lat))
         reply = []

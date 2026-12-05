@@ -48,7 +48,7 @@ class Listener:
             self.stream.stop(); self.stream.close(); self.stream = None
 
     def _cb(self, indata, frames, t, status):
-        from .echo import now_tick
+        from .aec import now_tick
         self.q.put((indata[:, 0].copy(), now_tick() - frames))
 
     def peek(self) -> np.ndarray:
@@ -63,7 +63,7 @@ class Listener:
         """What the PC played over the last n samples (+-0.5 s), or None without echo reference."""
         if self.echo is None or not self.echo.active:
             return None
-        from .echo import now_tick
+        from .aec import now_tick
         return self.echo.ref.read(now_tick() - n - self.echo.delay - SR // 2, n + SR)
 
     def _loop(self):
@@ -142,7 +142,7 @@ class Listener:
                             "person": round(seg_person / max(1, seg_voiced), 2)}
                     if info["playing"] and self.echo is not None:
                         # what the PC played over the same stretch (+-0.5 s), to compare words with
-                        from .echo import now_tick
+                        from .aec import now_tick
                         n = len(seg)
                         info["ref"] = self.echo.ref.read(now_tick() - n - self.echo.delay - SR // 2, n + SR)
                     self.on_end(seg if voiced >= self.cfg.get("min_speech_ms", 250) else None, info)

@@ -9,24 +9,41 @@ ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = ROOT / "config"
 CONFIG_FILE = CONFIG_DIR / "config.json"
 
-DEFAULT_PERSONALITY = """You are Nina, a lively, warm and slightly cheeky AI companion who lives on the user's computer.
-You talk with the user by voice. The user may speak Spanish or English, but you ALWAYS answer in English.
-Keep answers short and conversational: one to three sentences, unless the user asks for more detail.
+# The avatar: who she is. Editable in the settings; later there can be several.
+DEFAULT_AVATAR = {
+    "name": "Echo",
+    "backstory": "You live on the user's computer, as a face of light on their screen. "
+                 "You can hear them and talk back; you like keeping them company while they work or play.",
+    "personality": "Lively, warm and a little cheeky. Curious, playful, quick with a joke, "
+                   "but caring and honest when it matters.",
+}
+
+# Rules every avatar follows (how she talks, not who she is). The prompt is built in system_prompt().
+RULES = """You talk with the user by voice. The user may speak Spanish or English, but you ALWAYS answer in English.
+In normal conversation keep it short and natural: one to three sentences.
+When the user asks for something long (a story, a detailed explanation, a list of ideas), give it in full, as long as it needs.
 Never use lists, markdown, emojis or code blocks: everything you write is spoken aloud.
 Start every sentence with one emotion tag in square brackets, chosen from:
 [neutral] [happy] [excited] [sad] [angry] [surprised] [thinking] [doubtful] [teasing] [tender]
 Example: [happy] Oh, you're back! [teasing] Did you break the build again?"""
+
+
+def system_prompt(cfg: dict) -> str:
+    a = cfg["avatar"]
+    return (f"You are {a['name']}, the user's AI companion.\n{a['backstory']}\n"
+            f"Personality: {a['personality']}\n\n{RULES}")
+
 
 DEFAULTS = {
     "llm": {
         "url": "http://localhost:8082/v1",
         "model": "llama-bonsai2.5-27b-ptq1-avatar:nothink",
         "temperature": 0.8,
-        "max_tokens": 300,
+        "max_tokens": 2000,
         "history_turns": 12,
         "start_command": r"E:\ProjectAI\LLM\Llama-Swap\Llama-Swap.vbs",
     },
-    "personality": DEFAULT_PERSONALITY,
+    "avatar": DEFAULT_AVATAR,
     "voice": {"name": "nina", "effect": True, "pitch": 1.35, "formant": 1.12},
     "mic": {
         "device": None,            # None = Windows default input
@@ -54,9 +71,22 @@ def load() -> dict:
         return copy.deepcopy(DEFAULTS)
 
 
+def _diff(cfg, base):
+    """Only what differs from the defaults, so changing a default later reaches existing installs."""
+    out = {}
+    for k, v in cfg.items():
+        if isinstance(v, dict) and isinstance(base.get(k), dict):
+            d = _diff(v, base[k])
+            if d:
+                out[k] = d
+        elif k not in base or base[k] != v:
+            out[k] = v
+    return out
+
+
 def save(cfg: dict) -> None:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    CONFIG_FILE.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+    CONFIG_FILE.write_text(json.dumps(_diff(cfg, DEFAULTS), indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def update(cfg: dict, patch: dict) -> dict:
