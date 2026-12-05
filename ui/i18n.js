@@ -1,0 +1,214 @@
+// Echo's interface in Spanish and English. Elements say what they show with data-i18n (text), data-i18n-ph
+// (placeholder), data-i18n-title (tooltip) and data-i18n-label (HUD label); code uses t("key", {vars}).
+
+const STR = {
+  es: {
+    // screen
+    "st.loading": "cargando", "st.idle": "en reposo", "st.listening": "escuchando", "st.thinking": "pensando", "st.speaking": "hablando",
+    "st.loading_voice": "cargando voz y oído…", "st.starting_llm": "arrancando el LLM…", "st.ready": "lista", "st.waking": "despertando el cerebro…",
+    "st.muted": "micro silenciado", "st.attentive": "te escucho", "st.call": "di «{name}»", "st.connecting": "conectando con el núcleo…",
+    "input.ph": "Escribe a {name} y pulsa Enter (Esc para cerrar)",
+    "ctl.mute": "Micrófono", "ctl.type": "Escribirle", "ctl.window": "Ventana", "ctl.full": "Pantalla completa", "ctl.settings": "Ajustes",
+
+    // settings: frame
+    "set.title": "AJUSTES", "set.saved": "Guardado", "set.offline": "Conectando con el núcleo…",
+    "nav.avatar": "Avatar", "nav.display": "Pantalla", "nav.voice": "Voz", "nav.listen": "Escucha", "nav.brain": "Cerebro",
+    "nav.memory": "Memoria", "nav.activity": "Actividad",
+
+    // avatar
+    "avatar.lead": "Quién es. Escríbelo en inglés: así lo entiende mejor el modelo, aunque te conteste en otro idioma.",
+    "avatar.name": "Nombre", "avatar.name.hint": "También es la palabra con la que la llamas.",
+    "avatar.backstory": "Historia", "avatar.personality": "Personalidad",
+    "avatar.note": "Cómo habla (respuestas cortas en una charla, largas si se lo pides, las etiquetas de emoción que mueven la cara y la voz) lo pone Echo por su cuenta.",
+
+    // display
+    "display.lead": "Dónde aparece y qué cara pone.",
+    "display.face": "Cara", "display.face.screen": "Cara de pantalla", "display.face.screen.d": "Ojos y boca de luz",
+    "display.face.orb": "Núcleo", "display.face.orb.d": "Una esfera de energía con cara",
+    "display.mode": "Dónde aparece",
+    "display.mode.screen": "Pantalla completa", "display.mode.screen.d": "Ocupa todo un monitor",
+    "display.mode.window": "Ventana", "display.mode.window.d": "Una ventana normal, que mueves y cambias de tamaño",
+    "display.mode.desktop": "Sobre el escritorio", "display.mode.desktop.d": "Flotando encima de todo, sin fondo",
+    "display.monitor": "Monitor", "display.monitor.n": "Monitor {n} · {w}×{h}", "display.monitor.primary": " · principal",
+    "display.size": "Tamaño en el escritorio", "display.size.hint": "También con la rueda del ratón sobre ella.",
+    "display.keys": "F cambia entre pantalla completa y ventana.",
+
+    // voice
+    "voice.lead": "Cómo suena y en qué idioma te habla. El estilo cambia solo con la emoción de cada frase.",
+    "voice.saved": "Voces guardadas", "voice.saved.hint": "Elige una para usarla al momento.",
+    "voice.edit": "Ajustar la voz", "voice.modified": "Cambios sin guardar en «{name}»", "voice.unmodified": "Es «{name}», tal cual",
+    "voice.language": "Idioma", "voice.language.hint": "En el que te contesta y habla, le hables en el que le hables.",
+    "voice.speaker": "Voz", "voice.female": "mujer", "voice.male": "hombre",
+    "voice.pace": "Ritmo", "voice.pace.slow": "Pausado", "voice.pace.normal": "Normal", "voice.pace.fast": "Rápido",
+    "voice.effect": "Efecto anime", "voice.effect.hint": "Tono y timbre más agudos, con WORLD.",
+    "voice.pitch": "Tono", "voice.formant": "Timbre",
+    "voice.test": "Escuchar", "voice.update": "Guardar en «{name}»", "voice.saveas": "Guardar como nueva…",
+    "voice.newname": "Nombre de la voz", "voice.create": "Crear", "voice.cancel": "Cancelar", "voice.delete": "Borrar esta voz", "voice.delete.confirm": "Pulsa otra vez para borrarla",
+    "voice.created": "Voz creada", "voice.deleted": "Voz borrada", "voice.updated": "Voz guardada",
+
+    // listen
+    "listen.lead": "Cuándo te hace caso. No se oye a sí misma ni a lo que suena en el PC.",
+    "listen.enabled": "Escuchar el micrófono", "listen.enabled.hint": "Apagado, solo le escribes (T).",
+    "listen.device": "Micrófono", "listen.device.default": "El predeterminado de Windows",
+    "listen.mode": "Cómo la llamas",
+    "listen.mode.hybrid": "Híbrido", "listen.mode.hybrid.d": "Por su nombre, y después charla unos segundos sin repetirlo",
+    "listen.mode.wake": "Por su nombre", "listen.mode.wake.d": "Solo cuando empiezas con su nombre",
+    "listen.mode.open": "Charla continua", "listen.mode.open.d": "Todo lo que digas es para ella",
+    "listen.mode.hint": "«{name}, …», «Oye {name}, …» o «…, {name}?». Decir su nombre mientras habla la interrumpe; «para» o «calla» la cortan.",
+    "listen.followup": "Charla después de responder",
+    "listen.bargein": "Interrumpirla hablando", "listen.bargein.smart": "Sí, sin confundirla con su propia voz",
+    "listen.bargein.always": "Sí, con cualquier voz", "listen.bargein.off": "No",
+    "listen.duck": "Bajar el volumen de lo demás", "listen.duck.hint": "Mientras te escucha y habla. Con un vídeo de fondo, tu frase termina cuando callas tú y te entiende mejor.",
+    "listen.ducklevel": "Volumen de lo demás mientras tanto",
+    "listen.tune": "Afinar", "listen.vad": "Sensibilidad de la voz", "listen.vad.hint": "Más alto: hace falta hablar más claro para que empiece a escuchar.",
+    "listen.silence": "Pausa que cierra tu frase",
+
+    // brain
+    "brain.lead": "El modelo con el que piensa, en un servidor compatible con OpenAI (Llama-Swap, llama.cpp…).",
+    "brain.url": "Servidor", "brain.model": "Modelo", "brain.start": "Si no responde, arrancarlo con",
+    "brain.temperature": "Creatividad", "brain.maxtokens": "Respuesta más larga",
+    "brain.maxtokens.hint": "Lo máximo que puede escribir de una vez (un cuento largo son unos 1.500).",
+    "brain.history": "Turnos que recuerda de la conversación", "brain.newtopic": "Tema nuevo tras",
+    "brain.newtopic.hint": "Horas sin hablar tras las que empieza una conversación nueva. Los recuerdos se quedan.",
+    "brain.keep": "Mantener el modelo cargado", "brain.keep.hint": "Mientras Echo está abierto. Si el servidor lo descarga, la siguiente respuesta tarda unos segundos más.",
+    "brain.forget": "Olvidar la conversación", "brain.forgotten": "Conversación olvidada",
+
+    // memory
+    "memory.lead": "Lo que sabe de ti. Al responder le vienen a la cabeza los recuerdos que tienen que ver con lo que dices.",
+    "memory.enabled": "Usar la memoria", "memory.enabled.hint": "Apagada, no recuerda nada entre conversaciones.",
+    "memory.learn": "Aprender sola de las conversaciones",
+    "memory.learn.hint": "Después de cada charla apunta lo que cuentas de ti que vale la pena recordar. Nunca lo que dice ella.",
+    "memory.recall": "Recuerdos que tiene presentes al responder",
+    "memory.voice": "También por voz: «recuerda que…», «olvida lo de…», «¿qué sabes de mí?».",
+    "memory.search": "Buscar en sus recuerdos", "memory.count": "{n} de {total}",
+    "memory.new": "Añadir un recuerdo, en inglés: «The user's sister is called Ana»", "memory.add": "Añadir", "memory.added": "Recordado",
+    "memory.empty": "Todavía no recuerda nada de ti. Cuéntale cosas, o dile «recuerda que…».",
+    "memory.kind.fact": "Dato", "memory.kind.like": "Gusto", "memory.kind.event": "Suceso",
+    "memory.src.said": "Lo dijiste", "memory.src.learned": "Aprendido", "memory.src.manual": "Añadido",
+    "memory.edit": "Editar", "memory.forget": "Olvidar", "memory.importance": "Importancia",
+    "memory.clear": "Olvidarlo todo", "memory.clear.confirm": "Pulsa otra vez para olvidarlo todo", "memory.cleared": "Memoria borrada",
+
+    // activity
+    "activity.lead": "Lo que ha hecho por su cuenta o porque se lo pediste.", "activity.empty": "Aún no ha hecho nada.",
+    "act.remembered": "Recordó", "act.learned": "Aprendió", "act.forgot": "Olvidó", "act.edited": "Cambió el recuerdo",
+    "act.forgot everything": "Olvidó todo lo que sabía de ti",
+    "via.rule": "porque se lo dijiste", "via.ai": "de la conversación", "via.settings": "desde Ajustes",
+  },
+  en: {
+    "st.loading": "loading", "st.idle": "idle", "st.listening": "listening", "st.thinking": "thinking", "st.speaking": "speaking",
+    "st.loading_voice": "loading voice and hearing…", "st.starting_llm": "starting the LLM…", "st.ready": "ready", "st.waking": "waking up her brain…",
+    "st.muted": "mic muted", "st.attentive": "listening to you", "st.call": "say “{name}”", "st.connecting": "connecting to the core…",
+    "input.ph": "Write to {name} and press Enter (Esc to close)",
+    "ctl.mute": "Microphone", "ctl.type": "Write", "ctl.window": "Window", "ctl.full": "Full screen", "ctl.settings": "Settings",
+
+    "set.title": "SETTINGS", "set.saved": "Saved", "set.offline": "Connecting to the core…",
+    "nav.avatar": "Avatar", "nav.display": "Display", "nav.voice": "Voice", "nav.listen": "Listening", "nav.brain": "Brain",
+    "nav.memory": "Memory", "nav.activity": "Activity",
+
+    "avatar.lead": "Who she is. Write it in English: the model understands it best, even when she answers in another language.",
+    "avatar.name": "Name", "avatar.name.hint": "It is also the word you call her with.",
+    "avatar.backstory": "Backstory", "avatar.personality": "Personality",
+    "avatar.note": "How she talks (short answers in a chat, long ones when you ask, the emotion tags that move her face and voice) is set by Echo itself.",
+
+    "display.lead": "Where she shows up and which face she wears.",
+    "display.face": "Face", "display.face.screen": "Screen face", "display.face.screen.d": "Eyes and mouth made of light",
+    "display.face.orb": "Core", "display.face.orb.d": "An energy sphere with a face",
+    "display.mode": "Where she shows up",
+    "display.mode.screen": "Full screen", "display.mode.screen.d": "Takes a whole monitor",
+    "display.mode.window": "Window", "display.mode.window.d": "A normal window you can move and resize",
+    "display.mode.desktop": "On the desktop", "display.mode.desktop.d": "Floating over everything, no background",
+    "display.monitor": "Monitor", "display.monitor.n": "Monitor {n} · {w}×{h}", "display.monitor.primary": " · primary",
+    "display.size": "Size on the desktop", "display.size.hint": "Also with the mouse wheel over her.",
+    "display.keys": "F switches between full screen and window.",
+
+    "voice.lead": "How she sounds and which language she speaks. The style follows the emotion of each sentence.",
+    "voice.saved": "Saved voices", "voice.saved.hint": "Pick one to use it right away.",
+    "voice.edit": "Tune the voice", "voice.modified": "Unsaved changes to “{name}”", "voice.unmodified": "It is “{name}”, as saved",
+    "voice.language": "Language", "voice.language.hint": "The one she answers and speaks in, whatever language you use.",
+    "voice.speaker": "Voice", "voice.female": "female", "voice.male": "male",
+    "voice.pace": "Pace", "voice.pace.slow": "Slow", "voice.pace.normal": "Normal", "voice.pace.fast": "Fast",
+    "voice.effect": "Anime effect", "voice.effect.hint": "Higher pitch and timbre, with WORLD.",
+    "voice.pitch": "Pitch", "voice.formant": "Timbre",
+    "voice.test": "Listen", "voice.update": "Save to “{name}”", "voice.saveas": "Save as new…",
+    "voice.newname": "Voice name", "voice.create": "Create", "voice.cancel": "Cancel", "voice.delete": "Delete this voice", "voice.delete.confirm": "Click again to delete it",
+    "voice.created": "Voice created", "voice.deleted": "Voice deleted", "voice.updated": "Voice saved",
+
+    "listen.lead": "When she pays attention. She never hears herself or what the PC plays.",
+    "listen.enabled": "Listen to the microphone", "listen.enabled.hint": "Off, you only write to her (T).",
+    "listen.device": "Microphone", "listen.device.default": "Windows default",
+    "listen.mode": "How you call her",
+    "listen.mode.hybrid": "Hybrid", "listen.mode.hybrid.d": "By her name, then a few seconds of chat without repeating it",
+    "listen.mode.wake": "By her name", "listen.mode.wake.d": "Only when you start with her name",
+    "listen.mode.open": "Open chat", "listen.mode.open.d": "Everything you say is for her",
+    "listen.mode.hint": "“{name}, …”, “Hey {name}, …” or “…, {name}?”. Saying her name while she talks interrupts her; “stop” or “quiet” cut her off.",
+    "listen.followup": "Chat after answering",
+    "listen.bargein": "Interrupt her by talking", "listen.bargein.smart": "Yes, without mistaking her own voice",
+    "listen.bargein.always": "Yes, any voice", "listen.bargein.off": "No",
+    "listen.duck": "Turn everything else down", "listen.duck.hint": "While she listens and talks. With a video playing, your sentence ends when you stop and she understands you better.",
+    "listen.ducklevel": "Volume of everything else meanwhile",
+    "listen.tune": "Fine tuning", "listen.vad": "Voice sensitivity", "listen.vad.hint": "Higher: you need to speak more clearly for her to start listening.",
+    "listen.silence": "Pause that ends your sentence",
+
+    "brain.lead": "The model she thinks with, on an OpenAI-compatible server (Llama-Swap, llama.cpp…).",
+    "brain.url": "Server", "brain.model": "Model", "brain.start": "If it does not answer, start it with",
+    "brain.temperature": "Creativity", "brain.maxtokens": "Longest answer",
+    "brain.maxtokens.hint": "The most she can write in one go (a long story is about 1,500).",
+    "brain.history": "Turns of the conversation she keeps", "brain.newtopic": "New topic after",
+    "brain.newtopic.hint": "Hours without talking after which a new conversation starts. Memories stay.",
+    "brain.keep": "Keep the model loaded", "brain.keep.hint": "While Echo is open. If the server unloads it, the next answer takes a few seconds longer.",
+    "brain.forget": "Forget the conversation", "brain.forgotten": "Conversation forgotten",
+
+    "memory.lead": "What she knows about you. When she answers, the memories related to what you say come to mind.",
+    "memory.enabled": "Use memory", "memory.enabled.hint": "Off, she remembers nothing between conversations.",
+    "memory.learn": "Learn from conversations on her own",
+    "memory.learn.hint": "After each chat she notes what you told her about yourself that is worth remembering. Never what she says.",
+    "memory.recall": "Memories she keeps in mind when answering",
+    "memory.voice": "Also by voice: “remember that…”, “forget about…”, “what do you know about me?”.",
+    "memory.search": "Search her memories", "memory.count": "{n} of {total}",
+    "memory.new": "Add a memory, in English: “The user's sister is called Ana”", "memory.add": "Add", "memory.added": "Remembered",
+    "memory.empty": "She doesn't remember anything about you yet. Tell her things, or say “remember that…”.",
+    "memory.kind.fact": "Fact", "memory.kind.like": "Likes", "memory.kind.event": "Event",
+    "memory.src.said": "You said it", "memory.src.learned": "Learned", "memory.src.manual": "Added",
+    "memory.edit": "Edit", "memory.forget": "Forget", "memory.importance": "Importance",
+    "memory.clear": "Forget everything", "memory.clear.confirm": "Click again to forget everything", "memory.cleared": "Memory erased",
+
+    "activity.lead": "What she has done on her own or because you asked.", "activity.empty": "Nothing yet.",
+    "act.remembered": "Remembered", "act.learned": "Learned", "act.forgot": "Forgot", "act.edited": "Edited the memory",
+    "act.forgot everything": "Forgot everything she knew about you",
+    "via.rule": "because you told her", "via.ai": "from the conversation", "via.settings": "from Settings",
+  },
+};
+
+let lang = localStorage.uiLang || "es";
+
+export function getLang() { return lang; }
+export function locale() { return lang === "es" ? "es-ES" : "en-GB"; }
+
+export function setLang(l) {
+  if (!STR[l]) return false;
+  const changed = l !== lang;
+  lang = l; localStorage.uiLang = l;
+  document.documentElement.lang = l;
+  return changed;
+}
+
+export function t(key, vars = {}) {
+  let s = STR[lang][key] ?? STR.es[key] ?? key;
+  for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);
+  return s;
+}
+
+/** The name of a language («es» -> «español» / «Spanish») in the interface's language. */
+export function languageName(code) {
+  try {
+    const n = new Intl.DisplayNames([lang], { type: "language" }).of(code);
+    return n.charAt(0).toUpperCase() + n.slice(1);
+  } catch { return code; }
+}
+
+export function applyI18n(root = document, vars = {}) {
+  for (const el of root.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n, vars);
+  for (const el of root.querySelectorAll("[data-i18n-ph]")) el.placeholder = t(el.dataset.i18nPh, vars);
+  for (const el of root.querySelectorAll("[data-i18n-title]")) el.title = t(el.dataset.i18nTitle, vars);
+  for (const el of root.querySelectorAll("[data-i18n-label]")) el.dataset.label = t(el.dataset.i18nLabel, vars);
+}

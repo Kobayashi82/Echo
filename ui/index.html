@@ -8,7 +8,10 @@
     font-family: "Segoe UI", "Bahnschrift", system-ui, sans-serif; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; color: #dff6ff; overflow: hidden; user-select: none; }
-  body.screen { background: #04070d; }
+  body.screen, body.window { background: #04070d; }
+  /* window mode: drag the window by its top edge; Windows draws its buttons on the right */
+  #drag { position: fixed; top: 0; left: 0; right: 140px; height: 36px; -webkit-app-region: drag; display: none; }
+  body.window #drag { display: block; }
   body.desktop { background: transparent; }
   #bg { position: fixed; inset: 0; transition: opacity .8s;
     background:
@@ -56,6 +59,7 @@
   #controls button:hover { opacity: 1; filter: drop-shadow(0 0 6px var(--c)); }
   #controls svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
   #controls .slash { display: none; }
+  #controls .to-full { display: none; } #controls .is-window .to-full { display: block; } #controls .is-window .to-window { display: none; }
   #controls button.muted { color: #ff6b6b; opacity: .9; } #controls button.muted .slash { display: inline; }
   #controls button::after { content: attr(data-label); position: absolute; bottom: 46px; left: 50%; transform: translateX(-50%) translateY(3px);
     white-space: nowrap; font-size: 10px; letter-spacing: .3em; text-transform: uppercase; color: var(--c); text-shadow: 0 0 8px var(--cd);
@@ -70,25 +74,35 @@
 <div class="fx scan hud"></div><div class="fx vignette hud"></div>
 <div class="hud corner tl"></div><div class="hud corner tr"></div><div class="hud corner bl"></div><div class="hud corner br"></div>
 <div id="name" class="hud">ECHO</div>
-<div id="status" class="hud"><i></i><span id="st">conectando…</span></div>
+<div id="drag"></div>
+<div id="status" class="hud"><i></i><span id="st"></span></div>
 <div id="clock" class="hud"></div><div id="date" class="hud"></div>
 <div id="you"></div>
 <div id="err"></div>
 <div id="subs"></div>
 <div class="ticks hud"></div>
 <nav id="controls" class="hud">
-  <button data-act="mute" data-label="Micrófono"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button>
-  <button data-act="type" data-label="Escribirle"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg></button>
-  <button data-act="mode" data-label="Flotante"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="1.5"/><rect x="12" y="10" width="6" height="4.5" rx=".8"/><path d="M9 20h6"/></svg></button>
-  <button data-act="settings" data-label="Ajustes"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+  <button data-act="mute" data-i18n-label="ctl.mute"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button>
+  <button data-act="type" data-i18n-label="ctl.type"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg></button>
+  <button data-act="mode"><svg viewBox="0 0 24 24" class="to-window"><rect x="4" y="6" width="16" height="12" rx="1.5"/><path d="M4 9.5h16"/></svg><svg viewBox="0 0 24 24" class="to-full"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button data-act="settings" data-i18n-label="ctl.settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
 </nav>
-<div id="input"><input id="msg" placeholder="Escribe y pulsa Enter (Esc para cerrar)"></div>
+<div id="input"><input id="msg" data-i18n-ph="input.ph"></div>
 <script type="module">
 import { Speaker } from "./lipsync.js";
+import { t, setLang, applyI18n, locale } from "./i18n.js";
+function relabel() {
+  setLang(cfg?.ui?.language ?? "es");
+  applyI18n(document, { name: cfg?.avatar?.name || "Echo" });
+  const m = document.querySelector('#controls [data-act="mode"]');
+  m.dataset.label = t(mode === "window" ? "ctl.full" : "ctl.window");
+  m.classList.toggle("is-window", mode === "window");
+  clock();
+}
 function showName() {
   const n = cfg?.avatar?.name || "Echo";
   document.getElementById("name").textContent = n.toUpperCase(); document.title = n;
-  document.getElementById("msg").placeholder = `Escribe a ${n} y pulsa Enter (Esc para cerrar)`;
+  relabel();
 }
 const $ = id => document.getElementById(id);
 const shell = window.shell;                     // Electron preload (absent in a plain browser)
@@ -100,7 +114,7 @@ const FACES = {
   screen: async () => new (await import("./faces/screenface.js")).ScreenFace($("face"), speaker),
   orb: async () => new (await import("./faces/orbface.js")).OrbFace($("face"), speaker),
 };
-let face = null, faceId = null, state = "loading", cfg = null, ws = null, muted = false, attention = false;
+let face = null, faceId = null, state = "loading", cfg = null, ws = null, muted = false, attention = false, note = null;
 
 async function useFace(id) {
   if (!FACES[id] || faceId === id) return;
@@ -108,14 +122,15 @@ async function useFace(id) {
   if (mode === "desktop") face.scale = 1.6;
   face.setState(state === "loading" ? "idle" : state); face.resize();
 }
-const ST = { loading: "cargando", idle: "en reposo", listening: "escuchando", thinking: "pensando", speaking: "hablando" };
+
 // the face looks attentive while she is listening, or waiting for you after being called / after answering
 function faceState() { return state === "idle" && attention ? "listening" : state; }
 function showState() {
   face?.setState(faceState());
   const calm = state === "idle" && !attention && cfg?.mic?.mode !== "open";
-  $("st").textContent = muted ? "micro silenciado" : state === "idle" && attention ? "te escucho"
-    : calm ? `di «${cfg?.avatar?.name || "Echo"}»` : ST[state] || state;
+  $("st").textContent = muted ? t("st.muted") : state === "idle" && attention ? t("st.attentive")
+    : note && state !== "speaking" ? t("st." + note)
+    : calm ? t("st.call", { name: cfg?.avatar?.name || "Echo" }) : t("st." + state);
   $("status").classList.toggle("muted", muted);
   document.querySelector('#controls [data-act="mute"]').classList.toggle("muted", muted);
   $("bg").style.opacity = state === "idle" ? 0.55 : 1;
@@ -125,7 +140,7 @@ function showState() {
 function connect() {
   ws = new WebSocket("ws://127.0.0.1:8770");
   ws.onopen = () => { $("err").textContent = ""; };
-  ws.onclose = () => { $("st").textContent = "conectando con el núcleo…"; setTimeout(connect, 1500); };
+  ws.onclose = () => { $("st").textContent = t("st.connecting"); setTimeout(connect, 1500); };
   ws.onmessage = ev => onMsg(JSON.parse(ev.data));
 }
 const send = m => ws?.readyState === 1 && ws.send(JSON.stringify(m));
@@ -134,9 +149,10 @@ async function onMsg(m) {
   switch (m.type) {
     case "hello": cfg = m.config; showName(); await useFace(cfg.display.face); state = m.state; showState(); break;
     case "config": cfg = m.config; showName(); await useFace(cfg.display.face); showState(); shell?.config?.(cfg); break;
-    case "status": if (state === "loading") $("st").textContent = m.text; break;
+    case "status": if (state === "loading") $("st").textContent = m.key ? t("st." + m.key) : m.text; break;
     case "state": state = m.value; showState(); break;
     case "attention": attention = m.on; showState(); break;
+    case "note": note = m.key; showState(); break;
     case "user_energy": face?.setUserEnergy?.(m.value); break;
     case "user_text":
       $("you").textContent = "«" + m.text + "»"; $("you").classList.add("on");
@@ -178,8 +194,8 @@ addEventListener("keydown", e => {
 
 function clock() {
   const d = new Date();
-  $("clock").textContent = d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
-  $("date").textContent = d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
+  $("clock").textContent = d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
+  $("date").textContent = d.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" });
 }
 clock(); setInterval(clock, 5000);
 addEventListener("resize", () => face?.resize());

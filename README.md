@@ -1,6 +1,6 @@
 # Echo
 
-Un compañero de IA local con cara, voz y conversación. Le hablas (en español o inglés) y te contesta hablando en inglés. Mientras tanto, una cara de luz en la pantalla escucha, piensa, habla con la boca sincronizada y pone emociones.
+Un compañero de IA local con cara, voz y conversación. Le hablas en el idioma que quieras y te contesta hablando en el de su voz: inglés, español o cualquiera de los 16 de Libra. Mientras tanto, una cara de luz en la pantalla escucha, piensa, habla con la boca sincronizada y pone emociones.
 
 Todo funciona en local: el reconocimiento de voz, la voz y el LLM (a través de un servidor compatible con OpenAI, como Llama-Swap o llama.cpp).
 
@@ -13,9 +13,12 @@ Todo funciona en local: el reconocimiento de voz, la voz y el LLM (a través de 
   - **Charla continua**: todo lo que digas es para ella.
 - **Interrumpirla**: di su nombre mientras habla (en charla continua, basta con hablar). «Echo, para» o «calla» la cortan sin pasar por la IA.
 - **No se oye a sí misma ni a lo que suena en el PC.** La cancelación de eco usa Speex con la señal real de los altavoces (loopback WASAPI). Para películas en estéreo, compara además las palabras con lo que suena.
-- **Voz con emociones.** Usa Libra TTS (voz `nina` con efecto anime WORLD). Cada frase lleva una etiqueta de emoción que elige el estilo de la voz y la expresión de la cara.
+- **Voz con emociones, en 16 idiomas.** Usa Libra TTS (8 voces, con efecto anime WORLD opcional). Cada frase lleva una etiqueta de emoción que elige el estilo de la voz y la expresión de la cara.
+- **Voces guardadas.** Ajusta idioma, voz, ritmo, tono y timbre, y guárdalo con un nombre para elegirlo después de un clic.
+- **Baja el volumen de lo demás** mientras te escucha y habla. Así, con un vídeo de fondo, tu frase termina cuando callas tú. Al llamarla por su nombre a secas te contesta «¿Sí?» al momento.
 - **Dos caras.** Una cara de pantalla (ojos y boca de luz) y un núcleo de energía con cara.
-- **Dos modos.** A pantalla completa en el monitor que elijas, o flotando sobre el escritorio.
+- **Tres modos.** A pantalla completa en el monitor que elijas, en una ventana normal o flotando sobre el escritorio. **F** alterna entre pantalla completa y ventana.
+- **Interfaz en español o inglés** (ES/EN en Ajustes o en el menú).
 - **Memoria.** Recuerda lo que le cuentas de ti y lo tiene presente cuando viene a cuento (por significado, también entre español e inglés). Aprende sola después de cada charla, o se lo pides: «recuerda que…», «olvida lo de…», «¿qué sabes de mí?».
 - **La conversación sigue tras reiniciar.** Tras unas horas sin hablar empieza un tema nuevo, pero los recuerdos se quedan.
 - **Ajustes**: avatar (nombre, historia y personalidad), pantalla, voz, escucha, cerebro, memoria (ver, buscar, editar y borrar recuerdos) y actividad.

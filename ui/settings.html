@@ -2,148 +2,183 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Echo · Ajustes</title>
+<title>Echo</title>
 <link rel="stylesheet" href="settings.css">
 </head>
 <body>
-<div id="titlebar"><span class="brand"><i></i>ECHO</span><span class="sep"></span><span>AJUSTES</span></div>
+<div id="titlebar">
+  <span class="brand"><i></i>ECHO</span><span class="sep"></span><span data-i18n="set.title"></span>
+  <div id="ui-lang" class="seg"><button data-lang="es">ES</button><button data-lang="en">EN</button></div>
+</div>
 
 <nav id="nav"></nav>
 
 <main id="pages">
 
-<section data-page="avatar" data-title="Avatar" data-icon="avatar">
-  <h1>Avatar</h1>
-  <p class="lead">Quién es. Se escribe en inglés: siempre contesta en inglés, aunque le hables en español.</p>
+<section data-page="avatar" data-title="nav.avatar" data-icon="avatar">
+  <h1 data-i18n="nav.avatar"></h1>
+  <p class="lead" data-i18n="avatar.lead"></p>
   <div class="card">
-    <label class="field"><span>Nombre</span><input type="text" data-key="avatar.name" spellcheck="false">
-      <small>También es la palabra con la que la llamas.</small></label>
-    <label class="field"><span>Historia</span><textarea data-key="avatar.backstory" rows="4"></textarea></label>
-    <label class="field"><span>Personalidad</span><textarea data-key="avatar.personality" rows="4"></textarea></label>
+    <label class="field"><span data-i18n="avatar.name"></span><input type="text" data-key="avatar.name" spellcheck="false">
+      <small data-i18n="avatar.name.hint"></small></label>
+    <label class="field"><span data-i18n="avatar.backstory"></span><textarea data-key="avatar.backstory" rows="4"></textarea></label>
+    <label class="field"><span data-i18n="avatar.personality"></span><textarea data-key="avatar.personality" rows="4"></textarea></label>
   </div>
-  <p class="note">Cómo habla (respuestas cortas en una charla, largas si se lo pides, las etiquetas de emoción que mueven la cara y la voz) lo pone Echo por su cuenta.</p>
+  <p class="note" data-i18n="avatar.note"></p>
 </section>
 
-<section data-page="display" data-title="Pantalla" data-icon="display">
-  <h1>Pantalla</h1>
-  <p class="lead">Dónde aparece y qué cara pone.</p>
+<section data-page="display" data-title="nav.display" data-icon="display">
+  <h1 data-i18n="nav.display"></h1>
+  <p class="lead" data-i18n="display.lead"></p>
   <div class="card">
-    <div class="field"><span>Cara</span>
+    <div class="field"><span data-i18n="display.face"></span>
       <div class="choices" data-key="display.face">
-        <button data-value="screen"><b>Cara de pantalla</b><em>Ojos y boca de luz</em></button>
-        <button data-value="orb"><b>Núcleo</b><em>Una esfera de energía con cara</em></button>
+        <button data-value="screen"><b data-i18n="display.face.screen"></b><em data-i18n="display.face.screen.d"></em></button>
+        <button data-value="orb"><b data-i18n="display.face.orb"></b><em data-i18n="display.face.orb.d"></em></button>
       </div></div>
-    <div class="field"><span>Dónde aparece</span>
-      <div class="choices" data-key="display.mode">
-        <button data-value="screen"><b>Pantalla completa</b><em>En el monitor que elijas</em></button>
-        <button data-value="desktop"><b>Sobre el escritorio</b><em>Flotando encima de todo</em></button>
-      </div></div>
-    <label class="field" data-when="display.mode=screen"><span>Monitor</span><select data-key="display.monitor" data-type="number"></select></label>
-    <label class="field" data-when="display.mode=desktop"><span>Tamaño en el escritorio</span>
-      <div class="range"><input type="range" data-key="display.desktop_size" min="260" max="900" step="10"><output></output></div>
-      <small>También con la rueda del ratón sobre ella.</small></label>
-  </div>
-</section>
-
-<section data-page="voice" data-title="Voz" data-icon="voice">
-  <h1>Voz</h1>
-  <p class="lead">Cómo suena. El estilo cambia solo con la emoción de cada frase.</p>
-  <div class="card">
-    <label class="field"><span>Voz</span><select data-key="voice.name">
-      <option value="nina">Nina</option><option value="sofia">Sofia</option><option value="aliya">Aliya</option><option value="maya">Maya</option>
-      <option value="omar">Omar</option><option value="jon">Jon</option><option value="bob">Bob</option><option value="sam">Sam</option></select></label>
-    <div class="field row"><span>Efecto anime<small>Tono y timbre más agudos, con WORLD.</small></span><button class="toggle" data-key="voice.effect"></button></div>
-    <label class="field" data-when="voice.effect=true"><span>Tono</span><div class="range"><input type="range" data-key="voice.pitch" min="0.8" max="1.6" step="0.01"><output data-format="x"></output></div></label>
-    <label class="field" data-when="voice.effect=true"><span>Timbre</span><div class="range"><input type="range" data-key="voice.formant" min="0.9" max="1.25" step="0.01"><output data-format="x"></output></div></label>
-    <div class="actions"><button class="btn" id="test-voice">Escuchar cómo suena</button></div>
-  </div>
-</section>
-
-<section data-page="listen" data-title="Escucha" data-icon="listen">
-  <h1>Escucha</h1>
-  <p class="lead">Cuándo te hace caso. No se oye a sí misma ni a lo que suena en el PC.</p>
-  <div class="card">
-    <div class="field row"><span>Escuchar el micrófono<small>Apagado, solo le escribes (T).</small></span><button class="toggle" data-key="mic.enabled"></button></div>
-    <label class="field"><span>Micrófono</span><select data-key="mic.device" data-type="device"></select></label>
-  </div>
-  <div class="card">
-    <div class="field"><span>Cómo la llamas</span>
-      <div class="choices three" data-key="mic.mode">
-        <button data-value="hybrid"><b>Híbrido</b><em>Por su nombre, y después charla unos segundos sin repetirlo</em></button>
-        <button data-value="wake"><b>Por su nombre</b><em>Solo cuando empiezas con su nombre</em></button>
-        <button data-value="open"><b>Charla continua</b><em>Todo lo que digas es para ella</em></button>
+    <div class="field"><span data-i18n="display.mode"></span>
+      <div class="choices three" data-key="display.mode">
+        <button data-value="screen"><b data-i18n="display.mode.screen"></b><em data-i18n="display.mode.screen.d"></em></button>
+        <button data-value="window"><b data-i18n="display.mode.window"></b><em data-i18n="display.mode.window.d"></em></button>
+        <button data-value="desktop"><b data-i18n="display.mode.desktop"></b><em data-i18n="display.mode.desktop.d"></em></button>
       </div>
-      <small>«<span class="avatar-name">Echo</span>, …», «Oye <span class="avatar-name">Echo</span>, …» o «…, <span class="avatar-name">Echo</span>?». Decir su nombre mientras habla la interrumpe; «para» o «calla» la cortan.</small></div>
-    <label class="field" data-when="mic.mode=hybrid"><span>Charla después de responder</span>
+      <small data-i18n="display.keys"></small></div>
+    <label class="field" data-when="display.mode=screen|window"><span data-i18n="display.monitor"></span><select data-key="display.monitor" data-type="number"></select></label>
+    <label class="field" data-when="display.mode=desktop"><span data-i18n="display.size"></span>
+      <div class="range"><input type="range" data-key="display.desktop_size" min="260" max="900" step="10"><output></output></div>
+      <small data-i18n="display.size.hint"></small></label>
+  </div>
+</section>
+
+<section data-page="voice" data-title="nav.voice" data-icon="voice">
+  <h1 data-i18n="nav.voice"></h1>
+  <p class="lead" data-i18n="voice.lead"></p>
+  <div class="card">
+    <h2 data-i18n="voice.saved"></h2>
+    <div id="presets" class="presets"></div>
+    <small class="hint" data-i18n="voice.saved.hint"></small>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2 data-i18n="voice.edit"></h2><span id="voice-state" class="state"></span></div>
+    <label class="field"><span data-i18n="voice.language"></span><select data-key="voice.language" id="voice-language"></select>
+      <small data-i18n="voice.language.hint"></small></label>
+    <label class="field"><span data-i18n="voice.speaker"></span><select data-key="voice.name" id="voice-speaker"></select></label>
+    <div class="field"><span data-i18n="voice.pace"></span>
+      <div class="choices three compact" data-key="voice.pace">
+        <button data-value="slow"><b data-i18n="voice.pace.slow"></b></button>
+        <button data-value="normal"><b data-i18n="voice.pace.normal"></b></button>
+        <button data-value="fast"><b data-i18n="voice.pace.fast"></b></button>
+      </div></div>
+    <div class="field row"><span><span data-i18n="voice.effect"></span><small data-i18n="voice.effect.hint"></small></span><button class="toggle" data-key="voice.effect"></button></div>
+    <label class="field" data-when="voice.effect=true"><span data-i18n="voice.pitch"></span><div class="range"><input type="range" data-key="voice.pitch" min="0.8" max="1.6" step="0.01"><output data-format="x"></output></div></label>
+    <label class="field" data-when="voice.effect=true"><span data-i18n="voice.formant"></span><div class="range"><input type="range" data-key="voice.formant" min="0.9" max="1.25" step="0.01"><output data-format="x"></output></div></label>
+    <div class="actions wrap">
+      <button class="btn" id="voice-test"><svg viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg><span data-i18n="voice.test"></span></button>
+      <button class="btn" id="voice-update"></button>
+      <button class="btn" id="voice-saveas" data-i18n="voice.saveas"></button>
+      <button class="btn danger right" id="voice-delete" data-i18n="voice.delete"></button>
+    </div>
+    <form id="voice-new" class="inline-form" hidden>
+      <input type="text" id="voice-new-name" data-i18n-ph="voice.newname" spellcheck="false" maxlength="40">
+      <button class="btn" type="submit" data-i18n="voice.create"></button>
+      <button class="btn ghost" type="button" id="voice-new-cancel" data-i18n="voice.cancel"></button>
+    </form>
+  </div>
+</section>
+
+<section data-page="listen" data-title="nav.listen" data-icon="listen">
+  <h1 data-i18n="nav.listen"></h1>
+  <p class="lead" data-i18n="listen.lead"></p>
+  <div class="card">
+    <div class="field row"><span><span data-i18n="listen.enabled"></span><small data-i18n="listen.enabled.hint"></small></span><button class="toggle" data-key="mic.enabled"></button></div>
+    <label class="field"><span data-i18n="listen.device"></span><select data-key="mic.device" data-type="device"></select></label>
+  </div>
+  <div class="card">
+    <div class="field"><span data-i18n="listen.mode"></span>
+      <div class="choices three" data-key="mic.mode">
+        <button data-value="hybrid"><b data-i18n="listen.mode.hybrid"></b><em data-i18n="listen.mode.hybrid.d"></em></button>
+        <button data-value="wake"><b data-i18n="listen.mode.wake"></b><em data-i18n="listen.mode.wake.d"></em></button>
+        <button data-value="open"><b data-i18n="listen.mode.open"></b><em data-i18n="listen.mode.open.d"></em></button>
+      </div>
+      <small data-i18n="listen.mode.hint"></small></div>
+    <label class="field" data-when="mic.mode=hybrid"><span data-i18n="listen.followup"></span>
       <div class="range"><input type="range" data-key="mic.follow_up_s" min="3" max="30" step="1"><output data-format="s"></output></div></label>
-    <label class="field" data-when="mic.mode=open"><span>Interrumpirla hablando</span><select data-key="mic.barge_in">
-      <option value="smart">Sí, sin confundirla con su propia voz</option><option value="always">Sí, con cualquier voz</option><option value="off">No</option></select></label>
+    <label class="field" data-when="mic.mode=open"><span data-i18n="listen.bargein"></span><select data-key="mic.barge_in">
+      <option value="smart" data-i18n="listen.bargein.smart"></option><option value="always" data-i18n="listen.bargein.always"></option>
+      <option value="off" data-i18n="listen.bargein.off"></option></select></label>
   </div>
   <div class="card">
-    <h2>Afinar</h2>
-    <label class="field"><span>Sensibilidad de la voz</span><div class="range"><input type="range" data-key="mic.vad_threshold" min="0.2" max="0.9" step="0.05"><output></output></div>
-      <small>Más alto: hace falta hablar más claro para que empiece a escuchar.</small></label>
-    <label class="field"><span>Pausa que cierra tu frase</span><div class="range"><input type="range" data-key="mic.min_silence_ms" min="300" max="1500" step="50"><output data-format="ms"></output></div></label>
-  </div>
-</section>
-
-<section data-page="brain" data-title="Cerebro" data-icon="brain">
-  <h1>Cerebro</h1>
-  <p class="lead">El modelo con el que piensa, en un servidor compatible con OpenAI (Llama-Swap, llama.cpp…).</p>
-  <div class="card">
-    <label class="field"><span>Servidor</span><input type="text" data-key="llm.url" spellcheck="false"></label>
-    <label class="field"><span>Modelo</span><select data-key="llm.model" id="models"></select></label>
-    <label class="field"><span>Si no responde, arrancarlo con</span><input type="text" data-key="llm.start_command" spellcheck="false"></label>
+    <div class="field row"><span><span data-i18n="listen.duck"></span><small data-i18n="listen.duck.hint"></small></span><button class="toggle" data-key="mic.duck"></button></div>
+    <label class="field" data-when="mic.duck=true"><span data-i18n="listen.ducklevel"></span>
+      <div class="range"><input type="range" data-key="mic.duck_level" min="0" max="0.8" step="0.05"><output data-format="pct"></output></div></label>
   </div>
   <div class="card">
-    <label class="field"><span>Creatividad</span><div class="range"><input type="range" data-key="llm.temperature" min="0" max="1.5" step="0.05"><output></output></div></label>
-    <label class="field"><span>Respuesta más larga</span><div class="range"><input type="range" data-key="llm.max_tokens" min="200" max="4000" step="100"><output data-format="tok"></output></div>
-      <small>Lo máximo que puede escribir de una vez (un cuento largo son unos 1.500).</small></label>
-    <label class="field"><span>Turnos que recuerda de la conversación</span><div class="range"><input type="range" data-key="llm.history_turns" min="2" max="60" step="1"><output></output></div></label>
-    <div class="actions"><button class="btn" id="forget">Olvidar la conversación</button></div>
+    <h2 data-i18n="listen.tune"></h2>
+    <label class="field"><span data-i18n="listen.vad"></span><div class="range"><input type="range" data-key="mic.vad_threshold" min="0.2" max="0.9" step="0.05"><output></output></div>
+      <small data-i18n="listen.vad.hint"></small></label>
+    <label class="field"><span data-i18n="listen.silence"></span><div class="range"><input type="range" data-key="mic.min_silence_ms" min="300" max="1500" step="50"><output data-format="ms"></output></div></label>
   </div>
 </section>
 
-<section data-page="memory" data-title="Memoria" data-icon="memory">
-  <h1>Memoria</h1>
-  <p class="lead">Lo que sabe de ti. Al responder le vienen a la cabeza los recuerdos que tienen que ver con lo que dices.</p>
+<section data-page="brain" data-title="nav.brain" data-icon="brain">
+  <h1 data-i18n="nav.brain"></h1>
+  <p class="lead" data-i18n="brain.lead"></p>
   <div class="card">
-    <div class="field row"><span>Usar la memoria<small>Apagada, no recuerda nada entre conversaciones.</small></span><button class="toggle" data-key="memory.enabled"></button></div>
-    <div class="field row" data-when="memory.enabled=true"><span>Aprender sola de las conversaciones<small>Después de cada charla apunta lo que cuentas de ti que vale la pena recordar. Nunca lo que dice ella.</small></span><button class="toggle" data-key="memory.learn"></button></div>
-    <label class="field" data-when="memory.enabled=true"><span>Recuerdos que tiene presentes al responder</span>
+    <label class="field"><span data-i18n="brain.url"></span><input type="text" data-key="llm.url" spellcheck="false"></label>
+    <label class="field"><span data-i18n="brain.model"></span><select data-key="llm.model" id="models"></select></label>
+    <label class="field"><span data-i18n="brain.start"></span><input type="text" data-key="llm.start_command" spellcheck="false"></label>
+    <div class="field row"><span><span data-i18n="brain.keep"></span><small data-i18n="brain.keep.hint"></small></span><button class="toggle" data-key="llm.keep_loaded"></button></div>
+  </div>
+  <div class="card">
+    <label class="field"><span data-i18n="brain.temperature"></span><div class="range"><input type="range" data-key="llm.temperature" min="0" max="1.5" step="0.05"><output></output></div></label>
+    <label class="field"><span data-i18n="brain.maxtokens"></span><div class="range"><input type="range" data-key="llm.max_tokens" min="200" max="4000" step="100"><output></output></div>
+      <small data-i18n="brain.maxtokens.hint"></small></label>
+    <label class="field"><span data-i18n="brain.history"></span><div class="range"><input type="range" data-key="llm.history_turns" min="2" max="60" step="1"><output></output></div></label>
+    <label class="field"><span data-i18n="brain.newtopic"></span><div class="range"><input type="range" data-key="llm.new_topic_hours" min="1" max="48" step="1"><output data-format="h"></output></div>
+      <small data-i18n="brain.newtopic.hint"></small></label>
+    <div class="actions"><button class="btn" id="forget" data-i18n="brain.forget"></button></div>
+  </div>
+</section>
+
+<section data-page="memory" data-title="nav.memory" data-icon="memory">
+  <h1 data-i18n="nav.memory"></h1>
+  <p class="lead" data-i18n="memory.lead"></p>
+  <div class="card">
+    <div class="field row"><span><span data-i18n="memory.enabled"></span><small data-i18n="memory.enabled.hint"></small></span><button class="toggle" data-key="memory.enabled"></button></div>
+    <div class="field row" data-when="memory.enabled=true"><span><span data-i18n="memory.learn"></span><small data-i18n="memory.learn.hint"></small></span><button class="toggle" data-key="memory.learn"></button></div>
+    <label class="field" data-when="memory.enabled=true"><span data-i18n="memory.recall"></span>
       <div class="range"><input type="range" data-key="memory.recall" min="1" max="10" step="1"><output></output></div></label>
   </div>
-  <p class="note">También por voz: «recuerda que…», «olvida lo de…», «¿qué sabes de mí?».</p>
-
+  <p class="note" data-i18n="memory.voice"></p>
   <div class="card">
     <div class="list-head">
-      <input type="text" id="mem-search" placeholder="Buscar en sus recuerdos" spellcheck="false">
+      <input type="text" id="mem-search" data-i18n-ph="memory.search" spellcheck="false">
       <span id="mem-count"></span>
     </div>
     <form id="mem-add" class="mem-add">
-      <input type="text" id="mem-new" placeholder="Añadir un recuerdo, en inglés: «The user's sister is called Ana»" spellcheck="false">
-      <select id="mem-new-kind"><option value="fact">Dato</option><option value="like">Gusto</option><option value="event">Suceso</option></select>
-      <button class="btn" type="submit">Añadir</button>
+      <input type="text" id="mem-new" data-i18n-ph="memory.new" spellcheck="false">
+      <select id="mem-new-kind"><option value="fact" data-i18n="memory.kind.fact"></option><option value="like" data-i18n="memory.kind.like"></option><option value="event" data-i18n="memory.kind.event"></option></select>
+      <button class="btn" type="submit" data-i18n="memory.add"></button>
     </form>
     <ul id="mem-list" class="items"></ul>
-    <p id="mem-empty" class="empty" hidden>Todavía no recuerda nada de ti. Cuéntale cosas, o dile «recuerda que…».</p>
+    <p id="mem-empty" class="empty" hidden data-i18n="memory.empty"></p>
   </div>
-  <div class="actions"><button class="btn danger" id="mem-clear">Olvidarlo todo</button></div>
+  <div class="actions"><button class="btn danger" id="mem-clear" data-i18n="memory.clear"></button></div>
 </section>
 
-<section data-page="activity" data-title="Actividad" data-icon="activity">
-  <h1>Actividad</h1>
-  <p class="lead">Lo que ha hecho por su cuenta o porque se lo pediste.</p>
+<section data-page="activity" data-title="nav.activity" data-icon="activity">
+  <h1 data-i18n="nav.activity"></h1>
+  <p class="lead" data-i18n="activity.lead"></p>
   <div class="card">
     <ul id="act-list" class="items log"></ul>
-    <p id="act-empty" class="empty" hidden>Aún no ha hecho nada.</p>
+    <p id="act-empty" class="empty" hidden data-i18n="activity.empty"></p>
   </div>
 </section>
 
 </main>
 
 <div id="toast"></div>
-<div id="offline">Conectando con el núcleo…</div>
+<div id="offline" data-i18n="set.offline"></div>
 
 <script type="module" src="settings.js"></script>
 </body>

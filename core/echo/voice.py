@@ -37,7 +37,8 @@ class Utterance:
 
 
 class Voice:
-    def __init__(self, voice: str = "nina", pitch: float = 1.35, formant: float = 1.12, effect: bool = True):
+    def __init__(self, voice: str = "nina", pitch: float = 1.35, formant: float = 1.12, effect: bool = True,
+                 language: str = "en", pace: str = "normal"):
         import onnx_asr
         from libra_tts import LibraTTS
 
@@ -45,6 +46,7 @@ class Voice:
         from .tts import TTS
 
         self.voice, self.pitch, self.formant, self.effect = voice, pitch, formant, effect
+        self.language, self.pace = language, pace
         self.fast_align = True
         self.libra = LibraTTS(str(LIBRA_DIR))
         self.sample_rate = self.libra.sample_rate
@@ -54,14 +56,26 @@ class Voice:
         self._pool = ThreadPoolExecutor(2)
         self.say("Hi there.", "cheerful")  # warm-up: CUDA graphs, misaki, ONNX sessions
 
+    def configure(self, v: dict):
+        """The active voice from the config (voice.*): Libra speaker, language, pace and the anime effect."""
+        self.voice, self.language = v["name"], v.get("language", "en")
+        self.pace, self.effect = v.get("pace", "normal"), v["effect"]
+        self.pitch, self.formant = v["pitch"], v["formant"]
+
+    @property
+    def languages(self) -> dict:
+        return {k: v["name"] for k, v in self.libra.cfg.languages.items()}
+
     def say(self, text: str, style: str | None = "cheerful", seed: int = 0) -> Utterance:
         t0 = time.perf_counter()
-        raw = self.libra.synthesize(text, voice=self.voice, lang="en", style=style, seed=seed)
+        pace = self.pace if self.pace in ("slow", "fast") else None
+        raw = self.libra.synthesize(text, voice=self.voice, lang=self.language, style=style, pace=pace, seed=seed)
         t1 = time.perf_counter()
         sr = self.sample_rate
         # effect and alignment in parallel (both CPU; alignment listens to the clean voice)
         fx = self._pool.submit(anime, raw, sr, self.pitch, self.formant) if self.effect else None
-        al = self._pool.submit(self.aligner.visemes_fast if self.fast_align else self.aligner.visemes, raw, sr, text)
+        al = (self._pool.submit(self.aligner.visemes_fast, raw, sr, text, self.language) if self.fast_align or self.language != "en"
+              else self._pool.submit(self.aligner.visemes, raw, sr, text))
         phonemes, visemes, heard = al.result()
         pcm = fx.result() if fx else raw
         t2 = time.perf_counter()

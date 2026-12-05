@@ -26,7 +26,7 @@ def activity(kind: str, what: str, **extra):
 class Brain:
     def __init__(self, core):
         self.core = core                       # for cfg and send()
-        self.llm = LLM(lambda: core.cfg, lambda text: core.send({"type": "status", "text": text}))
+        self.llm = LLM(lambda: core.cfg, lambda key: core.send({"type": "status", "key": key}))
         self.meaning = Meaning()
         self.memory = Memory(self.meaning)
         self.history: list[dict] = []          # {"role", "content", "t"}

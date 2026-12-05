@@ -10,6 +10,7 @@ import difflib
 import json
 import logging
 import re
+import os
 import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
@@ -37,6 +38,36 @@ def is_stop(text: str) -> bool:
     return w in STOP_WORDS
 
 
+# what she says when you only call her name
+ACKS = {
+    "en": ["Yes?", "I'm listening.", "Tell me."],
+    "es": ["¿Sí?", "Dime.", "Te escucho."],
+    "de": ["Ja?", "Ich höre.", "Sag mal."],
+    "fr": ["Oui ?", "Je t'écoute.", "Dis-moi."],
+    "it": ["Sì?", "Dimmi.", "Ti ascolto."],
+    "pt": ["Sim?", "Diz.", "Estou a ouvir."],
+}
+
+# what she says to try a voice, in its language
+VOICE_SAMPLES = {
+    "en": "Hi! This is how I sound now. Do you like it?",
+    "es": "¡Hola! Así es como sueno ahora. ¿Te gusta?",
+    "de": "Hallo! So klinge ich jetzt. Gefällt es dir?",
+    "fr": "Salut ! Voilà comment je sonne maintenant. Ça te plaît ?",
+    "it": "Ciao! Ecco come suono adesso. Ti piace?",
+    "pt": "Olá! É assim que eu soo agora. Gostas?",
+    "ru": "Привет! Вот так я теперь звучу. Тебе нравится?",
+    "ja": "こんにちは！今の私の声はこんな感じです。気に入った？",
+    "ko": "안녕! 이제 내 목소리는 이렇게 들려. 마음에 들어?",
+    "zh": "你好！这就是我现在的声音。你喜欢吗？",
+    "hi": "नमस्ते! अब मैं ऐसी सुनाई देती हूँ। तुम्हें पसंद आया?",
+    "pa": "ਸਤ ਸ੍ਰੀ ਅਕਾਲ! ਹੁਣ ਮੇਰੀ ਆਵਾਜ਼ ਇਸ ਤਰ੍ਹਾਂ ਦੀ ਹੈ। ਕੀ ਤੁਹਾਨੂੰ ਪਸੰਦ ਆਈ?",
+    "ar": "مرحبا! هكذا يبدو صوتي الآن. هل يعجبك؟",
+    "id": "Halo! Beginilah suaraku sekarang. Kamu suka?",
+    "bn": "হ্যালো! এখন আমার গলা এরকম শোনায়। তোমার ভালো লাগছে?",
+    "ur": "ہیلو! اب میری آواز ایسی لگتی ہے۔ کیا آپ کو پسند آئی؟",
+}
+
 GREETINGS = {"hey", "oye", "ok", "okay", "hola", "hi", "hello", "eh", "ey", "oi", "vale", "so"}
 
 
@@ -49,22 +80,48 @@ def sound_key(word: str) -> str:
     return re.sub(r"(.)\1+", r"\1", w)
 
 
+def same_word(heard: str, name_word: str) -> bool:
+    """«Eco», «Ekko» are «Echo»; «hecho» is not (an «h» the name doesn't have)."""
+    if sound_key(heard) != sound_key(name_word):
+        return False
+    return heard[:1].lower() == "h" or name_word[:1].lower() != "h" if name_word[:1].lower() == "h" else heard[:1].lower() != "h"
+
+
 def called(text: str, name: str) -> tuple[bool, str]:
-    """Whether the text starts by calling her (her name, maybe after «hey»/«oye»), and what comes after it."""
-    want = [sound_key(w) for w in re.findall(r"\w+", name)]
+    """Whether the text calls her: her name among its first words («Echo, …», «Oye Echo», «Coño Echo, escucha»),
+    or last after a comma («…, Echo?»); and what comes with it (the order)."""
+    want = re.findall(r"\w+", name)
     words = list(re.finditer(r"\w+", text))
-    i = 0
-    while i < len(words) and i < 2 and words[i].group().lower() in GREETINGS:
-        i += 1
-    keys = [sound_key(m.group()) for m in words[i:i + len(want)]]
-    if want and keys == want:
-        end = words[i + len(want) - 1].end()
-        return True, text[end:].lstrip(" ,.!?¡¿;:-").strip()
+    for i in range(0, min(3, len(words) - len(want) + 1)):
+        if want and all(same_word(words[i + k].group(), want[k]) for k in range(len(want))):
+            end = words[i + len(want) - 1].end()
+            return True, text[end:].lstrip(" ,.!?¡¿;:-").strip()
     # «¿qué hora es, Echo?»: her name last, after a comma
     tail = words[-len(want):] if want and len(words) > len(want) else []
-    if tail and [sound_key(m.group()) for m in tail] == want and "," in text[words[-len(want) - 1].end():tail[0].start()]:
+    if tail and all(same_word(m.group(), w) for m, w in zip(tail, want)) and "," in text[words[-len(want) - 1].end():tail[0].start()]:
         return True, text[:tail[0].start()].rstrip(" ,").strip() + text[tail[-1].end():].strip()
     return False, text
+
+
+def name_anywhere(text: str, name: str) -> tuple[bool, str]:
+    """Her name as a word anywhere in the text, and what comes after it (the order)."""
+    want = re.findall(r"\w+", name)
+    words = list(re.finditer(r"\w+", text))
+    for i in range(len(words) - len(want) + 1):
+        if want and all(same_word(words[i + k].group(), want[k]) for k in range(len(want))):
+            after = text[words[i + len(want) - 1].end():].lstrip(" ,.!?¡¿;:-").strip()
+            return True, after
+    return False, text
+
+
+def own_words(heard: str, played: str) -> str:
+    """The words of what the mic heard that are not in what the PC played: yours, out of a stretch mixed with a video."""
+    import difflib
+    hw = re.findall(r"\w+", heard)
+    pw = [sound_key(w) for w in re.findall(r"\w+", played)]
+    sm = difflib.SequenceMatcher(None, [sound_key(w) for w in hw], pw, autojunk=False)
+    keep = [hw[k] for tag, i1, i2, _, _ in sm.get_opcodes() if tag in ("replace", "insert", "delete") for k in range(i1, i2)]
+    return " ".join(keep)
 
 
 def clean_text(t: str) -> str:
@@ -95,6 +152,8 @@ class Core:
         self.current_text = ""             # what she is saying now (for the echo check)
         self.user_speaking = False
         self.attentive_until = 0.0         # she listens without her name until then (after being called, or replying)
+        self.named_early = False           # her name was heard in the stretch you are still saying
+        self.ducker = None                 # turns other programs down while she listens and talks (duck.py)
         self.loop: asyncio.AbstractEventLoop | None = None
 
     # ---------- plumbing ----------
@@ -117,7 +176,7 @@ class Core:
 
     # ---------- startup ----------
     async def load(self):
-        await self.send({"type": "status", "text": "cargando voz y oído…"})
+        await self.send({"type": "status", "key": "loading_voice"})
         from .aec import EchoProcessor
         from .brain import Brain
 
@@ -129,7 +188,7 @@ class Core:
 
         v = self.cfg["voice"]
         self.voice = await asyncio.get_running_loop().run_in_executor(
-            self.tts_pool, lambda: Voice(v["name"], v["pitch"], v["formant"], v["effect"]))
+            self.tts_pool, lambda: Voice(v["name"], v["pitch"], v["formant"], v["effect"], v.get("language", "en"), v.get("pace", "normal")))
         self.asr = self.voice.asr
         try:
             self.echo = EchoProcessor()
@@ -141,7 +200,15 @@ class Core:
         self.listener = Listener(self.cfg["mic"], self._on_start, self._on_energy, self._on_end, echo=self.echo)
         self.listener.start()
         await self.set_state("idle")
-        await self.send({"type": "status", "text": "lista"})
+        await self.send({"type": "status", "key": "ready"})
+        try:
+            from .duck import Ducker
+            self.ducker = Ducker()
+        except Exception as e:
+            LOG.warning("duck: unavailable: %s", e)
+        asyncio.get_running_loop().run_in_executor(self.tts_pool, self._prepare_acks)
+        asyncio.create_task(self._duck_loop())
+        asyncio.create_task(self._keep_warm())
         LOG.info("ready")
 
     # ---------- how she is called ----------
@@ -152,6 +219,31 @@ class Core:
     @property
     def mode(self) -> str:
         return self.cfg["mic"].get("mode", "hybrid")
+
+    def _should_duck(self) -> bool:
+        """Others down while she is listening to you, thinking or talking (and waiting for your answer)."""
+        if not self.cfg["mic"].get("duck", True):
+            return False
+        if self.state in ("listening", "thinking", "speaking") or self.named_early:
+            return True
+        return self.mode != "open" and time.perf_counter() < self.attentive_until
+
+    async def _duck_loop(self):
+        while True:
+            await asyncio.sleep(0.15)
+            if self.ducker is None:
+                continue
+            if self._should_duck():
+                self.ducker.duck(self.cfg["mic"].get("duck_level", 0.25))
+            else:
+                self.ducker.restore()
+
+    async def _keep_warm(self):
+        """Keeps her model in memory while Echo runs (Llama-Swap unloads it after a while: the next answer took 4 s)."""
+        while True:
+            await asyncio.sleep(240)
+            if self.cfg["llm"].get("keep_loaded", True) and self.state == "idle" and self.brain:
+                await self.brain.llm.warm()
 
     def attentive(self) -> bool:
         return self.mode == "open" or time.perf_counter() < self.attentive_until
@@ -169,6 +261,41 @@ class Core:
             asyncio.run_coroutine_threadsafe(self._maybe_barge_in(), self.loop)
         elif self.state == "idle" and self.attentive():
             asyncio.run_coroutine_threadsafe(self.set_state("listening"), self.loop)
+        elif self.state == "idle" and self.mode != "open":
+            asyncio.run_coroutine_threadsafe(self._watch_for_name(), self.loop)
+
+    async def _watch_for_name(self):
+        """While you talk, look for her name every ~0.6 s in the last seconds: as soon as it is there she shows she
+        heard you, turns the rest down (so your sentence can end when YOU stop) and wakes her model."""
+        name = self.cfg["avatar"]["name"]
+        while self.user_speaking and self.state == "idle" and not self.named_early:
+            await asyncio.sleep(0.6)
+            if not self.user_speaking:
+                return
+            pcm = self.listener.peek()[-16000 * 4:]
+            text = await self._transcribe(pcm)
+            if not name_anywhere(text, name)[0]:
+                continue
+            ref = self.listener.peek_ref(len(pcm))
+            played = await self._transcribe(ref) if ref is not None else ""
+            if name_anywhere(played, name)[0]:
+                continue                       # the PC said it
+            LOG.info("name heard while you talk: %r", text)
+            self.named_early = True
+            await self.set_state("listening")
+            await self.set_attention(8)
+            asyncio.create_task(self._wake_brain())
+            return
+
+    async def _wake_brain(self):
+        """Her model loads while you finish your sentence; the screen says so if it has to."""
+        llm = self.brain.llm
+        if await llm.loaded() is False:
+            self.waking = True
+            await self.send({"type": "note", "key": "waking"})
+            await llm.warm()
+            self.waking = False
+            await self.send({"type": "note", "key": None})
 
     def _on_energy(self, e: float):
         self.send_threadsafe({"type": "user_energy", "value": round(e, 3)})
@@ -237,8 +364,7 @@ class Core:
             ref = self.listener.peek_ref(len(pcm))
             if ref is not None:
                 played = await self._transcribe(ref)
-                keys = {sound_key(w) for w in re.findall(r"\w+", name)}
-                if any(sound_key(w) in keys for w in re.findall(r"\w+", played)):
+                if name_anywhere(played, name)[0]:
                     LOG.info("name heard, but it was the PC: %r ~ %r", text, played)
                     return
             LOG.info("barge-in by name: %r", text)
@@ -283,19 +409,20 @@ class Core:
         played = await self._transcribe(ref) if (text and ref is not None) else ""
         sim = self._similar(text, played) if played else 0.0
         yes, rest = called(text, self.cfg["avatar"]["name"])
-        name_keys = {sound_key(w) for w in re.findall(r"\w+", self.cfg["avatar"]["name"])}
-        name_on_pc = any(sound_key(w) in name_keys for w in re.findall(r"\w+", played))
-        verdict = self._decide(text, played, sim, yes, rest, busy, name_on_pc)
+        if not yes and self.named_early:
+            yes, rest = name_anywhere(text, self.cfg["avatar"]["name"])
+        self.named_early = False
+        name_on_pc = name_anywhere(played, self.cfg["avatar"]["name"])[0]
+        verdict, text = self._decide(text, played, sim, yes, rest, busy, name_on_pc, info)
         LOG.info("heard %r | pc %r | sim %.2f %s | state %s attentive %s | -> %s",
                  text, played, sim, info, self.state, self.attentive(), verdict)
         if verdict != "turn" and verdict != "called" and verdict != "stop":
             if self.state == "listening" and not self.attentive():
                 await self.set_state("idle")
             return
-        if verdict == "called":                # just her name: she waits for what you want
+        if verdict == "called":                # just her name: a short «yes?» and she waits for what you want
             await self.interrupt()
-            await self.set_state("listening")
-            await self.set_attention(8)
+            await self.acknowledge()
             return
         await self.set_attention(0)
         if verdict == "stop":
@@ -306,25 +433,30 @@ class Core:
         await self.send({"type": "user_text", "text": text, "stt_ms": stt_ms})
         await self.start_turn(text, t_user_end=t0, stt_ms=stt_ms)
 
-    def _decide(self, text, played, sim, yes, rest, busy, name_on_pc) -> str:
+    def _decide(self, text, played, sim, yes, rest, busy, name_on_pc, info) -> tuple[str, str]:
+        """What to do with a stretch you said, and the text to use (only your words, when mixed with the PC's)."""
         if not text or not re.search(r"\w", text):
-            return "empty"
+            return "empty", text
         if busy and not self._is_user(text):
-            return "her own words"
+            return "her own words", text
         named = yes and not name_on_pc            # her name, and not because the PC said it
         if sim >= self.cfg["mic"].get("echo_text_sim", 0.6) and not named:
-            return "the PC"
+            # waiting for you (just called, or right after answering): your words mixed with a video's still count
+            mine = own_words(text, played)
+            if not busy and self.attentive() and self.mode != "open" and len(mine.split()) >= 2 and info.get("person", 0) >= 0.3:
+                return ("stop" if is_stop(mine) else "turn"), mine
+            return "the PC", text
         if self.mode == "open":
             if busy and self.cfg["mic"].get("barge_in", "smart") == "off":
-                return "busy"
-            return "stop" if is_stop(text) else "turn"
+                return "busy", text
+            return ("stop" if is_stop(text) else "turn"), text
         if named:
             if not rest:
-                return "called"
-            return "stop" if is_stop(rest) else "turn"
+                return "called", text
+            return ("stop" if is_stop(rest) else "turn"), text
         if busy or not self.attentive():
-            return "not for her"
-        return "stop" if is_stop(text) else "turn"
+            return "not for her", text
+        return ("stop" if is_stop(text) else "turn"), text
 
     # ---------- turns ----------
     async def interrupt(self):
@@ -348,6 +480,8 @@ class Core:
         lat = {"stt_ms": stt_ms}
         await self.set_state("thinking")
         self.turn_said = text
+        if not getattr(self, "waking", False) and await self.brain.llm.loaded() is False:
+            await self.send({"type": "note", "key": "waking"})
         q: asyncio.Queue = asyncio.Queue()
         speaker = None
         reply = []
@@ -358,6 +492,7 @@ class Core:
             async for piece in self.brain.llm.stream(msgs):
                 if "first_token_ms" not in lat:
                     lat["first_token_ms"] = round(1000 * (time.perf_counter() - t0))
+                    await self.send({"type": "note", "key": None})
                 buf += piece
                 while True:
                     m = END_RE.search(buf)
@@ -403,7 +538,7 @@ class Core:
                 emotion = t.lower()
         return emotion, clean_text(TAG_RE.sub("", s))
 
-    async def _speak_worker(self, q: asyncio.Queue, tid: int, t0: float, lat: dict):
+    async def _speak_worker(self, q: asyncio.Queue, tid: int, t0: float, lat: dict, keep_attention: bool = False):
         loop = asyncio.get_running_loop()
         from .voice import STYLE_FOR_EMOTION
         while True:
@@ -411,7 +546,7 @@ class Core:
             if item is None:
                 break
             emotion, sent = item
-            u = await loop.run_in_executor(self.tts_pool, lambda: self.voice.say(sent, STYLE_FOR_EMOTION.get(emotion, "cheerful")))
+            u = await loop.run_in_executor(self.tts_pool, lambda: self._utterance(sent, STYLE_FOR_EMOTION.get(emotion, "cheerful")))
             if tid != self.turn_id:
                 return
             LOG.info("tts %r: %s", sent[:40], u.timings)
@@ -431,8 +566,29 @@ class Core:
             await asyncio.sleep(0.05)
         if tid == self.turn_id:
             await self.set_state("idle")
-            if self.mode == "hybrid":
+            if self.mode == "hybrid" or keep_attention:
                 await self.set_attention(self.cfg["mic"].get("follow_up_s", 8))
+
+    def _utterance(self, text: str, style: str):
+        """Libra + effect; short fixed phrases (the «yes?») are kept, keyed by the voice that made them."""
+        v = self.voice
+        key = (text, style, v.voice, v.language, v.pace, v.effect, v.pitch, v.formant)
+        if text in self._ack_texts():
+            cache = self.__dict__.setdefault("_ack_cache", {})
+            if key not in cache:
+                cache[key] = v.say(text, style)
+            return cache[key]
+        return v.say(text, style)
+
+    @staticmethod
+    def _ack_texts() -> set:
+        return {t for opts in ACKS.values() for t in opts}
+
+    def _prepare_acks(self):
+        """Makes the «yes?» of the current voice ahead (on the TTS thread, while nobody is waiting)."""
+        lang = self.cfg["voice"].get("language", "en")
+        for text in ACKS.get(lang, ACKS["en"]):
+            self._utterance(text, "cheerful")
 
     # ---------- app messages ----------
     async def handle(self, ws):
@@ -462,6 +618,9 @@ class Core:
                     await self.set_attention(0)
                     await self.send({"type": "user_text", "text": m["text"]})
                     await self.start_turn(m["text"])
+                elif t == "shutdown":          # the app is closing: put the volumes back, then go
+                    LOG.info("shutdown requested")
+                    await self.shutdown()
                 elif t == "interrupt":
                     await self.interrupt(); await self.set_state("idle")
                 elif t == "mute":
@@ -481,8 +640,8 @@ class Core:
                             self.listener = Listener(self.cfg["mic"], self._on_start, self._on_energy, self._on_end, echo=self.echo)
                             self.listener.start()
                     if self.voice:
-                        v = self.cfg["voice"]
-                        self.voice.voice, self.voice.pitch, self.voice.formant, self.voice.effect = v["name"], v["pitch"], v["formant"], v["effect"]
+                        self.voice.configure(self.cfg["voice"])
+                        asyncio.get_running_loop().run_in_executor(self.tts_pool, self._prepare_acks)
                     await self.send({"type": "config", "config": self.cfg})
                 elif t == "clear_history":
                     self.brain.forget_conversation()
@@ -502,6 +661,9 @@ class Core:
                     except Exception:
                         ids = []
                     await ws.send(json.dumps({"type": "models", "models": ids}))
+                elif t == "voice_test":
+                    lang = self.cfg["voice"].get("language", "en")
+                    await self._say("happy", VOICE_SAMPLES.get(lang, VOICE_SAMPLES["en"]))
                 elif t == "say":
                     await self.interrupt()
                     self.turn_id += 1
@@ -510,6 +672,35 @@ class Core:
                     self.turn = asyncio.create_task(self._speak_worker(q, self.turn_id, time.perf_counter(), {}))
         finally:
             self.clients.discard(ws)
+
+    async def acknowledge(self):
+        """«Yes?» when you only say her name: you know she heard you. Pre-made, so it sounds at once."""
+        lang = self.cfg["voice"].get("language", "en")
+        options = ACKS.get(lang, ACKS["en"])
+        self.ack_n = getattr(self, "ack_n", -1) + 1
+        text = options[self.ack_n % len(options)]
+        await self.set_attention(self.cfg["mic"].get("follow_up_s", 8) + 4)
+        await self._say("happy", text, keep_attention=True)
+
+    async def shutdown(self):
+        await self.interrupt()
+        if self.listener:
+            self.listener.stop()
+        if self.ducker:
+            self.ducker.close()            # waits until the volumes are back
+        if self.brain:
+            self.brain.meaning.save_cache()
+        logging.shutdown()
+        os._exit(0)
+
+    async def _say(self, emotion: str, text: str, keep_attention: bool = False):
+        """Says a text as it is (no AI): trying a voice, or «yes?» when called."""
+        await self.interrupt()
+        self.turn_id += 1
+        q: asyncio.Queue = asyncio.Queue()
+        await q.put((emotion, text))
+        await q.put(None)
+        self.turn = asyncio.create_task(self._speak_worker(q, self.turn_id, time.perf_counter(), {}, keep_attention))
 
     async def _memory_message(self, ws, m: dict):
         """Ajustes › Memoria: list, add, edit, delete, clear. Every change is announced so open pages refresh."""

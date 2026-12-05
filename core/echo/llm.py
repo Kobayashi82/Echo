@@ -57,6 +57,28 @@ class LLM:
             r.raise_for_status()
             return r.json()["choices"][0]["message"].get("content") or ""
 
+    async def loaded(self) -> bool | None:
+        """Whether the model is in memory now (Llama-Swap's /running); None when the server can't tell."""
+        base = self.cfg["url"].rstrip("/")
+        base = base[:-3] if base.endswith("/v1") else base
+        try:
+            async with httpx.AsyncClient(timeout=2) as cli:
+                r = await cli.get(base + "/running")
+                if r.status_code != 200:
+                    return None
+                running = [m.get("model", "") for m in r.json().get("running", []) if m.get("state", "ready") == "ready"]
+                want = self.cfg["model"].split(":")[0]
+                return any(m.split(":")[0] == want for m in running)
+        except Exception:
+            return None
+
+    async def warm(self):
+        """Loads the model (or keeps it loaded): a one-token request. Quiet when it fails."""
+        try:
+            await self.complete([{"role": "user", "content": "hi"}], max_tokens=1, timeout=120)
+        except Exception as e:
+            LOG.info("llm: warm-up failed: %s", e)
+
     async def models(self) -> list[str]:
         async with httpx.AsyncClient(timeout=3) as cli:
             r = await cli.get(self._url("/models"))
@@ -74,7 +96,7 @@ class LLM:
             if not cmd or not Path(cmd).exists():
                 raise RuntimeError("El servidor del LLM no responde en " + self._url("/models"))
             if self._on_status:
-                await self._on_status("arrancando el LLM…")
+                await self._on_status("starting_llm")
             LOG.info("llm: starting %s", cmd)
             subprocess.Popen(["wscript.exe", cmd], cwd=str(Path(cmd).parent))
             for _ in range(60):

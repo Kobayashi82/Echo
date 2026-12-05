@@ -112,9 +112,10 @@ class Aligner:
         return phonemes, to_visemes(phonemes), res.text
 
 
-    def visemes_fast(self, pcm: np.ndarray, sr: int, text: str):
+    def visemes_fast(self, pcm: np.ndarray, sr: int, text: str, lang: str = "en"):
         """Vowel shapes only (the app takes how open the mouth is from the audio itself): the text's phonemes with
-        Paradee's relative durations, spread over the part of the audio that has sound. ~20 ms, no recognition."""
+        Paradee's relative durations (English) or read from the letters (other languages), spread over the part of
+        the audio that has sound. ~20 ms, no recognition."""
         hop = int(sr * 0.01)
         n = len(pcm) // hop
         if n == 0:
@@ -124,8 +125,10 @@ class Aligner:
         if len(loud) == 0:
             return [], [], ""
         s, e = loud[0] * 0.01, (loud[-1] + 1) * 0.01
-        wp = self._word_phonemes(text)
-        seq = [(p, d) for _, ph in wp for p, d in ph]
+        if lang == "en":
+            seq = [(p, d) for _, ph in self._word_phonemes(text) for p, d in ph]
+        else:
+            seq = letter_phonemes(text, lang)
         total = sum(d for _, d in seq) or 1
         phonemes, t = [], s
         for p, d in seq:
@@ -133,3 +136,48 @@ class Aligner:
             phonemes.append((p, round(t * 1000, 1), round((t + dd) * 1000, 1)))
             t += dd
         return phonemes, to_visemes(phonemes), text
+
+
+# ---------- other languages: phonemes from the letters ----------
+# Spanish, Italian, Portuguese, French, German and Indonesian write their vowels close to how they sound; that is all
+# the mouth needs (its opening comes from the audio). Scripts without Latin letters get a neutral open shape per letter.
+LATIN = {"es", "it", "pt", "fr", "de", "id"}
+_DIGRAPHS = [("ch", "ʧ"), ("sh", "ʃ"), ("ll", "j"), ("qu", "k"), ("gu", "g"), ("rr", "ɾ"), ("ou", "u"), ("au", "W"), ("ai", "I"), ("ei", "A"), ("eu", "Y")]
+_LETTER = {"a": "a", "e": "e", "i": "i", "y": "i", "o": "o", "u": "u", "ü": "u", "ö": "e", "ä": "e",
+           "p": "p", "b": "b", "m": "m", "f": "f", "v": "v", "w": "w", "s": "s", "z": "s", "c": "k", "ç": "s", "x": "k",
+           "t": "t", "d": "d", "n": "n", "ñ": "n", "l": "l", "r": "ɾ", "k": "k", "q": "k", "g": "g", "j": "h", "h": ""}
+_VOWEL_PH = set("aeiouAIWOY")
+
+
+def letter_phonemes(text: str, lang: str) -> list[tuple[str, float]]:
+    """(phoneme, relative duration) read from the spelling; vowels last longer than consonants."""
+    import unicodedata
+    out: list[tuple[str, float]] = []
+    if lang not in LATIN:
+        for ch in text:
+            if ch.isalpha():
+                out.append(("a", 1.0))
+            elif ch in " .,!?;:。、，！？":
+                out.append((" ", 0.5))
+        return out
+    t = text.lower()
+    i = 0
+    while i < len(t):
+        two = t[i:i + 2]
+        ph = next((p for d, p in _DIGRAPHS if two == d), None)
+        if ph is not None:
+            i += 2
+        else:
+            ch = t[i]
+            base = unicodedata.normalize("NFD", ch)[0]
+            i += 1
+            if ch in _LETTER or base in _LETTER:
+                ph = _LETTER.get(ch, _LETTER.get(base, ""))
+                if not ph:
+                    continue
+            elif ch.isspace() or ch in ".,!?;:¡¿\"'()-—…":
+                ph = " "
+            else:
+                continue
+        out.append((ph, 1.0 if ph in _VOWEL_PH else 0.4 if ph == " " else 0.55))
+    return out

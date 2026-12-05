@@ -10,7 +10,8 @@ El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mis
 |---|---|---|
 | `hello` | `state`, `config` | al conectar |
 | `config` | `config` | la configuración cambió |
-| `status` | `text` | mensaje mientras carga (voz, oído, LLM) |
+| `status` | `key` (`loading_voice`, `ready`, `starting_llm`) | mensaje mientras carga; la interfaz lo traduce |
+| `note` | `key` (`waking`) o `null` | aviso pasajero: el modelo se está cargando |
 | `state` | `value`: `loading` `idle` `listening` `thinking` `speaking` | estado del avatar |
 | `attention` | `on`, `seconds` | te escucha sin que digas su nombre (tras llamarla o tras responder, en modo híbrido) |
 | `user_start` | — | has empezado a hablar |
@@ -38,7 +39,9 @@ El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mis
 | `text` | `text` | mensaje escrito |
 | `interrupt` | — | cortarla |
 | `mute` | `on` | silenciar el micrófono |
-| `say` | `text`, `emotion` | decir un texto tal cual (probar la voz) |
+| `say` | `text`, `emotion` | decir un texto tal cual |
+| `voice_test` | — | una frase de prueba en el idioma de la voz activa |
+| `shutdown` | — | la app se cierra: el núcleo restaura el volumen de los demás programas y sale |
 | `get_config` / `set_config` | `patch` | leer / cambiar ajustes (mezcla profunda) |
 | `clear_history` | — | olvidar la conversación |
 | `list_devices` / `list_models` | — | pedir listas |

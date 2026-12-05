@@ -12,9 +12,10 @@ Local AI companion: a face on screen that listens, thinks (external LLM) and tal
   - `brain.py`: the conversation (persisted, new topic after `llm.new_topic_hours`), the instructions of each turn (with the date and the recalled memories), the fixed phrases and learning after each exchange.
   - `memory.py`: memories in English (recall by keywords plus meaning z-score, dedupe, grounding, capacity). `rules.py` holds the fixed phrases: «recuerda que», «olvida», «qué sabes de mí».
   - `meaning.py`: EmbeddingGemma-300m on CPU, with vectors cached in `data/vectors.npz`. Use the `document` kind for searches; `similar` has a high baseline of about 0.45.
+  - `duck.py`: turns other programs down while she listens and talks. It saves the original volumes to data/ducked.json first and puts them back on the next start after a crash. The app asks the core to `shutdown` before killing it.
   - `llm.py`: the OpenAI-compatible client, with streaming and one-shot calls. `store.py` handles the data/ files, written atomically.
 - `app/`: Electron main process. It spawns `uv run python -m echo.server` unless port 8770 is already up, and serves `ui/` through the `echo://` protocol. It also owns the tray, the settings window, and full-screen vs desktop mode.
-- `ui/`: plain ES modules with no build step. `index.html` is the screen, `lipsync.js` holds the Speaker queue and mouth, and `faces/` holds `screenface.js` (face 1) and `orbface.js` (face 2).
+- `ui/`: plain ES modules with no build step. All visible text goes through `ui/i18n.js` (es and en; `data-i18n*` attributes or `t()`). Never hardcode UI strings, in the tray menu either (`MENU` in main.js). Verify pages with a playwright screenshot. Don't connect a test screen page to the live core: it sends playback events. `index.html` is the screen, `lipsync.js` holds the Speaker queue and mouth, and `faces/` holds `screenface.js` (face 1) and `orbface.js` (face 2).
 - Not in git: `models/` (libra, parakeet-v3, embeddinggemma), `config/`, `data/` (memory, conversation, activity, vectors), `logs/`, `core/tools/clips/`.
 - Roadmap: docs/plan.md. Work phase by phase.
 

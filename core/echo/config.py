@@ -19,7 +19,11 @@ DEFAULT_AVATAR = {
 }
 
 # Rules every avatar follows (how she talks, not who she is). The prompt is built in system_prompt().
-RULES = """You talk with the user by voice. The user may speak Spanish or English, but you ALWAYS answer in English.
+LANGUAGES = {"en": "English", "es": "Spanish", "de": "German", "fr": "French", "it": "Italian", "pt": "Portuguese",
+             "ru": "Russian", "ja": "Japanese", "ko": "Korean", "zh": "Chinese", "hi": "Hindi", "pa": "Punjabi",
+             "ar": "Arabic", "id": "Indonesian", "bn": "Bengali", "ur": "Urdu"}
+
+RULES = """You talk with the user by voice. The user may speak any language, but you ALWAYS answer in {language}.
 In normal conversation keep it short and natural: one to three sentences.
 When the user asks for something long (a story, a detailed explanation, a list of ideas), give it in full, as long as it needs.
 Never use lists, markdown, emojis or code blocks: everything you write is spoken aloud.
@@ -31,7 +35,8 @@ Example: [happy] Oh, you're back! [teasing] Did you break the build again?"""
 def system_prompt(cfg: dict) -> str:
     a = cfg["avatar"]
     return (f"You are {a['name']}, the user's AI companion.\n{a['backstory']}\n"
-            f"Personality: {a['personality']}\n\n{RULES}")
+            f"Personality: {a['personality']}\n\n"
+            + RULES.replace("{language}", LANGUAGES.get(cfg["voice"].get("language", "en"), "English")))
 
 
 DEFAULTS = {
@@ -41,11 +46,18 @@ DEFAULTS = {
         "temperature": 0.8,
         "max_tokens": 2000,
         "history_turns": 20,
-        "new_topic_hours": 6,      # after this long without talking, a new conversation starts (memories stay)
+        "new_topic_hours": 6,
+        "keep_loaded": True,       # keep her model in memory while Echo runs (no 4 s reload)      # after this long without talking, a new conversation starts (memories stay)
         "start_command": r"E:\ProjectAI\LLM\Llama-Swap\Llama-Swap.vbs",
     },
     "avatar": DEFAULT_AVATAR,
-    "voice": {"name": "nina", "effect": True, "pitch": 1.35, "formant": 1.12},
+    # the active voice; «preset» is the saved voice it came from (see «voices»)
+    "voice": {"preset": "echo", "language": "en", "name": "nina", "effect": True, "pitch": 1.35, "formant": 1.12, "pace": "normal"},
+    "voices": [
+        {"id": "echo", "label": "Echo", "language": "en", "name": "nina", "effect": True, "pitch": 1.35, "formant": 1.12, "pace": "normal"},
+        {"id": "echo-es", "label": "Echo en español", "language": "es", "name": "nina", "effect": True, "pitch": 1.35, "formant": 1.12, "pace": "normal"},
+    ],
+    "ui": {"language": "es"},
     "mic": {
         "device": None,            # None = Windows default input
         "enabled": True,
@@ -54,7 +66,9 @@ DEFAULTS = {
         "vad_threshold": 0.5,
         "min_silence_ms": 600,     # pause that ends your turn
         "min_speech_ms": 250,
-        "barge_in": "smart",       # off | smart (ignores her own echo) | always
+        "barge_in": "smart",
+        "duck": True,              # turn other programs down while she listens and talks
+        "duck_level": 0.15,       # off | smart (ignores her own echo) | always
     },
     "memory": {"enabled": True, "learn": True, "recall": 4},
     "display": {"face": "screen", "mode": "screen", "monitor": 1, "desktop_size": 520},
