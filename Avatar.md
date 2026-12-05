@@ -74,9 +74,8 @@ Prioridades, en este orden:
   - Voz: **`af_heart`** (inglés americano). Primero verificar que Paradee la tiene; si no, avisarme antes de seguir.
   - Obtener **los tiempos de cada fonema**: Paradee mantiene la arquitectura de Kokoro, así que su predictor de duraciones da los frames por fonema. Convertir a milisegundos.
 - **Interfaz de TTS intercambiable** (`synthesize(text) -> (pcm, sample_rate, [(phoneme, start_ms, end_ms)])`) con adaptadores:
-  1. Paradee (por defecto).
-  2. Kokoro (`kokoro` en el propio entorno del core), como respaldo de calidad.
-  3. Plan C sin fonemas: visemas estimados a partir del audio (energía + bandas de frecuencia).
+  1. Paradee (el único TTS del proyecto). **No usar Kokoro.**
+  2. Plan B sin fonemas, solo si Paradee no da duraciones: visemas estimados a partir del audio de Paradee (energía + bandas de frecuencia).
 - Conversión **fonema → visema** en el core (§5.2), y envío a la app de: audio PCM + pista de visemas con tiempos.
 
 ### 3.4 Interrupción
