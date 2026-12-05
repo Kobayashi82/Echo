@@ -4,6 +4,8 @@ say(text, style) -> Utterance(pcm float32, sample_rate, visemes, timings)
 """
 from __future__ import annotations
 
+import json
+import logging
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -15,6 +17,7 @@ import numpy as np
 from .voicefx import anime
 
 ROOT = Path(__file__).resolve().parents[2]
+LOG = logging.getLogger("echo")
 LIBRA_DIR = ROOT / "models" / "libra"
 PARAKEET_DIR = ROOT / "models" / "parakeet-v3"
 
@@ -101,21 +104,50 @@ class Voice:
     def __init__(self, voice: str = "nina", pitch: float = 1.35, formant: float = 1.12, effect: bool = True,
                  language: str = "en", pace: str = "normal"):
         import onnx_asr
-        from libra_tts import LibraTTS
-
         from .align import Aligner
         from .tts import TTS
 
         self.voice, self.pitch, self.formant, self.effect = voice, pitch, formant, effect
         self.language, self.pace = language, pace
         self.fast_align = True
-        self.libra = LibraTTS(str(LIBRA_DIR))
-        self.sample_rate = self.libra.sample_rate
+        # Libra (the only part on the GPU, ~1.9 GB) loads when she has something to say and is freed after a while
+        # without talking (load / unload, called on the TTS thread). Parakeet, the aligner and the rest run on the CPU.
+        self.libra = None
+        self.sample_rate = json.loads((LIBRA_DIR / "config.json").read_text(encoding="utf-8"))["sample_rate"]
         asr = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", str(PARAKEET_DIR), quantization="int8")
         self.asr = asr
         self.aligner = Aligner(asr.with_timestamps(), TTS(voice="af_heart", threads=2))
         self._pool = ThreadPoolExecutor(2)
-        self.say("Hi there.", "cheerful")  # warm-up: CUDA graphs, misaki, ONNX sessions
+        try:                                        # warm-up of the CPU parts (misaki, ONNX sessions), no GPU
+            self.aligner.visemes_fast(np.zeros(self.sample_rate, np.float32), self.sample_rate, "Hi there.", "en")
+        except Exception as e:
+            LOG.info("voice: aligner warm-up: %s", e)
+
+    @property
+    def loaded(self) -> bool:
+        return self.libra is not None
+
+    def load(self):
+        """Libra onto the GPU, warmed up (CUDA graphs): a few seconds, while her model loads too."""
+        if self.libra is not None:
+            return
+        from libra_tts import LibraTTS
+        t0 = time.perf_counter()
+        self.libra = LibraTTS(str(LIBRA_DIR))
+        self.libra.synthesize("Hi there.", voice=self.voice, lang="en", style="cheerful")
+        LOG.info("voice: Libra loaded in %d ms", 1000 * (time.perf_counter() - t0))
+
+    def unload(self):
+        """Frees the GPU from Libra."""
+        if self.libra is None:
+            return
+        import gc
+
+        import torch
+        self.libra = None
+        gc.collect()
+        torch.cuda.empty_cache()
+        LOG.info("voice: Libra unloaded")
 
     def configure(self, v: dict):
         """The active voice from the config (voice.*): Libra speaker, language, pace and the anime effect."""
@@ -125,9 +157,11 @@ class Voice:
 
     @property
     def languages(self) -> dict:
-        return {k: v["name"] for k, v in self.libra.cfg.languages.items()}
+        langs = json.loads((LIBRA_DIR / "config.json").read_text(encoding="utf-8")).get("languages", {})
+        return {k: v["name"] for k, v in langs.items()}
 
     def say(self, text: str, style: str | None = "cheerful", seed: int = 0) -> Utterance:
+        self.load()
         t0 = time.perf_counter()
         pace = self.pace if self.pace in ("slow", "fast") else None
         lang = written_in(text, self.language)      # a Spanish sentence is never read with English rules, nor the reverse

@@ -53,4 +53,4 @@ Local AI companion: a face on screen that listens, thinks (external LLM) and tal
 - Useful log check: `grep -a "user:\|dropped\|barge\|ignored\|latency" logs/core.log`.
 
 ## Hardware
-RTX 4070 Super 12 GB. Bonsai 2.5 is hybrid (1 attention layer in 4): KV is about 35 KB per token. The avatar entry runs at 32k ctx, about 8 GB. Libra uses about 1.8 GB.
+RTX 4070 Super 12 GB. At rest Echo uses no GPU: Parakeet, EmbeddingGemma and the aligner run on the CPU; Libra (`Voice.load`/`unload`) and her model load when she is talked to and leave after `llm.keep_minutes` without talking, or when Echo closes. Fixed phrases (yes?, one moment, waking up) are kept in data/voice_cache.pkl so they sound without Libra. Bonsai 2.5 is hybrid (1 attention layer in 4): KV is about 35 KB per token. The avatar entry runs at 32k ctx, about 8 GB. Libra uses about 1.8 GB.

@@ -350,14 +350,23 @@ class Core:
                 self.ducker.restore()
 
     async def _keep_warm(self):
-        """While you are talking with her (the last turn less than llm.keep_minutes ago) her model stays loaded, so a
-        pause doesn't cost a 4 s reload. It never loads it by itself: only you talking to her does."""
+        """While you are talking with her (the last turn less than llm.keep_minutes ago) her model and her voice stay
+        loaded, so a pause doesn't cost a reload. Past that, both leave the GPU. Only talking to her loads them."""
+        warmed = 0.0
         while True:
-            await asyncio.sleep(240)
-            minutes = self.cfg["llm"].get("keep_minutes", 30)
-            recent = time.perf_counter() - self.turn_t < minutes * 60 if self.turn_t else False
-            if minutes and recent and self.state == "idle" and self.brain and await self.brain.llm.loaded() is not False:
-                await self.brain.llm.warm()
+            await asyncio.sleep(60)
+            if not self.brain or not self.voice or not self.cfg["llm"].get("keep_minutes", 30):
+                continue                            # 0: Echo neither keeps nor frees them (the server decides)
+            if self._talking():
+                if self.state == "idle" and time.perf_counter() - warmed > 240 and await self.brain.llm.loaded() is not False:
+                    warmed = time.perf_counter()
+                    await self.brain.llm.warm()
+                continue
+            if await self.brain.llm.loaded():
+                LOG.info("idle for llm.keep_minutes: her model leaves the GPU")
+                await self.brain.llm.unload()
+            if self.voice.loaded:
+                await asyncio.get_running_loop().run_in_executor(self.tts_pool, self.voice.unload)
 
     def attentive(self) -> bool:
         return self.mode == "open" or time.perf_counter() < self.attentive_until
@@ -404,7 +413,8 @@ class Core:
             return
 
     async def _wake_brain(self):
-        """Her model loads while you finish your sentence; the screen says so if it has to."""
+        """Her model (and her voice) load while you finish your sentence; the screen says so if it has to."""
+        self.load_voice()
         llm = self.brain.llm
         if await llm.loaded() is False:
             self.waking = True
@@ -658,6 +668,7 @@ class Core:
         lat = {"stt_ms": stt_ms}
         await self.set_state("thinking")
         self.turn_said = text
+        self.load_voice()
         if await self.brain.llm.loaded() is False:
             # her model isn't loaded (Echo starts without it, and closing frees it): it starts loading now and she
             # says so at once, made ahead, instead of a silent wait of several seconds
@@ -720,16 +731,38 @@ class Core:
             elif (self.mode == "hybrid" and self.turn_source == "voice") or keep_attention:
                 await self.set_attention(self.cfg["mic"].get("follow_up_s", 8))
 
+    ACK_FILE = cfgmod.ROOT / "data" / "voice_cache.pkl"
+
     def _utterance(self, text: str, style: str):
-        """Libra + effect; short fixed phrases (the «yes?») are kept, keyed by the voice that made them."""
+        """Libra + effect; short fixed phrases (the «yes?») are kept, keyed by the voice that made them, also on disk:
+        they sound at once even while Libra isn't loaded (Echo starts without it)."""
         v = self.voice
         key = (text, style, v.voice, v.language, v.pace, v.effect, v.pitch, v.formant)
         if text in self._ack_texts():
-            cache = self.__dict__.setdefault("_ack_cache", {})
+            cache = self._acks()
             if key not in cache:
                 cache[key] = v.say(text, style)
+                self._acks_dirty = True
             return cache[key]
         return v.say(text, style)
+
+    def _acks(self) -> dict:
+        if not hasattr(self, "_ack_cache"):
+            import pickle
+            try:
+                self._ack_cache = pickle.loads(self.ACK_FILE.read_bytes())
+            except Exception:
+                self._ack_cache = {}
+        return self._ack_cache
+
+    def _save_acks(self):
+        if getattr(self, "_acks_dirty", False):
+            import pickle
+            self.ACK_FILE.parent.mkdir(exist_ok=True)
+            tmp = self.ACK_FILE.with_suffix(".tmp")
+            tmp.write_bytes(pickle.dumps(self._ack_cache))
+            tmp.replace(self.ACK_FILE)
+            self._acks_dirty = False
 
     @staticmethod
     def _ack_texts() -> set:
@@ -752,6 +785,20 @@ class Core:
             self._utterance(text, "cheerful")
         for text in PREFACES.get(lang, PREFACES["en"]) + WAKING.get(lang, WAKING["en"]):
             self._utterance(text, "calm")
+        self._save_acks()
+        if not self._talking():                  # loaded only to make them (first start, another voice): free it again
+            self.voice.unload()
+
+    def _talking(self) -> bool:
+        """She is in a conversation: talked to less than llm.keep_minutes ago, or busy now."""
+        minutes = self.cfg["llm"].get("keep_minutes", 30)
+        recent = bool(self.turn_t) and time.perf_counter() - self.turn_t < minutes * 60
+        return recent or self.state != "idle" or self.user_speaking
+
+    def load_voice(self):
+        """Libra starts loading (on the TTS thread, so what she says next waits for it, in order)."""
+        if self.voice and not self.voice.loaded:
+            asyncio.get_running_loop().run_in_executor(self.tts_pool, self.voice.load)
 
     # ---------- screens: which one speaks ----------
     def voice_screen(self):
