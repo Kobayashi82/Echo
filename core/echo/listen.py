@@ -107,7 +107,10 @@ class Listener:
             self.person_now = person
             if not speaking:
                 pre.append(x)
-                run = run + 1 if p >= thr and person else 0
+                # in open mode only voices louder than the PC's echo start a segment; with her name required,
+                # everything is transcribed and the words decide (the energy gate missed people talking over videos)
+                gate = person or self.cfg.get("mode", "hybrid") != "open"
+                run = run + 1 if p >= thr and gate else 0
                 if run >= 3:                 # ~100 ms of speech, not a single blip
                     speaking, silence_ms, speech_ms, run = True, 0.0, 96.0, 0
                     seg_clean, seg_det, seg_play, seg_voiced, seg_person = 0.0, 0.0, 0, 0, 0

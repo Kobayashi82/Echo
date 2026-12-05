@@ -171,13 +171,16 @@ class Core:
     def _on_end(self, pcm, info=None):
         self.user_speaking = False
         info = info or {}
+        if self.mode != "open":       # the words decide (see _segment)
+            asyncio.run_coroutine_threadsafe(self._segment(pcm, info.get("ref"), info), self.loop)
+            return
         if pcm is not None and info.get("playing") and info.get("kept", 1) < self.cfg["mic"].get("echo_kept_min", 0.35):
             LOG.info("echo segment dropped (suppressed) kept=%s", info.get("kept"))
             pcm = None
         elif pcm is not None and info.get("playing") and info.get("person", 1) < 0.3:
             LOG.info("echo segment dropped (no louder than the PC's echo) %s", {k: v for k, v in info.items() if k != "ref"})
             pcm = None
-        asyncio.run_coroutine_threadsafe(self._segment(pcm, info.get("ref")), self.loop)
+        asyncio.run_coroutine_threadsafe(self._segment(pcm, info.get("ref"), info), self.loop)
 
     async def _maybe_barge_in(self):
         mode = self.cfg["mic"].get("barge_in", "smart")
@@ -227,9 +230,12 @@ class Core:
                 LOG.info("name heard, but in her own words: %r", text)
                 return
             ref = self.listener.peek_ref(len(pcm))
-            if ref is not None and self._similar(text, await self._transcribe(ref)) >= self.cfg["mic"].get("echo_text_sim", 0.6):
-                LOG.info("name heard, but it was the PC: %r", text)
-                return
+            if ref is not None:
+                played = await self._transcribe(ref)
+                keys = {sound_key(w) for w in re.findall(r"\w+", name)}
+                if any(sound_key(w) in keys for w in re.findall(r"\w+", played)):
+                    LOG.info("name heard, but it was the PC: %r ~ %r", text, played)
+                    return
             LOG.info("barge-in by name: %r", text)
             await self.interrupt()
             await self.set_state("listening")
@@ -258,53 +264,62 @@ class Core:
         hits = sum(1 for w in wa if w in set(wb)) / len(wa)
         return max(hits, difflib.SequenceMatcher(None, " ".join(wa), " ".join(wb)).ratio())
 
-    async def _segment(self, pcm, ref=None):
+    async def _segment(self, pcm, ref=None, info=None):
+        """One stretch of speech: transcribe it, decide if it is for her, and log why (logs/core.log, «heard»)."""
+        info = {k: v for k, v in (info or {}).items() if k != "ref"}
         if pcm is None:
             if self.state == "listening":
                 await self.set_state("idle")
             return
         t0 = time.perf_counter()
         busy = self.state in ("speaking", "thinking")
-        if busy and self.cfg["mic"].get("barge_in", "smart") == "off":
-            return
         text = await self._transcribe(pcm)
         stt_ms = round(1000 * (time.perf_counter() - t0))
-        if text and ref is not None:
-            played = await self._transcribe(ref)
-            sim = self._similar(text, played)
-            if sim >= self.cfg["mic"].get("echo_text_sim", 0.6):
-                LOG.info("echo segment dropped (same words as the PC, %.2f): %r ~ %r", sim, text, played)
-                if self.state == "listening":
-                    await self.set_state("idle")
-                return
-        if not text or not re.search(r"\w", text) or (busy and not self._is_user(text)):
-            LOG.info("ignored segment: %r", text)
-            if self.state == "listening":
+        played = await self._transcribe(ref) if (text and ref is not None) else ""
+        sim = self._similar(text, played) if played else 0.0
+        yes, rest = called(text, self.cfg["avatar"]["name"])
+        name_keys = {sound_key(w) for w in re.findall(r"\w+", self.cfg["avatar"]["name"])}
+        name_on_pc = any(sound_key(w) in name_keys for w in re.findall(r"\w+", played))
+        verdict = self._decide(text, played, sim, yes, rest, busy, name_on_pc)
+        LOG.info("heard %r | pc %r | sim %.2f %s | state %s attentive %s | -> %s",
+                 text, played, sim, info, self.state, self.attentive(), verdict)
+        if verdict != "turn" and verdict != "called" and verdict != "stop":
+            if self.state == "listening" and not self.attentive():
                 await self.set_state("idle")
             return
-        yes, rest = called(text, self.cfg["avatar"]["name"])
-        if self.mode != "open":
-            if yes:
-                if not rest:                  # just her name: she waits for what you want
-                    LOG.info("called: %r", text)
-                    await self.interrupt()
-                    await self.set_state("listening")
-                    await self.set_attention(8)
-                    return
-            elif busy or not self.attentive():
-                LOG.info("not for her: %r", text)
-                if self.state == "listening":
-                    await self.set_state("idle")
-                return
+        if verdict == "called":                # just her name: she waits for what you want
+            await self.interrupt()
+            await self.set_state("listening")
+            await self.set_attention(8)
+            return
         await self.set_attention(0)
-        if is_stop(rest if yes else text):
-            LOG.info("stop: %r", text)
+        if verdict == "stop":
             await self.interrupt()
             await self.set_state("idle")
             return
         LOG.info("user: %r (stt %d ms)", text, stt_ms)
         await self.send({"type": "user_text", "text": text, "stt_ms": stt_ms})
         await self.start_turn(text, t_user_end=t0, stt_ms=stt_ms)
+
+    def _decide(self, text, played, sim, yes, rest, busy, name_on_pc) -> str:
+        if not text or not re.search(r"\w", text):
+            return "empty"
+        if busy and not self._is_user(text):
+            return "her own words"
+        named = yes and not name_on_pc            # her name, and not because the PC said it
+        if sim >= self.cfg["mic"].get("echo_text_sim", 0.6) and not named:
+            return "the PC"
+        if self.mode == "open":
+            if busy and self.cfg["mic"].get("barge_in", "smart") == "off":
+                return "busy"
+            return "stop" if is_stop(text) else "turn"
+        if named:
+            if not rest:
+                return "called"
+            return "stop" if is_stop(rest) else "turn"
+        if busy or not self.attentive():
+            return "not for her"
+        return "stop" if is_stop(text) else "turn"
 
     # ---------- turns ----------
     async def interrupt(self):
@@ -357,6 +372,7 @@ class Core:
             await q.put(None)
             await speaker
             self.history.append({"role": "assistant", "content": " ".join(reply)})
+            LOG.info("reply: %s", " ".join(reply))
             self.spoken = []
             LOG.info("latency %s", lat)
             await self.send({"type": "latency", **lat})
