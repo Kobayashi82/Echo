@@ -58,7 +58,8 @@ class Listener:
         import torch
 
         pre = collections.deque(maxlen=10)  # ~320 ms pre-roll
-        speaking, silence_ms, speech_ms, last_energy = False, 0.0, 0.0, 0.0
+        speaking, silence_ms, speech_ms, last_energy, run = False, 0.0, 0.0, 0.0, 0
+        seg_clean = seg_det = 0.0; seg_play = 0
         acc = np.zeros(0, np.float32); accd = np.zeros(0, np.float32)
         while self.running:
             try:
@@ -81,11 +82,17 @@ class Listener:
                 pre.clear()
                 continue
             p = float(self.model(torch.from_numpy(xd), SR).item())   # decide on the echo-suppressed signal
+            playing = self.echo is not None and self.echo.ref_level > 0.003
             thr = self.cfg.get("vad_threshold", 0.5)
+            if playing:                      # something sounds on the PC: be surer it is a person
+                thr = min(0.9, thr + 0.25)
+            e_clean, e_det = float(np.mean(x ** 2)), float(np.mean(xd ** 2))
             if not speaking:
                 pre.append(x)
-                if p >= thr:
-                    speaking, silence_ms, speech_ms = True, 0.0, 0.0
+                run = run + 1 if p >= thr else 0
+                if run >= 3:                 # ~100 ms of speech, not a single blip
+                    speaking, silence_ms, speech_ms, run = True, 0.0, 96.0, 0
+                    seg_clean, seg_det, seg_play = 0.0, 0.0, 0
                     with self._lock:
                         self._seg = list(pre)
                     self.on_start()
@@ -93,6 +100,9 @@ class Listener:
                 with self._lock:
                     self._seg.append(x)
                 speech_ms += 32
+                if p >= thr - 0.15:
+                    seg_clean += e_clean; seg_det += e_det
+                seg_play += playing
                 silence_ms = silence_ms + 32 if p < thr - 0.15 else 0.0
                 now = time.monotonic()
                 if now - last_energy > 0.066:
@@ -105,4 +115,12 @@ class Listener:
                         self._seg = []
                     self.model.reset_states()
                     voiced = speech_ms - silence_ms
-                    self.on_end(seg if voiced >= self.cfg.get("min_speech_ms", 250) else None)
+                    # a person survives the echo suppressor; the PC's own sound mostly doesn't
+                    kept = float(np.sqrt(seg_det / seg_clean)) if seg_clean > 0 else 1.0
+                    info = {"kept": round(kept, 3), "playing": seg_play > 0, "ms": int(voiced)}
+                    if info["playing"] and self.echo is not None:
+                        # what the PC played over the same stretch (+-0.5 s), to compare words with
+                        from .echo import now_tick
+                        n = len(seg)
+                        info["ref"] = self.echo.ref.read(now_tick() - n - self.echo.delay - SR // 2, n + SR)
+                    self.on_end(seg if voiced >= self.cfg.get("min_speech_ms", 250) else None, info)

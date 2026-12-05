@@ -106,9 +106,13 @@ class Core:
     def _on_energy(self, e: float):
         self.send_threadsafe({"type": "user_energy", "value": round(e, 3)})
 
-    def _on_end(self, pcm):
+    def _on_end(self, pcm, info=None):
         self.user_speaking = False
-        asyncio.run_coroutine_threadsafe(self._segment(pcm), self.loop)
+        info = info or {}
+        if pcm is not None and info.get("playing") and info.get("kept", 1) < self.cfg["mic"].get("echo_kept_min", 0.35):
+            LOG.info("echo segment dropped (suppressed) kept=%s", info.get("kept"))
+            pcm = None
+        asyncio.run_coroutine_threadsafe(self._segment(pcm, info.get("ref")), self.loop)
 
     async def _maybe_barge_in(self):
         mode = self.cfg["mic"].get("barge_in", "smart")
@@ -139,7 +143,16 @@ class Core:
         return (await asyncio.get_running_loop().run_in_executor(
             self.cpu_pool, lambda: self.asr.recognize(pcm, sample_rate=16000))).strip()
 
-    async def _segment(self, pcm):
+    @staticmethod
+    def _similar(a: str, b: str) -> float:
+        wa, wb = re.findall(r"\w+", a.lower()), re.findall(r"\w+", b.lower())
+        if not wa or not wb:
+            return 0.0
+        # share of the heard words that also sound on the PC (order-tolerant), and the plain sequence ratio
+        hits = sum(1 for w in wa if w in set(wb)) / len(wa)
+        return max(hits, difflib.SequenceMatcher(None, " ".join(wa), " ".join(wb)).ratio())
+
+    async def _segment(self, pcm, ref=None):
         if pcm is None:
             if self.state == "listening":
                 await self.set_state("idle")
@@ -150,6 +163,14 @@ class Core:
             return
         text = await self._transcribe(pcm)
         stt_ms = round(1000 * (time.perf_counter() - t0))
+        if text and ref is not None:
+            played = await self._transcribe(ref)
+            sim = self._similar(text, played)
+            if sim >= self.cfg["mic"].get("echo_text_sim", 0.6):
+                LOG.info("echo segment dropped (same words as the PC, %.2f): %r ~ %r", sim, text, played)
+                if self.state == "listening":
+                    await self.set_state("idle")
+                return
         if not text or not re.search(r"\w", text) or (busy and not self._is_user(text)):
             LOG.info("ignored segment: %r", text)
             if self.state == "listening":
