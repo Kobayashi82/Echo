@@ -937,7 +937,8 @@ class Core:
                         self.kdesktop.start(again=True)
                     if self.cfg["web"] != old_web:
                         await self.send(self.web_info())
-                        if bool(self.cfg["web"].get("lan")) != bool(old_web.get("lan")) or old_web.get("lan"):
+                        wide = lambda w: bool(w.get("lan") or w.get("proxy"))
+                        if wide(self.cfg["web"]) != wide(old_web) or old_web.get("lan"):
                             asyncio.create_task(self.serve())     # other address, or a new key: the connections start again
                 elif t == "clear_history":
                     self.brain.forget_conversation()
@@ -1143,7 +1144,7 @@ class Core:
         if self.server:
             self.server.close()
             await self.server.wait_closed()
-        host = "0.0.0.0" if self.cfg["web"].get("lan") else HOST
+        host = "0.0.0.0" if self.cfg["web"].get("lan") or self.cfg["web"].get("proxy") else HOST
         self.server = await websockets.serve(self.handle, host, PORT, max_size=32 * 1024 * 1024,
                                              process_request=process_request(self))
         LOG.info("listening on ws://%s:%d (pages on http://localhost:%d/)", host, PORT, PORT)

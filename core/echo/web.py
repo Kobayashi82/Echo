@@ -4,6 +4,8 @@ Who may connect:
 - From this PC: always, but only through a name that is this PC (localhost or an IP), so a web page can't reach
   Echo by pointing its own domain at 127.0.0.1, and a WebSocket only from Echo's own pages (or a client with no page).
 - From another device: only with web.lan on, and with the key (?key=… once; then a cookie remembers it).
+- Through a trusted proxy (web.proxy, e.g. the VPS's Caddy with Authelia in front, over WireGuard): requests from
+  web.proxy_from pass without the key, since the proxy already checked who it is.
 """
 from __future__ import annotations
 
@@ -60,6 +62,10 @@ def _host_ok(host: str) -> bool:
         return False
 
 
+def _addresses(text: str) -> set[str]:
+    return {a.strip() for a in str(text or "").replace(";", ",").split(",") if a.strip()}
+
+
 def _key_given(request) -> str | None:
     q = parse_qs(urlsplit(request.path).query).get("key")
     if q:
@@ -87,17 +93,18 @@ def process_request(core):
         host = request.headers.get("Host", "")
         given = _key_given(request)
         keyed = bool(web.get("key")) and given is not None and secrets.compare_digest(given, web["key"])
+        proxied = bool(web.get("proxy")) and addr in _addresses(web.get("proxy_from", ""))
         if local:
             if not _host_ok(host):
                 return _text(403, "Forbidden", "Echo: open it as http://localhost:8770/")
-        elif not (web.get("lan") and keyed):
+        elif not proxied and not (web.get("lan") and keyed):
             return _text(403, "Forbidden", "Echo: this device needs the key (Ajustes › General › Navegador).")
 
         upgrade = "websocket" in request.headers.get("Upgrade", "").lower()
         if upgrade:
             origin = request.headers.get("Origin")
             # Echo's own pages: the app (echo://app) or a page served here (same host); or no page at all (a script, the app)
-            if origin is None or origin == "echo://app" or origin == f"http://{host}" or keyed:
+            if origin is None or origin == "echo://app" or origin in (f"http://{host}", f"https://{host}") or keyed:
                 return None
             return _text(403, "Forbidden", "Echo: WebSocket from another site")
 

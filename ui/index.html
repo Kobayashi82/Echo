@@ -247,7 +247,7 @@ function showState() {
 // ---- connection to the core
 function connect() {
   // the app's pages come from echo://; in a browser, from the core itself (same address)
-  ws = new WebSocket(location.protocol.startsWith("http") ? `ws://${location.host}` : "ws://127.0.0.1:8770");
+  ws = new WebSocket(location.protocol.startsWith("http") ? `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}` : "ws://127.0.0.1:8770");
   ws.onopen = async () => {
     $("err").textContent = "";
     send({ type: "screen", app: shell ? "electron" : "browser", displays: shell ? await shell.displays?.() : undefined });

@@ -5,6 +5,7 @@ WebSocket JSON en `ws://127.0.0.1:8770`. El núcleo (Python) hace todo el audio 
 El mismo puerto sirve `ui/` por HTTP (`core/echo/web.py`): `http://localhost:8770/` es la pantalla y `/settings.html` los ajustes.
 
 - Desde este PC entra cualquiera que use `localhost` o una IP como dirección (otro dominio no: así una web no puede apuntar el suyo a 127.0.0.1). El WebSocket solo se acepta desde las páginas de Echo (`echo://app` o la misma dirección) o sin página (scripts, la app).
+- Por un proxy de confianza (`web.proxy`, p. ej. el Caddy del VPS con Authelia, por WireGuard): lo que llega de `web.proxy_from` (10.0.0.1) entra sin la clave. La página usa `wss://` si se abre por https.
 - Desde otro dispositivo, solo con `web.lan` activado y la clave `web.key`: `?key=…` en la dirección (las páginas la guardan en una cookie). Activarlo hace escuchar en `0.0.0.0`; el servidor se reinicia y las páginas se reconectan.
 
 ## Pantallas y voz

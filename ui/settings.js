@@ -524,7 +524,7 @@ const refreshLists = () => { send({ type: "memory_list" }); send({ type: "notes_
 // ---------- connection to the core ----------
 function connect() {
   // the app's pages come from echo://; in a browser, from the core itself (same address)
-  ws = new WebSocket(location.protocol.startsWith("http") ? `ws://${location.host}` : "ws://127.0.0.1:8770");
+  ws = new WebSocket(location.protocol.startsWith("http") ? `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}` : "ws://127.0.0.1:8770");
   ws.onopen = () => {
     $("#offline").hidden = true;
     send({ type: "list_devices" }); send({ type: "list_models" }); send({ type: "tools_list" }); send({ type: "web_info" }); send({ type: "kdesktop_state" });
