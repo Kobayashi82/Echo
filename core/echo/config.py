@@ -27,6 +27,9 @@ DEFAULTS = {
         "url": "http://localhost:8082/v1",
         "model": "llama-bonsai2.5-27b-ptq1-avatar:nothink",
         "temperature": 0.8,
+        # the server's own is 1.5 (Llama-Swap): it made her stop mid-answer whenever words had to repeat (code,
+        # lists of numbers). Her repetition guard (turn.py) handles repeating a whole answer.
+        "presence_penalty": 0.5,
         "max_tokens": 2000,
         "history_turns": 20,
         "new_topic_hours": 6,

@@ -326,6 +326,7 @@ class Turn:
         """Streams the model; complete sentences go to `say` as they come. Tool calls written as text are understood."""
         buf, whole, first, calls = "", "", True, None
         held_text = False
+        code = CodeFilter()
         opts = {"tool_choice": "required" if required else None}
         if max_tokens:
             opts["max_tokens"] = max_tokens
@@ -342,7 +343,7 @@ class Turn:
             whole += piece
             if held_text:
                 continue
-            buf += piece
+            buf += code.feed(piece)                 # code blocks are never read aloud
             mark = TEXT_CALL.search(buf)
             if mark or PARTIAL_CALL.search(buf):
                 if mark:                            # «<tool_call><function=…»: Bonsai writing a call as text
@@ -359,6 +360,9 @@ class Turn:
                     start = (len(buf) - len(buf.lstrip())) + (tag.end() if tag else 0)
                     if len(buf) - start > 60:
                         m = SOFT_RE.search(buf, start + 35)
+                if not m and len(buf) > LONG_PIECE:
+                    # no full stop for a long stretch (a list, code without fences): cut at a comma, else a space
+                    m = SOFT_RE.search(buf, LONG_PIECE // 3) or re.compile(r"\s+").search(buf, LONG_PIECE - 40)
                 if not m:
                     break
                 sent, buf = buf[: m.end()].strip(), buf[m.end():]
@@ -366,6 +370,8 @@ class Turn:
                 if sent:
                     await say(emo, sent)
                     first = False
+        if code.skipped:
+            LOG.info("reply: %d characters of code not read aloud", code.skipped)
         if held_text:
             text_calls = parse_text_calls(whole)
             LOG.info("tools: calls written as text: %s", text_calls)
@@ -458,6 +464,7 @@ META = re.compile(
     r"|\bthe user (is|asks|asked|wants|said|says|might|may)\b|\b(list_?timers|set_?timer|set_?reminder|web_?search|read_?page|"
     r"find_?tools|date_?math|convert_?(units|currency)|now_?playing|media_?control|pc_?status|add_?note|find_?notes|open_?app)\b"
     r"|\b(tool call|function call|the tool\b|tool result|my tools?\b.*\b(call|use))", re.I)
+LONG_PIECE = 220                    # characters: a longer piece is cut (a 35 s piece of code took long to start and drifted)
 FIRST_ROUND_TOKENS = 300           # a tool call is short; held text beyond this was a silent 20 s wait
 ANSWER_TOKENS = 700                 # after a tool's result: room to read a poem whole, not to ramble on (META stops that)
 
@@ -467,6 +474,35 @@ PARTIAL_CALL = re.compile(r"<\s*(t(o(o(l(_(c(a(l(l)?)?)?)?)?)?)?)?|f(u(n(c(t(i(o
 # empty offers small models end with: never said (asked aloud she would wait for an answer nobody gives)
 CLOSER = re.compile(r"(anything else|can i help|how can i help|algo m[aá]s|en qu[eé] (m[aá]s )?(te )?puedo ayudar|te puedo ayudar en algo|"
                     r"let me know if you need|av[ií]same si necesitas)", re.I)
+
+
+class CodeFilter:
+    """Takes the code blocks (between ``` fences) out of the streamed text: the rules say never to write code, the model
+    writes it anyway, and «def sort numbers open bracket…» is nothing to hear. A fence split across pieces is held."""
+    def __init__(self):
+        self.inside, self.tail, self.skipped = False, "", 0
+
+    def feed(self, piece: str) -> str:
+        s, out = self.tail + piece, ""
+        self.tail = ""
+        while s:
+            j = s.find("```")
+            if j < 0:
+                n = len(s) - len(s.rstrip("`"))          # maybe the start of a fence: wait for the rest
+                if n:
+                    self.tail, s = s[-n:], s[:-n]
+                if self.inside:
+                    self.skipped += len(s)
+                else:
+                    out += s
+                break
+            if self.inside:
+                self.skipped += j
+            else:
+                out += s[:j] + " "
+            self.inside = not self.inside
+            s = s[j + 3:]
+        return out
 
 
 def parse_text_calls(text: str) -> list[dict]:

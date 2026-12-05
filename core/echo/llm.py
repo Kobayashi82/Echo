@@ -30,7 +30,8 @@ class LLM:
     async def stream(self, messages: list[dict], **opts) -> AsyncIterator[str]:
         c = self.cfg
         body = {"model": c["model"], "messages": messages, "stream": True,
-                "temperature": opts.get("temperature", c["temperature"]), "max_tokens": opts.get("max_tokens", c["max_tokens"])}
+                "temperature": opts.get("temperature", c["temperature"]), "max_tokens": opts.get("max_tokens", c["max_tokens"]),
+                "presence_penalty": c.get("presence_penalty", 0.5)}
         await self.ensure()
         async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=5)) as cli:
             async with cli.stream("POST", self._url("/chat/completions"), json=body) as r:
@@ -53,7 +54,8 @@ class LLM:
         tools, one {"tool_calls": [{"id", "name", "arguments"}]} at the end."""
         c = self.cfg
         body = {"model": c["model"], "messages": messages, "stream": True,
-                "temperature": opts.get("temperature", c["temperature"]), "max_tokens": opts.get("max_tokens", c["max_tokens"])}
+                "temperature": opts.get("temperature", c["temperature"]), "max_tokens": opts.get("max_tokens", c["max_tokens"]),
+                "presence_penalty": c.get("presence_penalty", 0.5)}
         if tools:
             body["tools"] = tools
             if opts.get("tool_choice"):
@@ -117,7 +119,8 @@ class LLM:
 
     async def complete(self, messages: list[dict], temperature: float = 0.1, max_tokens: int = 200, timeout: float = 30) -> str:
         c = self.cfg
-        body = {"model": c["model"], "messages": messages, "stream": False, "temperature": temperature, "max_tokens": max_tokens}
+        body = {"model": c["model"], "messages": messages, "stream": False, "temperature": temperature, "max_tokens": max_tokens,
+                "presence_penalty": c.get("presence_penalty", 0.5)}
         await self.ensure()
         async with httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=5)) as cli:
             r = await cli.post(self._url("/chat/completions"), json=body)

@@ -269,8 +269,22 @@ speaker.onfinish = u => { send({ type: "playback_ended", id: u.id }); if (cur ==
 let cur = null, subsAt = {};
 function subs() {
   if (!cur || !speaker.speaking || speaker.clip !== cur) return;
-  const t = speaker.ctx.currentTime - cur.start, d = cur.end - cur.start;
-  const words = cur.text.split(/\s+/), k = Math.round(words.length * Math.min(1, t / (d * 0.92)));
+  // words lit with the voice: time counts only while there is sound (not in its pauses), and a long word takes
+  // longer than a short one. The clip's loudness envelope (10 ms frames) says where the sound is.
+  const words = cur.text.split(/\s+/);
+  if (!cur.timing) {
+    const env = cur.env, voiced = new Float32Array(env.length + 1);
+    for (let i = 0; i < env.length; i++) voiced[i + 1] = voiced[i] + (env[i] > 0.08 ? 1 : 0);
+    const ends = [], total = words.reduce((a, w) => a + w.length + 1, 0);
+    let acc = 0;
+    for (const w of words) { acc += w.length + 1; ends.push(acc / total); }
+    cur.timing = { voiced, ends };
+  }
+  const { voiced, ends } = cur.timing;
+  const f = Math.min(voiced.length - 1, Math.max(0, Math.floor((speaker.ctx.currentTime - cur.start) * 100)));
+  const p = voiced.at(-1) ? voiced[f] / voiced.at(-1) : 1;
+  let k = 0;
+  while (k < words.length && ends[k] <= p + 0.02) k++;
   if (subsAt.clip === cur && subsAt.k === k) return;          // only when one more word is lit, not every frame
   subsAt = { clip: cur, k };
   $("subs").innerHTML = `<span class="said">${esc(words.slice(0, k).join(" "))}</span> <span class="todo">${esc(words.slice(k).join(" "))}</span>`;
