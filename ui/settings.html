@@ -104,6 +104,42 @@
   </div>
 </section>
 
+<section data-page="memory" data-title="Memoria" data-icon="memory">
+  <h1>Memoria</h1>
+  <p class="lead">Lo que sabe de ti. Al responder le vienen a la cabeza los recuerdos que tienen que ver con lo que dices.</p>
+  <div class="card">
+    <div class="field row"><span>Usar la memoria<small>Apagada, no recuerda nada entre conversaciones.</small></span><button class="toggle" data-key="memory.enabled"></button></div>
+    <div class="field row" data-when="memory.enabled=true"><span>Aprender sola de las conversaciones<small>Después de cada charla apunta lo que cuentas de ti que vale la pena recordar. Nunca lo que dice ella.</small></span><button class="toggle" data-key="memory.learn"></button></div>
+    <label class="field" data-when="memory.enabled=true"><span>Recuerdos que tiene presentes al responder</span>
+      <div class="range"><input type="range" data-key="memory.recall" min="1" max="10" step="1"><output></output></div></label>
+  </div>
+  <p class="note">También por voz: «recuerda que…», «olvida lo de…», «¿qué sabes de mí?».</p>
+
+  <div class="card">
+    <div class="list-head">
+      <input type="text" id="mem-search" placeholder="Buscar en sus recuerdos" spellcheck="false">
+      <span id="mem-count"></span>
+    </div>
+    <form id="mem-add" class="mem-add">
+      <input type="text" id="mem-new" placeholder="Añadir un recuerdo, en inglés: «The user's sister is called Ana»" spellcheck="false">
+      <select id="mem-new-kind"><option value="fact">Dato</option><option value="like">Gusto</option><option value="event">Suceso</option></select>
+      <button class="btn" type="submit">Añadir</button>
+    </form>
+    <ul id="mem-list" class="items"></ul>
+    <p id="mem-empty" class="empty" hidden>Todavía no recuerda nada de ti. Cuéntale cosas, o dile «recuerda que…».</p>
+  </div>
+  <div class="actions"><button class="btn danger" id="mem-clear">Olvidarlo todo</button></div>
+</section>
+
+<section data-page="activity" data-title="Actividad" data-icon="activity">
+  <h1>Actividad</h1>
+  <p class="lead">Lo que ha hecho por su cuenta o porque se lo pediste.</p>
+  <div class="card">
+    <ul id="act-list" class="items log"></ul>
+    <p id="act-empty" class="empty" hidden>Aún no ha hecho nada.</p>
+  </div>
+</section>
+
 </main>
 
 <div id="toast"></div>

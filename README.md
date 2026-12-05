@@ -16,7 +16,9 @@ Todo funciona en local: el reconocimiento de voz, la voz y el LLM (a través de 
 - **Voz con emociones.** Usa Libra TTS (voz `nina` con efecto anime WORLD). Cada frase lleva una etiqueta de emoción que elige el estilo de la voz y la expresión de la cara.
 - **Dos caras.** Una cara de pantalla (ojos y boca de luz) y un núcleo de energía con cara.
 - **Dos modos.** A pantalla completa en el monitor que elijas, o flotando sobre el escritorio.
-- **Ajustes**: pantalla, voz, micrófono, modelo y avatar (nombre, historia y personalidad).
+- **Memoria.** Recuerda lo que le cuentas de ti y lo tiene presente cuando viene a cuento (por significado, también entre español e inglés). Aprende sola después de cada charla, o se lo pides: «recuerda que…», «olvida lo de…», «¿qué sabes de mí?».
+- **La conversación sigue tras reiniciar.** Tras unas horas sin hablar empieza un tema nuevo, pero los recuerdos se quedan.
+- **Ajustes**: avatar (nombre, historia y personalidad), pantalla, voz, escucha, cerebro, memoria (ver, buscar, editar y borrar recuerdos) y actividad.
 
 ## Cómo está hecho
 
@@ -53,6 +55,7 @@ Los modelos van en `models/` (no están en el repo):
 
 - `models/libra/` es [Ekam/Libra-TTS](https://huggingface.co/Ekam/Libra-TTS) (Apache 2.0).
 - `models/parakeet-v3/` se descarga solo la primera vez (Parakeet TDT 0.6B v3, int8, de onnx-asr).
+- `models/embeddinggemma/` también se descarga sola la primera vez: [EmbeddingGemma-300m](https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX), cuantizado, para el significado.
 
 ## Uso
 
@@ -64,7 +67,7 @@ Los modelos van en `models/` (no están en el repo):
   - **Esc**: ocultar.
 - El resto está en el icono de la bandeja: modo, cara, ajustes, reiniciar el núcleo y salir.
 
-La configuración se guarda en `config/config.json`, solo con lo que cambias respecto a los valores por defecto. Los registros van a `logs/core.log`.
+La configuración se guarda en `config/config.json`, solo con lo que cambias respecto a los valores por defecto. Lo que aprende y hace va a `data/`: memoria, conversación, actividad y la caché de significados. Los registros van a `logs/core.log`.
 
 ## Estructura
 

@@ -10,13 +10,10 @@ import difflib
 import json
 import logging
 import re
-import subprocess
 import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
-import httpx
 import numpy as np
 import websockets
 
@@ -81,7 +78,8 @@ class Core:
         self.cfg = cfgmod.load()
         self.clients: set = set()
         self.state = "loading"
-        self.history: list[dict] = []
+        self.brain = None           # conversation, memory, LLM (brain.py)
+        self.turn_said = ""         # what the user said in the running turn
         self.tts_pool = ThreadPoolExecutor(1, thread_name_prefix="tts")   # Libra (CUDA graphs) on one thread
         self.cpu_pool = ThreadPoolExecutor(2, thread_name_prefix="cpu")
         self.voice = None
@@ -121,6 +119,11 @@ class Core:
     async def load(self):
         await self.send({"type": "status", "text": "cargando voz y oído…"})
         from .aec import EchoProcessor
+        from .brain import Brain
+
+        self.brain = Brain(self)
+        # the meaning model loads in the background: the first recall must not wait for it
+        asyncio.get_running_loop().run_in_executor(self.cpu_pool, self.brain.meaning.embed, ["warm up"], "query")
         from .listen import Listener
         from .voice import Voice
 
@@ -329,8 +332,8 @@ class Core:
             self.turn.cancel()
         if self.pending or self.state == "speaking":
             await self.send({"type": "stop"})
-        if self.spoken:
-            self.history.append({"role": "assistant", "content": " ".join(self.spoken) + " …"})
+        if self.spoken and self.brain:
+            self.brain.finish(self.turn_said, " ".join(self.spoken), complete=False)
             self.spoken = []
         self.pending.clear()
         self.unplayed.clear()
@@ -344,15 +347,15 @@ class Core:
     async def _respond(self, text: str, tid: int, t0: float, stt_ms: int):
         lat = {"stt_ms": stt_ms}
         await self.set_state("thinking")
-        self.history.append({"role": "user", "content": text})
-        n = self.cfg["llm"]["history_turns"] * 2
-        msgs = [{"role": "system", "content": cfgmod.system_prompt(self.cfg)}] + self.history[-n:]
+        self.turn_said = text
         q: asyncio.Queue = asyncio.Queue()
-        speaker = asyncio.create_task(self._speak_worker(q, tid, t0, lat))
+        speaker = None
         reply = []
         try:
+            msgs = await self.brain.prepare(text)
+            speaker = asyncio.create_task(self._speak_worker(q, tid, t0, lat))
             buf, emotion, first = "", "neutral", True
-            async for piece in self._llm_stream(msgs):
+            async for piece in self.brain.llm.stream(msgs):
                 if "first_token_ms" not in lat:
                     lat["first_token_ms"] = round(1000 * (time.perf_counter() - t0))
                 buf += piece
@@ -374,19 +377,21 @@ class Core:
                 await q.put((emotion, rest.strip()))
             await q.put(None)
             await speaker
-            self.history.append({"role": "assistant", "content": " ".join(reply)})
-            LOG.info("reply: %s", " ".join(reply))
             self.spoken = []
+            self.brain.finish(text, " ".join(reply))
+            LOG.info("reply: %s", " ".join(reply))
             LOG.info("latency %s", lat)
             await self.send({"type": "latency", **lat})
             if self.echo is not None and self.echo.g2:
                 self.cfg["mic"]["echo_gain"] = round(self.echo.g2, 5)
                 cfgmod.save(self.cfg)
         except asyncio.CancelledError:
-            speaker.cancel()
+            if speaker:
+                speaker.cancel()
             raise
         except Exception as e:
-            speaker.cancel()
+            if speaker:
+                speaker.cancel()
             LOG.exception("turn failed")
             await self.send({"type": "error", "text": str(e)})
             await self.set_state("idle")
@@ -428,49 +433,6 @@ class Core:
             await self.set_state("idle")
             if self.mode == "hybrid":
                 await self.set_attention(self.cfg["mic"].get("follow_up_s", 8))
-
-    async def _llm_stream(self, msgs):
-        c = self.cfg["llm"]
-        body = {"model": c["model"], "messages": msgs, "stream": True,
-                "temperature": c["temperature"], "max_tokens": c["max_tokens"]}
-        await self._ensure_llm()
-        async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=5)) as cli:
-            async with cli.stream("POST", c["url"].rstrip("/") + "/chat/completions", json=body) as r:
-                r.raise_for_status()
-                async for line in r.aiter_lines():
-                    if not line.startswith("data:"):
-                        continue
-                    data = line[5:].strip()
-                    if data == "[DONE]":
-                        break
-                    try:
-                        delta = json.loads(data)["choices"][0]["delta"]
-                    except (ValueError, KeyError, IndexError):
-                        continue
-                    if delta.get("content"):
-                        yield delta["content"]
-
-    async def _ensure_llm(self):
-        url = self.cfg["llm"]["url"].rstrip("/") + "/models"
-        async with httpx.AsyncClient(timeout=3) as cli:
-            try:
-                (await cli.get(url)).raise_for_status()
-                return
-            except Exception:
-                pass
-            cmd = self.cfg["llm"].get("start_command")
-            if not cmd or not Path(cmd).exists():
-                raise RuntimeError("El servidor del LLM no responde en " + url)
-            await self.send({"type": "status", "text": "arrancando el LLM…"})
-            subprocess.Popen(["wscript.exe", cmd], cwd=str(Path(cmd).parent))
-            for _ in range(60):
-                await asyncio.sleep(1)
-                try:
-                    (await cli.get(url)).raise_for_status()
-                    return
-                except Exception:
-                    pass
-            raise RuntimeError("El LLM no arrancó")
 
     # ---------- app messages ----------
     async def handle(self, ws):
@@ -523,7 +485,12 @@ class Core:
                         self.voice.voice, self.voice.pitch, self.voice.formant, self.voice.effect = v["name"], v["pitch"], v["formant"], v["effect"]
                     await self.send({"type": "config", "config": self.cfg})
                 elif t == "clear_history":
-                    self.history.clear()
+                    self.brain.forget_conversation()
+                elif t.startswith("memory_"):
+                    await self._memory_message(ws, m)
+                elif t == "activity_list":
+                    from . import store
+                    await ws.send(json.dumps({"type": "activity", "items": store.read_jsonl("activity.jsonl", 300)[::-1]}))
                 elif t == "list_devices":
                     import sounddevice as sd
                     devs = [{"index": i, "name": d["name"]} for i, d in enumerate(sd.query_devices())
@@ -531,10 +498,8 @@ class Core:
                     await ws.send(json.dumps({"type": "devices", "devices": devs}))
                 elif t == "list_models":
                     try:
-                        async with httpx.AsyncClient(timeout=3) as cli:
-                            r = await cli.get(self.cfg["llm"]["url"].rstrip("/") + "/models")
-                            ids = [x["id"] for x in r.json().get("data", [])]
-                    except Exception as e:
+                        ids = await self.brain.llm.models()
+                    except Exception:
                         ids = []
                     await ws.send(json.dumps({"type": "models", "models": ids}))
                 elif t == "say":
@@ -545,6 +510,29 @@ class Core:
                     self.turn = asyncio.create_task(self._speak_worker(q, self.turn_id, time.perf_counter(), {}))
         finally:
             self.clients.discard(ws)
+
+    async def _memory_message(self, ws, m: dict):
+        """Ajustes › Memoria: list, add, edit, delete, clear. Every change is announced so open pages refresh."""
+        from .brain import activity
+        mem, t, loop = self.brain.memory, m["type"], asyncio.get_running_loop()
+        if t == "memory_add" and m.get("text", "").strip():
+            item, new = await loop.run_in_executor(self.cpu_pool, lambda: mem.add(m["text"], m.get("kind", "fact"), float(m.get("importance", 0.9)), "manual"))
+            activity("memory", "remembered", text=item["text"], via="settings", new=new)
+        elif t == "memory_update":
+            item = mem.update(m["id"], text=m.get("text"), kind=m.get("kind"), importance=m.get("importance"))
+            if item:
+                activity("memory", "edited", text=item["text"], via="settings")
+        elif t == "memory_delete":
+            item = mem.remove(m["id"])
+            if item:
+                activity("memory", "forgot", text=item["text"], via="settings")
+        elif t == "memory_clear":
+            mem.clear()
+            activity("memory", "forgot everything", via="settings")
+        if t == "memory_list":
+            await ws.send(json.dumps({"type": "memories", "items": mem.all()}))
+        else:
+            await self.send({"type": "memories_changed"})
 
     async def main(self):
         self.loop = asyncio.get_running_loop()

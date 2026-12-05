@@ -10,3 +10,4 @@ config/
 logs/
 core/tools/clips/
 .env
+data/

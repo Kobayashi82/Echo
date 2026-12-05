@@ -23,6 +23,9 @@ El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mis
 | `devices` | `devices` [{index, name}] | micrófonos |
 | `models` | `models` [id] | modelos del servidor LLM |
 | `error` | `text` | error visible |
+| `memories` | `items` [{id, text, kind, importance, source, created…}] | los recuerdos |
+| `memories_changed` | — | algo cambió en la memoria o la actividad: volver a pedirlas |
+| `activity` | `items` [{t, kind, what, text?, via?}] | el registro, lo último primero |
 
 `visemes`: `[{v, start_ms, end_ms, weight}]` con `v` en `aa ih ou ee oh mm sil`.
 
@@ -39,3 +42,8 @@ El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mis
 | `get_config` / `set_config` | `patch` | leer / cambiar ajustes (mezcla profunda) |
 | `clear_history` | — | olvidar la conversación |
 | `list_devices` / `list_models` | — | pedir listas |
+| `memory_list` | — | pedir los recuerdos (responde `memories`) |
+| `memory_add` | `text`, `kind`?, `importance`? | añadir un recuerdo |
+| `memory_update` | `id`, `text`?, `kind`?, `importance`? | cambiarlo |
+| `memory_delete` / `memory_clear` | `id` / — | olvidar uno / todos |
+| `activity_list` | — | pedir el registro (responde `activity`) |

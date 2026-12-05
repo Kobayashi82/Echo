@@ -8,6 +8,8 @@ const ICONS = {
   display: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16v4"/>',
   voice: '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/>',
   listen: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  memory: '<path d="M12 4a4 4 0 0 0-4 4 3.5 3.5 0 0 0-3 5.5A3.5 3.5 0 0 0 8 19h1V4.5M12 4a4 4 0 0 1 4 4 3.5 3.5 0 0 1 3 5.5A3.5 3.5 0 0 1 16 19h-1V4.5M12 4v16"/>',
+  activity: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
   brain: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
 };
 
@@ -118,6 +120,85 @@ function setLocal(path, value) {
 $("#test-voice").onclick = () => ws?.send(JSON.stringify({ type: "say", emotion: "happy", text: "Hi! This is how I sound now. Do you like it?" }));
 $("#forget").onclick = () => { ws?.send(JSON.stringify({ type: "clear_history" })); toast("Conversación olvidada"); };
 
+// ---------- memory ----------
+const KIND = { fact: "Dato", like: "Gusto", event: "Suceso" };
+const SOURCE = { said: "Lo dijiste", learned: "Aprendido", manual: "Añadido" };
+const SVG = {
+  edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>',
+  del: '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>',
+};
+let memories = [];
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const day = t => new Date(t * 1000).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" });
+
+function renderMemories() {
+  const q = $("#mem-search").value.trim().toLowerCase();
+  const shown = memories.filter(m => !q || m.text.toLowerCase().includes(q));
+  $("#mem-count").textContent = memories.length ? `${shown.length} de ${memories.length}` : "";
+  $("#mem-empty").hidden = memories.length > 0;
+  $("#mem-list").innerHTML = shown.map(m => `
+    <li data-id="${m.id}">
+      <span class="text">${esc(m.text)}</span>
+      <span class="tools"><button class="icon-btn" data-do="edit" title="Editar">${SVG.edit}</button><button class="icon-btn del" data-do="del" title="Olvidar">${SVG.del}</button></span>
+      <span class="meta"><span class="tag ${m.source === "said" ? "said" : ""}">${SOURCE[m.source] ?? m.source}</span><span>${KIND[m.kind] ?? m.kind}</span>
+        <span class="imp" title="Importancia">${[0.2, 0.4, 0.6, 0.8, 1].map(k => `<i class="${m.importance >= k - 0.05 ? "on" : ""}"></i>`).join("")}</span><span>${day(m.created)}</span></span>
+    </li>`).join("");
+}
+$("#mem-search").oninput = renderMemories;
+$("#mem-list").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const li = b.closest("li"), id = li.dataset.id;
+  if (b.dataset.do === "del") ws.send(JSON.stringify({ type: "memory_delete", id }));
+  if (b.dataset.do === "edit") {
+    const t = li.querySelector(".text");
+    t.contentEditable = "true"; t.focus();
+    getSelection().selectAllChildren(t); getSelection().collapseToEnd();
+    const done = save => {
+      t.contentEditable = "false"; t.onblur = t.onkeydown = null;
+      const text = t.textContent.trim();
+      if (save && text && text !== memories.find(m => m.id === id)?.text) ws.send(JSON.stringify({ type: "memory_update", id, text }));
+      else renderMemories();
+    };
+    t.onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); done(true); } if (ev.key === "Escape") done(false); };
+    t.onblur = () => done(true);
+  }
+};
+$("#mem-add").onsubmit = e => {
+  e.preventDefault();
+  const text = $("#mem-new").value.trim(); if (!text) return;
+  ws.send(JSON.stringify({ type: "memory_add", text, kind: $("#mem-new-kind").value }));
+  $("#mem-new").value = ""; toast("Recordado");
+};
+// two clicks: the first one asks
+let clearArmed;
+$("#mem-clear").onclick = () => {
+  const b = $("#mem-clear");
+  if (!b.classList.contains("confirm")) {
+    b.classList.add("confirm"); b.textContent = "Pulsa otra vez para olvidarlo todo";
+    clearArmed = setTimeout(() => { b.classList.remove("confirm"); b.textContent = "Olvidarlo todo"; }, 4000);
+    return;
+  }
+  clearTimeout(clearArmed); b.classList.remove("confirm"); b.textContent = "Olvidarlo todo";
+  ws.send(JSON.stringify({ type: "memory_clear" })); toast("Memoria borrada");
+};
+
+// ---------- activity ----------
+const ACT = {
+  remembered: "Recordó", learned: "Aprendió", forgot: "Olvidó", edited: "Cambió el recuerdo", "forgot everything": "Olvidó todo lo que sabía de ti",
+};
+const VIA = { rule: "porque se lo dijiste", ai: "de la conversación", settings: "desde Ajustes" };
+function renderActivity(items) {
+  $("#act-empty").hidden = items.length > 0;
+  let lastDay = "";
+  $("#act-list").innerHTML = items.map(a => {
+    const d = day(a.t), head = d !== lastDay ? `<li class="day">${d}</li>` : "";
+    lastDay = d;
+    const time = new Date(a.t * 1000).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+    return `${head}<li><span class="when">${time}</span><span class="what"><b>${ACT[a.what] ?? esc(a.what)}</b>${a.text ? ` · ${esc(a.text)}` : ""} <span class="meta">${VIA[a.via] ?? ""}</span></span></li>`;
+  }).join("");
+}
+const refreshLists = () => { ws?.send(JSON.stringify({ type: "memory_list" })); ws?.send(JSON.stringify({ type: "activity_list" })); };
+
 // ---------- connection to the core ----------
 function connect() {
   ws = new WebSocket("ws://127.0.0.1:8770");
@@ -125,11 +206,15 @@ function connect() {
     $("#offline").hidden = true;
     ws.send(JSON.stringify({ type: "list_devices" }));
     ws.send(JSON.stringify({ type: "list_models" }));
+    refreshLists();
   };
   ws.onclose = () => { $("#offline").hidden = false; setTimeout(connect, 2000); };
   ws.onmessage = ev => {
     const m = JSON.parse(ev.data);
     if (m.type === "hello" || m.type === "config") { cfg = m.config; fill(); }
+    if (m.type === "memories") { memories = m.items; renderMemories(); }
+    if (m.type === "memories_changed") refreshLists();
+    if (m.type === "activity") renderActivity(m.items);
     if (m.type === "devices") {
       const s = $('[data-key="mic.device"]');
       s.innerHTML = ""; s.add(new Option("El predeterminado de Windows", ""));

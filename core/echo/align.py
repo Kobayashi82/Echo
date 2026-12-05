@@ -11,7 +11,7 @@ import re
 
 import numpy as np
 
-from .tts import FRAME_MS, to_visemes
+from .tts import to_visemes
 
 _ALNUM = re.compile(r"[a-z0-9']+")
 
