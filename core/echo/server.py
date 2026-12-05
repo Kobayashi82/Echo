@@ -784,6 +784,10 @@ class Core:
                     if ws in self.screens:
                         self.voice_claim = ws
                         await self.announce_screens()
+                elif t == "time":              # a screen setting its clock to the core's (faces move alike everywhere)
+                    await ws.send(json.dumps({"type": "time", "t0": m.get("t0"), "now": time.time()}))
+                elif t == "clock":
+                    LOG.info("screen clock (%s): offset %s ms, round trip %s ms", self.screens.get(ws, "?"), m.get("offset_ms"), m.get("rtt_ms"))
                 elif t == "web_info":
                     await ws.send(json.dumps(self.web_info()))
                 elif t == "playback_started":

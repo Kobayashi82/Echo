@@ -57,6 +57,7 @@ El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mis
 | `screen` | `app` (`electron` \| `browser`), `displays`? | esta página muestra su cara |
 | `take_voice` | — | que su voz suene en esta pantalla |
 | `web_info` | — | pedir las direcciones (responde `web_info`) |
+| `time` / `clock` | `t0` / `offset_ms`, `rtt_ms` | ajustar el reloj de la pantalla al del núcleo (responde `time` con `t0` y `now`) / informar del desfase medido (va al log) |
 | `say` | `text`, `emotion` | decir un texto tal cual |
 | `voice_test` | — | una frase de prueba en el idioma de la voz activa |
 | `shutdown` | — | la app se cierra: el núcleo restaura el volumen de los demás programas y sale |

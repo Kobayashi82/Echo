@@ -21,10 +21,15 @@ export const SHAPES = {
 
 // The core's clock, shared by every screen (the app, browsers, other devices): what the face does is worked out
 // from this time, not from when the page opened or from Math.random, so all screens move the same.
+// The offset is measured by asking the core the time a few times (t0 sent, t1 back): the answer with the
+// shortest round trip is the most exact, at about half of it (a page busy loading reads its messages late).
 export const clock = {
-  offset: 0,
+  offset: 0, rtt: Infinity,
   now() { return Date.now() / 1000 + this.offset; },
-  sync(coreNow) { this.offset = coreNow - Date.now() / 1000; },
+  sample(t0, coreNow, t1) {
+    if (t1 - t0 >= this.rtt) return;
+    this.rtt = t1 - t0; this.offset = coreNow - (t0 + t1) / 2;
+  },
 };
 // the same «random» number for the same (n, salt) on every screen
 function rand(n, salt) {

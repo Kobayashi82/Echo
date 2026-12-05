@@ -223,6 +223,10 @@ function connect() {
   ws.onopen = async () => {
     $("err").textContent = "";
     send({ type: "screen", app: shell ? "electron" : "browser", displays: shell ? await shell.displays?.() : undefined });
+    // the core's clock: a few questions, a little apart; every screen ends up on the same time (faces/common.js)
+    coreClock.rtt = Infinity;
+    for (let i = 0; i < 8; i++) setTimeout(() => send({ type: "time", t0: Date.now() / 1000 }), 300 + i * 250);
+    setTimeout(() => send({ type: "clock", offset_ms: Math.round(coreClock.offset * 1000), rtt_ms: Math.round(coreClock.rtt * 1000) }), 2600);
   };
   ws.onclose = () => { $("st").textContent = t("st.connecting"); setTimeout(connect, 1500); };
   ws.onmessage = ev => onMsg(JSON.parse(ev.data));
@@ -231,7 +235,7 @@ const send = m => ws?.readyState === 1 && ws.send(JSON.stringify(m));
 let youTimer;
 async function onMsg(m) {
   switch (m.type) {
-    case "hello": coreClock.sync(m.now); stateSince = m.since; cfg = m.config; muted = !!cfg.mic?.muted; showName(); await useFace(cfg.display.face); state = m.state; showState(); shell?.config?.(cfg); break;
+    case "hello": coreClock.sample(Date.now() / 1000, m.now, Date.now() / 1000 + 1); stateSince = m.since; cfg = m.config; muted = !!cfg.mic?.muted; showName(); await useFace(cfg.display.face); state = m.state; showState(); shell?.config?.(cfg); break;
     case "config": cfg = m.config; showName(); await useFace(cfg.display.face); showState(); shell?.config?.(cfg); break;
     case "status": if (state === "loading") $("st").textContent = m.key ? t("st." + m.key) : m.text; break;
     case "state": state = m.value; stateSince = coreClock.now(); showState(); if (state === "speaking") shell?.speaking?.(); break;
@@ -253,6 +257,7 @@ async function onMsg(m) {
     case "utterance": speaker.enqueue(m); break;
     case "stop": speaker.stop(); $("subs").innerHTML = ""; break;
     case "muted": muted = m.value; showState(); break;
+    case "time": coreClock.sample(m.t0, m.now, Date.now() / 1000); break;
     case "voice_here": voiceHere = m.value; screens = m.screens; speaker.setAudible(voiceHere); relabel(); break;
     case "error": $("err").textContent = m.text; setTimeout(() => $("err").textContent = "", 8000); break;
   }
