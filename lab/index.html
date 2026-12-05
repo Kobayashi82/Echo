@@ -68,7 +68,7 @@ import { Live2DAvatar } from "./live2d-avatar.js";
 
 const speaker = new Speaker();
 const vrm = new VrmAvatar(document.getElementById("c-vrm"), speaker);
-const l2d = new Live2DAvatar(document.getElementById("c-l2d"), speaker);
+const l2d = new Live2DAvatar(document.getElementById("c-l2d"), speaker); window.__l2d = l2d;
 const $ = id => document.getElementById(id);
 
 // who speaks: the other one keeps idling with a closed mouth

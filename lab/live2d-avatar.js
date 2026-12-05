@@ -1,4 +1,5 @@
 // Live2D avatar via pixi.js v6 + pixi-live2d-display (Cubism 4/5 core), loaded as globals.
+import { Performer } from "./performer.js";
 const PIXI = window.PIXI;
 const { Live2DModel } = PIXI.live2d;
 
@@ -18,8 +19,12 @@ const RIGS = {
       const open = Math.min(1, w.aa * 1.0 + w.oh * 0.8 + w.ee * 0.55 + w.ou * 0.45 + w.ih * 0.3);
       const sum = w.aa + w.ih + w.ou + w.ee + w.oh + 1e-4;
       const form = (w.ih * 0.7 + w.ee * 0.6 - w.ou * 0.8 - w.oh * 0.4) / sum;
-      core.setParameterValueById("ParamMouthOpenY", open);
-      core.setParameterValueById("ParamMouthForm", Math.max(-1, Math.min(1, form)));
+      // speech on top of the emotion's mouth: the more the mouth is moving, the more the visemes win
+      const s = Math.min(1, open * 2.5);
+      const baseOpen = core.getParameterValueById("ParamMouthOpenY");
+      const baseForm = core.getParameterValueById("ParamMouthForm");
+      core.setParameterValueById("ParamMouthOpenY", Math.max(baseOpen * (1 - s), open));
+      core.setParameterValueById("ParamMouthForm", baseForm * (1 - 0.6 * s) + Math.max(-1, Math.min(1, form)) * 0.6 * s);
     },
   },
 };
@@ -45,6 +50,7 @@ export class Live2DAvatar {
     this.rig = ids.has("ParamA") ? RIGS.vowels : RIGS.openForm;
     this.expressions = (model.internalModel.settings.expressions || []).map(e => e.Name ?? e.name);
     model.internalModel.on("beforeModelUpdate", () => this.rig.apply(core, this.speaker.weights));
+    this.performer = new Performer(model, this.speaker);
     this.resize();
     return model;
   }
@@ -68,8 +74,12 @@ export class Live2DAvatar {
 
   tap() { this.model?.motion("TapBody"); }
 
+  setState(s) { this.performer?.setState(s); }
+  setEmotion(name, intensity = 1) { this.performer?.setEmotion(name || "neutral", intensity); }
+
   update(dt) {
     if (!this.model) return;
+    this.performer?.update(dt);
     this.model.update(dt * 1000);
     this.app.render();
   }

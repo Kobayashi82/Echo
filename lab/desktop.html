@@ -27,7 +27,9 @@
 import { Speaker } from "./lipsync.js";
 
 const shell = window.shell; // from the Electron preload
-const which = new URLSearchParams(location.search).get("avatar") || "vrm";
+const qs = new URLSearchParams(location.search);
+const which = qs.get("avatar") || "Hiyori";
+const framing = qs.get("frame") || "bust";
 const canvas = document.getElementById("c");
 const speaker = new Speaker();
 
@@ -42,6 +44,14 @@ if (isVrm) {
   avatar = new Live2DAvatar(canvas, speaker);
   await avatar.load(`assets/live2d/${which}/${which}.model3.json`);
   gl = avatar.app.renderer.gl;
+  if (framing === "full") {
+    avatar.resize = (orig => function () {
+      orig.call(avatar);
+      const r = canvas.parentElement.getBoundingClientRect(), m = avatar.model;
+      m.scale.set(1); const s = (r.height * 0.97) / m.height; m.scale.set(s); m.y = r.height * 0.015;
+    })(avatar.resize);
+    avatar.resize();
+  }
 }
 addEventListener("resize", () => avatar.resize());
 
@@ -54,11 +64,14 @@ shell.on("cursor", c => {
 });
 
 const clips = await (await fetch("audio/clips.json")).json();
-shell.on("say", i => clips[i] && speaker.play(clips[i]));
-shell.on("emotion", e => {
-  if (isVrm) avatar.setEmotion(e === "neutral" ? null : e, 1);
-  else avatar.setExpression(e === "neutral" ? null : avatar.expressions[["happy", "angry", "sad", "relaxed", "surprised"].indexOf(e)] ?? null);
+const EMO_FOR_STYLE = { cheerful: "happy", wry: "teasing", calm: "thinking", excited: "excited" };
+shell.on("say", i => {
+  const c = clips[i]; if (!c) return;
+  if (!isVrm) avatar.setEmotion(EMO_FOR_STYLE[c.style] || "neutral", 0.9);
+  speaker.play(c);
 });
+shell.on("emotion", e => avatar.setEmotion(e === "neutral" ? null : e, 1));
+shell.on("state", s => avatar.setState?.(s));
 
 // hit test: alpha of the pixel under the cursor, read right after rendering the frame
 const px = new Uint8Array(4);

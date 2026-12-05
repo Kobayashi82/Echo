@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>K-Avatar · Hiyori</title>
+<style>
+  :root { color-scheme: dark; font-family: "Segoe UI", system-ui, sans-serif; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 1fr 300px; background: #0d0f14; color: #e6e8ee; }
+  #stage { position: relative; background: radial-gradient(120% 90% at 20% 10%, #3a5a8c 0%, #1f2b46 45%, #121722 100%); }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  aside { padding: 14px; overflow: auto; border-left: 1px solid #262b38; background: #161922; font-size: 13px; }
+  h3 { margin: 14px 0 6px; font-size: 13px; opacity: .8; }
+  .grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { background: #252b3a; color: inherit; border: 1px solid #343c52; border-radius: 6px; padding: 5px 9px; font: inherit; cursor: pointer; }
+  button.on { background: #3d5afe; border-color: #3d5afe; }
+  #log { margin-top: 12px; opacity: .7; font-size: 12px; white-space: pre-wrap; }
+</style>
+<script src="assets/live2d/live2dcubismcore.min.js"></script>
+<script src="node_modules/pixi.js/dist/browser/pixi.min.js"></script>
+<script src="node_modules/pixi-live2d-display/dist/cubism4.min.js"></script>
+</head>
+<body>
+<div id="stage"><canvas id="c"></canvas></div>
+<aside>
+  <h3>Hablar</h3><div class="grid" id="clips"></div>
+  <h3>Estado</h3><div class="grid" id="states"></div>
+  <h3>Emoción</h3><div class="grid" id="emotions"></div>
+  <h3>Encuadre</h3><div class="grid"><button id="z-bust">Busto</button><button id="z-full">Cuerpo entero</button></div>
+  <h3>Gestos del modelo</h3><div class="grid" id="motions"></div>
+  <div id="log"></div>
+</aside>
+<script type="module">
+import { Speaker } from "./lipsync.js";
+import { Live2DAvatar } from "./live2d-avatar.js";
+import { EMOTION_NAMES } from "./performer.js";
+const $ = id => document.getElementById(id);
+const speaker = new Speaker();
+const av = new Live2DAvatar($("c"), speaker);
+window.__av = av;
+await av.load("assets/live2d/Hiyori/Hiyori.model3.json");
+
+const btn = (parent, label, fn) => { const b = document.createElement("button"); b.textContent = label; b.onclick = () => fn(b); $(parent).append(b); return b; };
+const radio = (parent, items, fn) => items.forEach(x => btn(parent, x, b => { [...$(parent).children].forEach(c => c.classList.toggle("on", c === b)); fn(x); }));
+
+const clips = await (await fetch("audio/clips.json")).json();
+const EMO_FOR_STYLE = { cheerful: "happy", wry: "teasing", calm: "thinking", excited: "excited" };
+clips.forEach((c, i) => btn("clips", `${i + 1} · ${c.style || ""}`, () => {
+  av.setEmotion(EMO_FOR_STYLE[c.style] || "neutral", 0.9); speaker.play(c); $("log").textContent = c.text;
+}));
+radio("states", ["idle", "listening", "thinking", "speaking"], s => av.setState(s));
+radio("emotions", EMOTION_NAMES, e => av.setEmotion(e, 1));
+const groups = av.model.internalModel.settings.motions || {};
+for (const [g, list] of Object.entries(groups)) list.forEach((_, i) => btn("motions", `${g} ${i + 1}`, () => av.model.motion(g, i, 3)));
+
+// framing
+let zoom = "bust";
+av.frame = () => {
+  const r = $("stage").getBoundingClientRect(), m = av.model;
+  m.scale.set(1); m.anchor.set(0.5, 0);
+  const s = zoom === "full" ? (r.height * 0.95) / m.height : (r.height * 1.75) / m.height;
+  m.scale.set(s); m.x = r.width / 2; m.y = zoom === "full" ? r.height * 0.03 : -r.height * 0.06;
+};
+av.resize = (orig => function () { orig.call(av); av.frame(); })(av.resize);
+$("z-bust").onclick = () => { zoom = "bust"; av.resize(); };
+$("z-full").onclick = () => { zoom = "full"; av.resize(); };
+av.resize();
+addEventListener("resize", () => av.resize());
+addEventListener("mousemove", ev => { const r = $("stage").getBoundingClientRect(); av.setMouse(ev.clientX - r.left, ev.clientY - r.top); });
+
+let last = performance.now();
+(function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  speaker.update(dt); av.update(dt);
+  requestAnimationFrame(loop);
+})(last);
+window.__ready = true;
+</script>
+</body>
+</html>
