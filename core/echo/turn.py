@@ -22,10 +22,11 @@ from . import config as cfgmod
 
 LOG = logging.getLogger("echo")
 TAG_RE = re.compile(r"\[(\w+)\]")
-END_RE = re.compile(r"([.!?…]+[\"')\]]*)(\s+|$)")
+END_RE = re.compile(r"([.!?…]+[\"')\]]*)(\s+)")       # never at the end of the buffer: «2.» may be «2.54»
 SOFT_RE = re.compile(r"([,;:—])\s+")
 EMOTIONS = ["neutral", "happy", "excited", "sad", "angry", "surprised", "thinking", "doubtful", "teasing", "tender"]
-MAX_ROUNDS, MAX_CALLS = 3, 3
+MAX_ROUNDS, MAX_CALLS = 3, 6       # «abre Steam, Discord, el bloc de notas y…»: several calls in one order
+PREFACE_AFTER = 1.5                 # a tool turn with nothing said yet by then: «un momento…»
 TOOL_HISTORY = 6        # messages of history a tool turn sees (short: fast to read)
 
 TOOL_RULES = """
@@ -46,6 +47,7 @@ class Turn:
         self.emotion = "neutral"
         self.dropped = False            # a sentence claiming an undone action was not said
         self.acted = False              # a tool ran in this turn (its answer ends without an empty question)
+        self.derailed = False           # the model started thinking aloud: the rest of that answer is not said
         self.question: tuple | None = None
 
     @property
@@ -181,8 +183,10 @@ class Turn:
         options = "\n".join(f"{letters[i]}) {t.name}: {t.description}" for i, t in enumerate(candidates))
         prompt = [{"role": "system", "content": "You route the requests of a voice assistant to its tools. Answer with one letter."},
                   {"role": "user", "content": (f"Its last answer: «{last[-300:]}»\n" if last else "") +
-                   f"The user now says: «{self.text}»\n\nDoes the user want one of these done now?\n{options}\n"
-                   f"Z) none: conversation, an opinion, a story, a question it can answer itself, or nothing fits\nLetter:"}]
+                   f"The user now says: «{self.text}»\n\nWhich of these does the user want now?\n{options}\n"
+                   f"Z) none: small talk, an opinion, a story, a joke, or general knowledge that never changes\n"
+                   f"The weather, the time or date (here or elsewhere), news, prices, anything recent, and anything about the "
+                   f"user's PC, programs, sound, timers, reminders, notes or memory always need a tool: never Z for those.\nLetter:"}]
         t = time.perf_counter()
         letter = await self.brain.llm.choose(prompt, letters)
         self.lat["decide_ms"] = round(1000 * (time.perf_counter() - t))
@@ -193,11 +197,28 @@ class Turn:
         system = cfgmod.tool_prompt(self.core.cfg) + "\n" + TOOL_RULES
         full = self.brain.prepare_messages(self.text, keep=TOOL_HISTORY)
         msgs = [{"role": "system", "content": system}] + full[1:]
-        calls = 0
         self.acted = True
+        preface = asyncio.create_task(self._preface())
+        try:
+            await self._tool_rounds(msgs, at_hand)
+        finally:
+            preface.cancel()
+
+    async def _preface(self):
+        """Nothing said yet after a moment: a short «un momento…» (made ahead, so it sounds at once)."""
+        await asyncio.sleep(PREFACE_AFTER)
+        if not self.reply and self.q.empty():
+            await self.q.put(("thinking", self.core.preface()))
+
+    async def _tool_rounds(self, msgs, at_hand):
+        calls = 0
         for rnd in range(MAX_ROUNDS + 1):
             schemas = self.box.schemas(at_hand) if rnd < MAX_ROUNDS and calls < MAX_CALLS else None
-            text, tool_calls = await self._stream(msgs, schemas, self._say)
+            text, tool_calls = await self._stream(msgs, schemas, self._say, required=rnd == 0 and schemas is not None,
+                                                  max_tokens=None if rnd == 0 else ANSWER_TOKENS)
+            if self.derailed:
+                await self._answer_plainly(msgs)
+                return
             if not tool_calls:
                 return
             msgs.append({"role": "assistant", "content": text or "",
@@ -219,12 +240,28 @@ class Turn:
                     result = await self.box.run(c["name"], c["arguments"])
                 msgs.append({"role": "tool", "tool_call_id": c["id"], "content": result})
 
+    async def _answer_plainly(self, msgs):
+        """The model derailed into reasoning: one more try, no tools, a firm short instruction. Derailing again: nothing more."""
+        said_before = bool(self.reply)
+        self.derailed = False
+        retry = msgs + [{"role": "user", "content": ANSWER_NOW}]
+        await self._stream(retry, None, self._say, max_tokens=120)
+        if self.derailed:
+            LOG.info("reply: derailed twice: stopped")
+        elif not said_before and not self.reply:
+            LOG.info("reply: nothing usable after derailing")
+
     # ================================================================== streaming → sentences → voice
-    async def _stream(self, msgs, tools, say) -> tuple[str, list | None]:
+    async def _stream(self, msgs, tools, say, required: bool = False, max_tokens: int | None = None) -> tuple[str, list | None]:
         """Streams the model; complete sentences go to `say` as they come. Tool calls written as text are understood."""
         buf, whole, first, calls = "", "", True, None
         held_text = False
-        async for ev in self.brain.llm.events(msgs, tools):
+        opts = {"tool_choice": "required" if required else None}
+        if max_tokens:
+            opts["max_tokens"] = max_tokens
+        async for ev in self.brain.llm.events(msgs, tools, **opts):
+            if self.derailed:
+                break                               # closing the stream stops the model too
             if "tool_calls" in ev:
                 calls = ev["tool_calls"]
                 continue
@@ -275,6 +312,13 @@ class Turn:
     async def _say(self, emo: str, sent: str):
         """A sentence to her voice, unless it claims an action no tool did in this turn. After an action, a question
         is held back: said only if something follows it (an empty «¿algo más?» at the end makes her wait for nothing)."""
+        if self.derailed:
+            return
+        if META.search(sent):
+            LOG.info("reply: the model is thinking aloud, stopped: %r", sent)
+            self.derailed = True
+            self.question = None
+            return
         if self.question is not None:
             q, self.question = self.question, None
             await self._say_now(*q)
@@ -298,6 +342,18 @@ class Turn:
     async def _chat(self, msgs):
         await self._stream(msgs, None, self._say)
 
+
+# the model thinking aloud («Wait, I should check the timer tool… Since the user is asking… Final answer:»): never said
+META = re.compile(
+    r"^\W*(wait\b(?!\s+(for|until|till|up|a \w+))|hmm+,? wait|let me (re|check|call|think|verify|try|see|look|use)|but first\b|since the user|"
+    r"final answer|actually,? the tool|i should (not|just|check|call|say|use|answer)|so i should|now i (need|will|should)|"
+    r"i need to (check|call|see|use)|okay,? so (the|i)|the answer (is|should)|my (answer|response) (is|should))"
+    r"|\bthe user (is|asks|asked|wants|said|says|might|may)\b|\b(list_?timers|set_?timer|set_?reminder|web_?search|read_?page|"
+    r"find_?tools|date_?math|convert_?(units|currency)|now_?playing|media_?control|pc_?status|add_?note|find_?notes|open_?app)\b"
+    r"|\b(tool call|function call|the tool\b|tool result|my tools?\b.*\b(call|use))", re.I)
+ANSWER_NOW = ("(This is not the user: your program.) Answer the user now in one or two short spoken sentences, using the "
+              "results above. No reasoning, no mention of tools or of «the user».")
+ANSWER_TOKENS = 160                 # after a tool's result she says one or two sentences: no room for rambling
 
 NOTHING = {"en": "[doubtful] Sorry, I couldn't get that done this time.", "es": "[doubtful] Perdona, esta vez no he podido conseguirlo."}
 TEXT_CALL = re.compile(r"<\s*(tool_call|function\s*=)", re.I)

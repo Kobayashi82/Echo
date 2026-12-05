@@ -93,6 +93,9 @@ class Brain:
         # read (its prompt cache); what changes every turn rides on the last user message only.
         language = cfgmod.LANGUAGES.get(self.cfg["voice"].get("language", "en"), "English")
         context = ["Now it is " + datetime.now().strftime("%A, %d %B %Y, %H:%M") + "."]
+        where = (self.cfg.get("tools", {}).get("location") or "").strip()
+        if where:
+            context.append(f"The user is in {where}.")
         if recalled:
             context.append("What you remember about the user (use it only if it fits, never list it): " +
                            " ".join(m["text"] for m in recalled))

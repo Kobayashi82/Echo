@@ -28,8 +28,24 @@ UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.3
 
 # ======================================================================= time and reminders
 def _now(args, ctx):
-    n = datetime.now()
-    return ok(n.strftime("It is %H:%M on %A, %d %B %Y."))
+    place = (args.get("place") or "").strip()
+    if not place:
+        return ok(datetime.now().strftime("It is %H:%M on %A, %d %B %Y (here)."))
+    try:
+        p = _place(place, "es" if ctx.cfg["ui"].get("language") == "es" else "en")
+        if p is None:
+            return fail(f"Couldn't find the place '{place}'.")
+        lat, lon, name = p
+        d = httpx.get("https://api.open-meteo.com/v1/forecast", timeout=10, params={
+            "latitude": lat, "longitude": lon, "timezone": "auto", "current": "temperature_2m"}).json()
+        local = datetime.fromisoformat(d["current"]["time"])
+        off = d.get("utc_offset_seconds", 0) / 3600
+    except Exception as e:
+        return fail(f"Couldn't get the time there ({e}).")
+    here = datetime.now().astimezone().utcoffset().total_seconds() / 3600
+    diff = off - here
+    rel = "the same as here" if abs(diff) < 0.01 else f"{abs(diff):g} h {'ahead of' if diff > 0 else 'behind'} here"
+    return ok(f"In {name} it is about {local.strftime('%H:%M on %A')} (UTC{off:+g}, {rel}).")
 
 
 def _set_timer(args, ctx):
@@ -221,10 +237,15 @@ _WMO = {0: "clear sky", 1: "mainly clear", 2: "partly cloudy", 3: "overcast", 45
 
 
 def _place(name: str, lang: str):
-    r = httpx.get("https://geocoding-api.open-meteo.com/v1/search", params={"name": name, "count": 1, "language": lang}, timeout=10).json()
-    if not r.get("results"):
+    """«Lanjarón, Granada»: the town, preferring the one in the region/country given after the comma."""
+    from ..memory import plain
+    town, _, where = name.partition(",")
+    r = httpx.get("https://geocoding-api.open-meteo.com/v1/search", params={"name": town.strip(), "count": 10, "language": lang}, timeout=10).json()
+    found = r.get("results") or []
+    if not found:
         return None
-    p = r["results"][0]
+    want = plain(where).strip()
+    p = next((x for x in found if want and any(want in plain(x.get(k) or "") for k in ("admin1", "admin2", "admin3", "country"))), found[0])
     return p["latitude"], p["longitude"], ", ".join(x for x in (p.get("name"), p.get("admin1"), p.get("country")) if x)
 
 
@@ -240,7 +261,7 @@ def _weather(args, ctx):
         d = httpx.get("https://api.open-meteo.com/v1/forecast", timeout=10, params={
             "latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 7,
             "current": "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m",
-            "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum"}).json()
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset"}).json()
     except Exception as e:
         return fail(f"The weather service didn't answer ({e}).")
     day = args.get("day", "today")
@@ -249,7 +270,8 @@ def _weather(args, ctx):
     def line(i):
         return (f"{datetime.fromisoformat(dl['time'][i]).strftime('%A')}: {_WMO.get(dl['weather_code'][i], 'unknown')}, "
                 f"{dl['temperature_2m_min'][i]:.0f} to {dl['temperature_2m_max'][i]:.0f} °C, "
-                f"rain chance {dl['precipitation_probability_max'][i] or 0}%")
+                f"rain chance {dl['precipitation_probability_max'][i] or 0}%, "
+                f"sunrise {dl['sunrise'][i][-5:]}, sunset {dl['sunset'][i][-5:]}")
     if day == "today":
         c = d["current"]
         return ok(f"{name} now: {_WMO.get(c['weather_code'], 'unknown')}, {c['temperature_2m']:.0f} °C (feels {c['apparent_temperature']:.0f}), "
@@ -604,8 +626,9 @@ def T(es, en):
 
 
 TOOLS = [
-    Tool("get_time", "time", T("Hora y fecha", "Time and date"), "The current time, date and weekday.",
-         ["qué hora es", "qué día es hoy", "a qué fecha estamos", "what time is it", "what's the date today"], _now, reads_only=True),
+    Tool("get_time", "time", T("Hora y fecha", "Time and date"), "The current time, date and weekday; here, or in another city or country.",
+         ["qué hora es", "qué día es hoy", "qué hora es en Londres", "a qué fecha estamos", "what time is it", "what time is it in Tokyo"],
+         _now, {"place": {**S, "description": "a city or country; empty for here", "default": ""}}, reads_only=True),
     Tool("set_timer", "time", T("Temporizador", "Timer"), "Starts a countdown timer; when it ends you tell the user.",
          ["pon un temporizador de 10 minutos", "avísame en media hora", "cuenta atrás de 5 minutos para la pasta",
           "set a timer for 20 minutes", "remind me in an hour"], _set_timer,
@@ -623,7 +646,8 @@ TOOLS = [
          ["cancela el temporizador", "quita el recordatorio de la reunión", "ya no hace falta que me avises", "cancel the timer",
           "remove the reminder"], _cancel_timer, {"which": {**S, "description": "its label; empty if there is only one", "default": ""}},
          kind="delete"),
-    Tool("date_math", "time", T("Cuentas con fechas", "Date maths"), "Days until a date, between dates, a date plus days, or the weekday of a date.",
+    Tool("date_math", "time", T("Cuentas con fechas", "Date maths"),
+         "days_until: days from today until `date`; days_between: between `date` and `date2`; add_days: `date` plus `days`; weekday: of `date`.",
          ["cuántos días faltan para navidad", "qué día de la semana cae el 15 de agosto", "qué fecha será dentro de 90 días",
           "how many days until my birthday", "what day of the week is March 3"], _dates,
          {"operation": {**S, "enum": ["days_until", "days_between", "add_days", "weekday"]},
@@ -638,9 +662,9 @@ TOOLS = [
     Tool("convert_currency", "calc", T("Convertir monedas", "Convert currency"), "Converts money with today's ECB rates (ISO codes).",
          ["cuánto son 50 dólares en euros", "pasa 100 libras a euros", "how much is 20 euros in yen", "cambio de euro a dólar"],
          _convert_currency, {"amount": N, "from_currency": S, "to_currency": S}, reads_only=True),
-    Tool("weather", "weather", T("El tiempo", "Weather"), "Weather now and forecast (Open-Meteo). Without place: the user's city.",
-         ["qué tiempo hace", "va a llover mañana", "qué tiempo hará el fin de semana en Madrid", "hace frío fuera",
-          "what's the weather like", "will it rain tomorrow"], _weather,
+    Tool("weather", "weather", T("El tiempo", "Weather"), "Weather now and forecast, with sunrise and sunset (Open-Meteo). Without place: the user's city.",
+         ["qué tiempo hace", "va a llover mañana", "qué tiempo va a hacer mañana", "qué tiempo hará el fin de semana en Madrid",
+          "hace frío fuera", "a qué hora se pone el sol", "what's the weather like", "will it rain tomorrow", "when is sunset"], _weather,
          {"place": {**S, "default": ""}, "day": {**S, "enum": ["today", "tomorrow", "week"], "default": "today"}}, reads_only=True),
     Tool("web_search", "web", T("Buscar en internet", "Web search"), "Searches the web: titles, links and snippets.",
          ["busca en internet cuánto cuesta una rtx 5080", "quién ganó el partido ayer", "búscame información sobre", "search the web for",
@@ -666,9 +690,10 @@ TOOLS = [
     Tool("pc_status", "pc", T("Estado del PC", "PC status"), "CPU, RAM, disk, GPU (use, VRAM, temperature) and battery.",
          ["cómo va el ordenador", "cuánta memoria queda", "a qué temperatura está la gráfica", "how busy is the pc", "how much ram is free"],
          _pc_status, reads_only=True),
-    Tool("add_note", "notes", T("Apuntar una nota", "Add a note"), "Saves a note (a to-do, an idea, a list item).",
+    Tool("add_note", "notes", T("Apuntar una nota", "Add a note"),
+         "Saves a note (a to-do, an idea, a list item) in the user's own words and language: never translate it.",
          ["apunta que tengo que comprar leche", "toma nota de esta idea", "anota el número del fontanero", "note that", "add to my notes"],
-         _add_note, {"text": S}, kind="note"),
+         _add_note, {"text": {**S, "description": "as the user said it, in their language"}}, kind="note"),
     Tool("find_notes", "notes", T("Buscar en las notas", "Find notes"), "Lists or searches the user's notes.",
          ["qué tengo apuntado", "léeme mis notas", "busca la nota del fontanero", "what are my notes", "find my note about"],
          _find_notes, {"query": {**S, "default": ""}}, reads_only=True),
@@ -679,7 +704,8 @@ TOOLS = [
          ["borra la nota de la leche", "quita esa nota", "delete the note about", "remove my note"], _delete_note,
          {"which": {**S, "description": "words of the note"}}, risk="once", kind="delete"),
     Tool("remember", "memory", T("Recordar algo de ti", "Remember about you"), "Saves a lasting fact about the user to memory.",
-         ["recuerda que mi hermana se llama Ana", "acuérdate de que soy alérgico", "remember that I'm vegetarian"],
+         ["recuerda que mi hermana se llama Ana", "acuérdate de que soy alérgico", "añade a tu memoria que tengo una 4070",
+          "guarda en tu memoria que me llamo Marcos", "remember that I'm vegetarian", "add to your memory that"],
          _remember, {"fact": {**S, "description": "third person, English: 'The user ...'"},
                      "kind": {**S, "enum": ["fact", "like", "event"], "default": "fact"}}, kind="memory"),
     Tool("forget", "memory", T("Olvidar un recuerdo", "Forget a memory"), "Removes something from memory.",

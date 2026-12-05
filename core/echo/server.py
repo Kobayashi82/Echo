@@ -33,6 +33,26 @@ STOP_WORDS = {"stop", "para", "parate", "calla", "callate", "silencio", "basta",
               "enough", "cancel", "cancela", "be quiet", "stop it", "stop talking", "para ya", "dejalo", "nothing", "nada"}
 
 
+# ending the conversation: she stops listening without her name at once (a goodbye gets a goodbye back)
+END_QUIET = {"eso es todo", "nada mas", "ya esta", "ya esta todo", "nada mas gracias", "eso es todo gracias", "gracias eso es todo",
+             "gracias nada mas", "gracias ya esta", "ya no necesito nada", "no necesito nada mas", "that s all", "thats all",
+             "that s it", "nothing else", "that will be all", "that s all thanks", "thanks that s all", "no that s all", "no nada mas"}
+END_BYE = {"adios", "hasta luego", "hasta manana", "hasta despues", "nos vemos", "chao", "chau", "buenas noches", "bye", "goodbye",
+           "bye bye", "see you", "see you later", "good night", "gracias adios", "gracias hasta luego", "vale adios", "vale hasta luego",
+           "venga adios", "venga hasta luego", "thanks bye", "ok bye"}
+
+
+def is_end(text: str) -> str | None:
+    """«eso es todo» -> "quiet", «adiós» -> "bye", anything else -> None."""
+    w = " ".join(re.findall(r"\w+", "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))))
+    w = re.sub(r"^(vale|ok|okay|bueno|pues|venga|well|alright) ", "", w)
+    if w in END_BYE:
+        return "bye"
+    if w in END_QUIET:
+        return "quiet"
+    return None
+
+
 def is_stop(text: str) -> bool:
     w = " ".join(re.findall(r"\w+", "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))))
     return w in STOP_WORDS
@@ -70,6 +90,13 @@ ACKS = {
     "fr": ["Oui ?", "Je t'écoute.", "Dis-moi."],
     "it": ["Sì?", "Dimmi.", "Ti ascolto."],
     "pt": ["Sim?", "Diz.", "Estou a ouvir."],
+}
+
+# what she says when an action takes a moment
+PREFACES = {
+    "en": ["One moment.", "On it.", "Give me a second."],
+    "es": ["Un momento.", "Ahora mismo.", "Dame un segundo."],
+    "de": ["Einen Moment."], "fr": ["Un instant."], "it": ["Un momento."], "pt": ["Um momento."],
 }
 
 # what she says to try a voice, in its language
@@ -148,6 +175,7 @@ def own_words(heard: str, played: str) -> str:
     return " ".join(keep)
 
 
+EMOJI_RE = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D\u23E9-\u23FA\u2300-\u23FF]+")
 SOUNDS = {"laugh", "chuckle", "giggle", "snicker", "sigh", "gasp", "yawn", "breath", "phew", "groan", "tsk", "sob"}
 SOUND_RE = re.compile(r"<\s*/?\s*([a-z ]+?)\s*>")
 
@@ -162,6 +190,7 @@ def clean_text(t: str) -> str:
         keep.append(f"<{m.group(1)}>")
         return f"@@{len(keep) - 1}@@"
     t = SOUND_RE.sub(hold, t)
+    t = EMOJI_RE.sub("", t)
     t = re.sub(r"[*_#`~|<>]", "", t)
     t = re.sub(r"@@(\d+)@@", lambda m: keep[int(m.group(1))], t)
     return re.sub(r"\s+", " ", t).strip()
@@ -200,6 +229,7 @@ class Core:
         self.named_early = False           # her name was heard in the stretch you are still saying
         self.ducker = None                 # turns other programs down while she listens and talks (duck.py)
         self.confirming: asyncio.Future | None = None   # a yes/no she asked before a risky tool
+        self.no_follow_up = False          # the user said goodbye: no listening without her name after her answer
         self.toolbox = self.timers = self.notes = None
         self.loop: asyncio.AbstractEventLoop | None = None
 
@@ -523,7 +553,7 @@ class Core:
         verdict, text = self._decide(text, played, sim, yes, rest, busy, name_on_pc, info)
         LOG.info("heard %r | pc %r | sim %.2f %s | state %s attentive %s | -> %s",
                  text, played, sim, info, self.state, self.attentive(), verdict)
-        if verdict != "turn" and verdict != "called" and verdict != "stop":
+        if verdict not in ("turn", "called", "stop", "end", "bye"):
             if self.state == "listening" and not self.attentive():
                 await self.set_state("idle")
             return
@@ -532,9 +562,14 @@ class Core:
             await self.acknowledge()
             return
         await self.set_attention(0)
-        if verdict == "stop":
+        if verdict in ("stop", "end"):
             await self.interrupt()
             await self.set_state("idle")
+            return
+        if verdict == "bye":                   # a goodbye back, and no listening without her name afterwards
+            self.no_follow_up = True
+            await self.send({"type": "user_text", "text": text})
+            await self.start_turn(text, t_user_end=t0, stt_ms=stt_ms)
             return
         if (self.turn_said and not self.turn_heard and time.perf_counter() - self.turn_t < 12
                 and self.brain.retract(self.turn_said)):
@@ -557,6 +592,9 @@ class Core:
             if not busy and self.attentive() and self.mode != "open" and len(mine.split()) >= 2 and info.get("person", 0) >= 0.3:
                 return ("stop" if is_stop(mine) else "turn"), mine
             return "the PC", text
+        ending = is_end(rest if (yes and rest) else text)
+        if ending and (self.attentive() or busy or yes):
+            return ("end" if ending == "quiet" else "bye"), text
         if self.mode == "open":
             if busy and self.cfg["mic"].get("barge_in", "smart") == "off":
                 return "busy", text
@@ -648,7 +686,9 @@ class Core:
             await self.set_state("idle")
             if self.brain:
                 self.brain.resume()
-            if self.mode == "hybrid" or keep_attention:
+            if self.no_follow_up:
+                self.no_follow_up = False
+            elif self.mode == "hybrid" or keep_attention:
                 await self.set_attention(self.cfg["mic"].get("follow_up_s", 8))
 
     def _utterance(self, text: str, style: str):
@@ -664,13 +704,21 @@ class Core:
 
     @staticmethod
     def _ack_texts() -> set:
-        return {t for opts in ACKS.values() for t in opts}
+        return {t for d in (ACKS, PREFACES) for opts in d.values() for t in opts}
+
+    def preface(self) -> str:
+        lang = self.cfg["voice"].get("language", "en")
+        options = PREFACES.get(lang, PREFACES["en"])
+        self.preface_n = getattr(self, "preface_n", -1) + 1
+        return options[self.preface_n % len(options)]
 
     def _prepare_acks(self):
         """Makes the «yes?» of the current voice ahead (on the TTS thread, while nobody is waiting)."""
         lang = self.cfg["voice"].get("language", "en")
         for text in ACKS.get(lang, ACKS["en"]):
             self._utterance(text, "cheerful")
+        for text in PREFACES.get(lang, PREFACES["en"]):
+            self._utterance(text, "calm")
 
     # ---------- app messages ----------
     async def handle(self, ws):
@@ -732,6 +780,10 @@ class Core:
                     self.brain.forget_conversation()
                 elif t.startswith("memory_"):
                     await self._memory_message(ws, m)
+                elif t == "end_conversation":     # the ✕ next to «listening to you»: done, back to «say Echo»
+                    await self.set_attention(0)
+                    if self.state == "listening" and not self.user_speaking:
+                        await self.set_state("idle")
                 elif t == "listen_now":            # the hotkey: listen to me now, no name needed
                     if self.state in ("speaking", "thinking"):
                         await self.interrupt()
@@ -757,6 +809,17 @@ class Core:
                 elif t == "timer_cancel":
                     self.timers.remove(m.get("id", ""))
                     await self.send({"type": "timers", "items": self.timers.pending()})
+                elif t.startswith("notes_"):          # Ajustes › Notas
+                    if t == "notes_add" and m.get("text", "").strip():
+                        self.notes.add(m["text"])
+                    elif t == "notes_update":
+                        self.notes.update(m["id"], m.get("text", ""))
+                    elif t == "notes_delete":
+                        self.notes.remove(m.get("id", ""))
+                    if t == "notes_list":
+                        await ws.send(json.dumps({"type": "notes", "items": self.notes.all()}))
+                    else:
+                        await self.send({"type": "memories_changed"})
                 elif t == "activity_list":
                     from . import store
                     await ws.send(json.dumps({"type": "activity", "items": store.read_jsonl("activity.jsonl", 300)[::-1]}))

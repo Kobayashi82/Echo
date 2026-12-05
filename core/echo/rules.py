@@ -8,7 +8,9 @@ from .memory import plain
 
 _REMEMBER = re.compile(
     r"^(?:(?:por favor|please)\s*,?\s*)?"
-    r"(?:recuerda(?:te)?|acuerdate(?: de)?|no te olvides de|apunta en (?:tu|la) memoria|guarda en (?:tu|la) memoria|"
+    r"(?:recuerda(?:te)?|acuerdate(?: de)?|no te olvides de|(?:apunta|guarda|mete|pon)(?:te)? en (?:tu|la) memoria|"
+    r"(?:puedes )?(?:anadir|anade|anadete|anadirte|agrega|agregate|guarda|guardate) (?:a|en) (?:tu|la) memoria|"
+    r"(?:add|save|put|store)(?: it)? (?:to|in|into) your memory|"
     r"remember|don'?t forget|keep in mind)"
     r"(?:\s+(?:que|that))?\s*[,:]?\s+(?P<what>.{3,})$")
 _FORGET = re.compile(

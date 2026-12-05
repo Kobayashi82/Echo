@@ -211,6 +211,20 @@
   <div class="actions"><button class="btn danger" id="mem-clear" data-i18n="memory.clear"></button></div>
 </section>
 
+<section data-page="notes" data-title="nav.notes" data-icon="notes">
+  <h1 data-i18n="nav.notes"></h1>
+  <p class="lead" data-i18n="notes.lead"></p>
+  <div class="card">
+    <div class="list-head"><input type="text" id="note-search" data-i18n-ph="notes.search" spellcheck="false"><span id="note-count"></span></div>
+    <form id="note-add" class="mem-add notes-add">
+      <input type="text" id="note-new" data-i18n-ph="notes.new" spellcheck="false">
+      <button class="btn" type="submit" data-i18n="memory.add"></button>
+    </form>
+    <ul id="note-list" class="items"></ul>
+    <p id="note-empty" class="empty" hidden data-i18n="notes.empty"></p>
+  </div>
+</section>
+
 <section data-page="activity" data-title="nav.activity" data-icon="activity">
   <h1 data-i18n="nav.activity"></h1>
   <p class="lead" data-i18n="activity.lead"></p>

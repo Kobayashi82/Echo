@@ -15,6 +15,7 @@ const ICONS = {
   brain: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
   memory: '<path d="M12 4a4 4 0 0 0-4 4 3.5 3.5 0 0 0-3 5.5A3.5 3.5 0 0 0 8 19h1V4.5M12 4a4 4 0 0 1 4 4 3.5 3.5 0 0 1 3 5.5A3.5 3.5 0 0 1 16 19h-1V4.5M12 4v16"/>',
   activity: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  notes: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5"/>',
   tools: '<path d="M14.7 6.3a4 4 0 0 0-5.2 5.2L4 17l3 3 5.5-5.5a4 4 0 0 0 5.2-5.2l-2.5 2.5-2.5-.5-.5-2.5z"/>',
 };
 const SVG = {
@@ -37,7 +38,7 @@ function relabel() {
   $$("#ui-lang button").forEach(b => b.classList.toggle("on", b.dataset.lang === getLang()));
   document.title = `Echo · ${t("set.title").toLowerCase().replace(/^./, c => c.toUpperCase())}`;
   fillMonitors(); fillVoiceLists();
-  if (cfg) { fill(); renderPresets(); renderMemories(); renderTools(); renderActivity(activityItems); }
+  if (cfg) { fill(); renderPresets(); renderMemories(); renderNotes(); renderTools(); renderActivity(activityItems); }
 }
 $$("#ui-lang button").forEach(b => b.onclick = () => {
   if (setLang(b.dataset.lang)) relabel();
@@ -386,6 +387,45 @@ $("#tool-list").onsubmit = e => {
   send({ type: "tool_test", name, args });
 };
 
+// ---------- notes ----------
+let notes = [];
+function renderNotes() {
+  const q = $("#note-search").value.trim().toLowerCase();
+  const shown = notes.filter(n => !q || n.text.toLowerCase().includes(q));
+  $("#note-count").textContent = notes.length ? t("memory.count", { n: shown.length, total: notes.length }) : "";
+  $("#note-empty").hidden = notes.length > 0;
+  $("#note-list").innerHTML = shown.map(n => `
+    <li data-id="${n.id}">
+      <span class="text">${esc(n.text)}</span>
+      <span class="tools"><button class="icon-btn" data-do="edit" title="${t("memory.edit")}">${SVG.edit}</button><button class="icon-btn del" data-do="del" title="${t("notes.delete")}">${SVG.del}</button></span>
+      <span class="meta"><span>${day(n.created)}</span></span>
+    </li>`).join("");
+}
+$("#note-search").oninput = renderNotes;
+$("#note-list").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const li = b.closest("li"), id = li.dataset.id;
+  if (b.dataset.do === "del") send({ type: "notes_delete", id });
+  if (b.dataset.do === "edit") {
+    const el = li.querySelector(".text");
+    el.contentEditable = "true"; el.focus();
+    getSelection().selectAllChildren(el); getSelection().collapseToEnd();
+    const done = keep => {
+      el.contentEditable = "false"; el.onblur = el.onkeydown = null;
+      const text = el.textContent.trim();
+      if (keep && text && text !== notes.find(n => n.id === id)?.text) send({ type: "notes_update", id, text });
+      else renderNotes();
+    };
+    el.onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); done(true); } if (ev.key === "Escape") done(false); };
+    el.onblur = () => done(true);
+  }
+};
+$("#note-add").onsubmit = e => {
+  e.preventDefault();
+  const text = $("#note-new").value.trim(); if (!text) return;
+  send({ type: "notes_add", text }); $("#note-new").value = ""; toast(t("notes.added"));
+};
+
 // ---------- activity ----------
 let activityItems = [];
 function renderActivity(items) {
@@ -407,7 +447,7 @@ function renderActivity(items) {
   }).join("");
 }
 $("#act-list").onclick = e => { if (e.target.closest("[data-undo]")) send({ type: "undo_last" }); };
-const refreshLists = () => { send({ type: "memory_list" }); send({ type: "activity_list" }); };
+const refreshLists = () => { send({ type: "memory_list" }); send({ type: "notes_list" }); send({ type: "activity_list" }); };
 
 // ---------- connection to the core ----------
 function connect() {
@@ -441,6 +481,7 @@ function connect() {
       if (cfg) fill();
     }
     if (m.type === "memories") { memories = m.items; renderMemories(); }
+    if (m.type === "notes") { notes = m.items; renderNotes(); }
     if (m.type === "memories_changed") refreshLists();
     if (m.type === "activity") renderActivity(m.items);
     if (m.type === "tools") { tools = m.items; renderTools(); renderActivity(activityItems); }

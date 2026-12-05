@@ -56,6 +56,8 @@ class LLM:
                 "temperature": opts.get("temperature", c["temperature"]), "max_tokens": opts.get("max_tokens", c["max_tokens"])}
         if tools:
             body["tools"] = tools
+            if opts.get("tool_choice"):
+                body["tool_choice"] = opts["tool_choice"]
         await self.ensure()
         calls: dict[int, dict] = {}
         async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=5)) as cli:
