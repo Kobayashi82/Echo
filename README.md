@@ -12,7 +12,7 @@ Todo funciona en local: el reconocimiento de voz, la voz y el LLM (a través de 
   - **Solo por su nombre.**
   - **Charla continua**: todo lo que digas es para ella.
 - **Interrumpirla**: di su nombre mientras habla (en charla continua, basta con hablar). «Echo, para» o «calla» la cortan sin pasar por la IA.
-- **No se oye a sí misma ni a lo que suena en el PC.** La cancelación de eco usa Speex con la señal real de los altavoces (loopback WASAPI). Para películas en estéreo, compara además las palabras con lo que suena.
+- **No se oye a sí misma ni a lo que suena en el PC.** El micro pasa por el cancelador de eco del propio Windows (el de Teams o Discord), que quita todo lo que suena por los altavoces, de cualquier programa. Si un micro no lo ofrece, usa el de Echo (Speex con la señal de los altavoces). Como red de seguridad, además compara las palabras con lo que suena.
 - **Voz con emociones, en 16 idiomas.** Usa Libra TTS (8 voces, con efecto anime WORLD opcional). Cada frase lleva una etiqueta de emoción que elige el estilo de la voz y la expresión de la cara.
 - **Voces guardadas.** Ajusta idioma, voz, ritmo, tono y timbre, y guárdalo con un nombre para elegirlo después de un clic.
 - **Baja el volumen de lo demás** mientras te escucha y habla. Así, con un vídeo de fondo, tu frase termina cuando callas tú. Al llamarla por su nombre a secas te contesta «¿Sí?» al momento.
