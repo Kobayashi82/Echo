@@ -5,3 +5,7 @@ dist/
 *.vrm
 models/
 .env
+vendor/
+lab/assets/
+lab/audio/
+lab-server.log

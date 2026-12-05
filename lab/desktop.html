@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>K-Avatar</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; }
+  #stage { position: fixed; inset: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  body.grab { cursor: grab; }
+  body.dragging { cursor: grabbing; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./node_modules/three/build/three.module.js",
+  "three/addons/": "./node_modules/three/examples/jsm/",
+  "@pixiv/three-vrm": "./node_modules/@pixiv/three-vrm/lib/three-vrm.module.js"
+} }
+</script>
+<script src="assets/live2d/live2dcubismcore.min.js"></script>
+<script src="node_modules/pixi.js/dist/browser/pixi.min.js"></script>
+<script src="node_modules/pixi-live2d-display/dist/cubism4.min.js"></script>
+</head>
+<body>
+<div id="stage"><canvas id="c"></canvas></div>
+<script type="module">
+import { Speaker } from "./lipsync.js";
+
+const shell = window.shell; // from the Electron preload
+const which = new URLSearchParams(location.search).get("avatar") || "vrm";
+const canvas = document.getElementById("c");
+const speaker = new Speaker();
+
+let avatar, gl, isVrm = which === "vrm";
+if (isVrm) {
+  const { VrmAvatar } = await import("./vrm-avatar.js");
+  avatar = new VrmAvatar(canvas, speaker);
+  await avatar.load("assets/vrm/sample.vrm");
+  gl = avatar.renderer.getContext();
+} else {
+  const { Live2DAvatar } = await import("./live2d-avatar.js");
+  avatar = new Live2DAvatar(canvas, speaker);
+  await avatar.load(`assets/live2d/${which}/${which}.model3.json`);
+  gl = avatar.app.renderer.gl;
+}
+addEventListener("resize", () => avatar.resize());
+
+// cursor from the main process (global, even when it is outside the window)
+let cur = { x: -1, y: -1, w: innerWidth, h: innerHeight }, over = false, dragging = null;
+shell.on("cursor", c => {
+  cur = c;
+  if (isVrm) avatar.setMouse((c.x / c.w) * 2 - 1, -((c.y / c.h) * 2 - 1));
+  else avatar.setMouse(c.x, c.y);
+});
+
+const clips = await (await fetch("audio/clips.json")).json();
+shell.on("say", i => clips[i] && speaker.play(clips[i]));
+shell.on("emotion", e => {
+  if (isVrm) avatar.setEmotion(e === "neutral" ? null : e, 1);
+  else avatar.setExpression(e === "neutral" ? null : avatar.expressions[["happy", "angry", "sad", "relaxed", "surprised"].indexOf(e)] ?? null);
+});
+
+// hit test: alpha of the pixel under the cursor, read right after rendering the frame
+const px = new Uint8Array(4);
+function hitTest() {
+  if (dragging) return;
+  const dpr = devicePixelRatio, x = Math.floor(cur.x * dpr), y = Math.floor((cur.h - cur.y) * dpr);
+  let a = 0;
+  if (cur.x >= 0 && cur.y >= 0 && cur.x < cur.w && cur.y < cur.h) {
+    gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    a = px[3];
+  }
+  const now = a > 20;
+  if (now !== over) { over = now; shell.hit(over); document.body.classList.toggle("grab", over); }
+}
+
+// drag to move, wheel to scale, click = small reaction
+addEventListener("mousedown", async e => {
+  if (e.button !== 0 || !over) return;
+  const b = await shell.bounds();
+  dragging = { sx: e.screenX, sy: e.screenY, bx: b.x, by: b.y, moved: false };
+  document.body.classList.add("dragging");
+});
+addEventListener("mousemove", e => {
+  if (!dragging) return;
+  const dx = e.screenX - dragging.sx, dy = e.screenY - dragging.sy;
+  if (Math.abs(dx) + Math.abs(dy) > 3) dragging.moved = true;
+  if (dragging.moved) shell.moveTo(dragging.bx + dx, dragging.by + dy);
+});
+addEventListener("mouseup", () => {
+  if (!dragging) return;
+  const clicked = !dragging.moved;
+  dragging = null; document.body.classList.remove("dragging");
+  if (clicked) { if (isVrm) avatar.setEmotion("happy", 0.8); else avatar.tap(); }
+  else shell.dragEnd();
+});
+addEventListener("wheel", e => { if (over) shell.scale(e.deltaY < 0 ? 1.08 : 1 / 1.08); });
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  speaker.update(dt);
+  avatar.update(dt);
+  hitTest();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
