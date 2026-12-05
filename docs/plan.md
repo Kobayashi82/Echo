@@ -81,7 +81,8 @@ Diseño y estado en [herramientas.md](herramientas.md).
 
 ## Fase 3 · Herramientas propias y servidores MCP
 
-- Servidor MCP para K-Desktop, para que Echo maneje K-Desktop.
+- ~~K-Desktop~~ (hecho, por su API web en vez de MCP): Echo se empareja como un dispositivo y cada comando y cada evento de K-Desktop es una herramienta suya. Ajustes › Conexiones. El token va en el almacén de secretos (`vault.py`, DPAPI).
+- Si algún día hace falta más (leer el estado de K-Desktop, sus ajustes), un servidor MCP hecho en el workspace de K-Desktop: para Echo sería un MCP más.
 
 - **Herramientas JSON** sin programar, en `data/tools/`:
   - de tipo `http`, `script` (ps1, bat, py, js) y `routine`;

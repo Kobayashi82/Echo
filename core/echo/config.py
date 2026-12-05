@@ -62,6 +62,8 @@ DEFAULTS = {
     # disabled: tools turned off; risk: «when it asks» per tool (safe | once | always); approved: «yes, don't ask again»
     "tools": {"enabled": True, "location": "", "disabled": [], "risk": {}, "approved": []},
     "display": {"face": "screen", "mode": "screen", "monitor": 1, "desktop_size": 520},
+    # K-Desktop through its web API (kdesktop.py); the token is a secret (vault.py). hidden: its hidden commands too
+    "kdesktop": {"enabled": True, "url": "http://localhost:2502", "hidden": False},
     # the browser (web.py): always from this PC; lan lets other devices in the network connect, with the key
     "web": {"lan": False, "key": ""},
 }

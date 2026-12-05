@@ -363,6 +363,8 @@ class Turn:
 
     async def _say_now(self, emo: str, sent: str):
         worked = {self.box.get(d.tool).kind if self.box.get(d.tool) else "" for d in self.box.turn_done if d.ok}
+        if "kdesktop" in worked:            # a K-Desktop command may open, close, change the volume… anything but her own notes and timers
+            worked |= {"open", "close", "volume", "media", "delete"}
         if claims.unfounded(sent, worked):
             LOG.info("claims: not said (no tool did it): %r", sent)
             self.dropped = True

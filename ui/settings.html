@@ -197,6 +197,29 @@
   </div>
 </section>
 
+<section data-page="links" data-title="nav.links" data-icon="links">
+  <h1 data-i18n="nav.links"></h1>
+  <p class="lead" data-i18n="links.lead"></p>
+  <div class="card">
+    <div class="card-head"><h2>K-Desktop</h2><span class="state" id="kd-state"></span></div>
+    <div class="field row"><span><span data-i18n="kd.enabled"></span><small data-i18n="kd.enabled.hint"></small></span><button class="toggle" data-key="kdesktop.enabled"></button></div>
+    <div data-when="kdesktop.enabled=true">
+      <label class="field"><span data-i18n="kd.url"></span><input type="text" data-key="kdesktop.url" spellcheck="false">
+        <small data-i18n="kd.url.hint"></small></label>
+      <div class="field" id="kd-pair"><span data-i18n="kd.pair"></span>
+        <form class="url" id="kd-pair-form"><input type="text" id="kd-code" data-i18n-ph="kd.code.ph" spellcheck="false" autocomplete="off"><button class="btn" type="submit" data-i18n="kd.pair.go"></button></form>
+        <small class="err-text" id="kd-err" hidden></small>
+        <small data-i18n="kd.pair.hint"></small></div>
+      <div class="field" id="kd-paired" hidden>
+        <div class="kd-summary" id="kd-summary"></div>
+        <div class="actions wrap"><button class="btn ghost" id="kd-tools" data-i18n="kd.see"></button><button class="btn ghost" id="kd-refresh" data-i18n="kd.refresh"></button><button class="btn danger right" id="kd-unpair" data-i18n="kd.unpair"></button></div>
+      </div>
+      <div class="field row"><span><span data-i18n="kd.hidden"></span><small data-i18n="kd.hidden.hint"></small></span><button class="toggle" data-key="kdesktop.hidden"></button></div>
+    </div>
+  </div>
+  <p class="note" data-i18n="kd.note"></p>
+</section>
+
 <section data-page="memory" data-title="nav.memory" data-icon="memory">
   <h1 data-i18n="nav.memory"></h1>
   <p class="lead" data-i18n="memory.lead"></p>

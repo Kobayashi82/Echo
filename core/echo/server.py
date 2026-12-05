@@ -231,7 +231,7 @@ class Core:
         self.ducker = None                 # turns other programs down while she listens and talks (duck.py)
         self.confirming: asyncio.Future | None = None   # a yes/no she asked before a risky tool
         self.no_follow_up = False          # the user said goodbye: no listening without her name after her answer
-        self.toolbox = self.timers = self.notes = None
+        self.toolbox = self.timers = self.notes = self.kdesktop = None
         self.loop: asyncio.AbstractEventLoop | None = None
         self.server = None                 # the WebSocket + web server (restarted when web.lan changes)
         # screens: the pages that show her face (the app's window, browsers), in the order they connected.
@@ -272,6 +272,9 @@ class Core:
         self.notes = Notes(self.brain.meaning)
         self.timers = Timers(self._timer_fired)
         self.toolbox = Toolbox(self)
+        from .kdesktop import KDesktop
+        self.kdesktop = KDesktop(self)
+        self.kdesktop.start()
         asyncio.create_task(self.timers.run())
         # the meaning model and the tools' example phrases load in the background: the first turn must not wait
         loop = asyncio.get_running_loop()
@@ -790,6 +793,15 @@ class Core:
                     LOG.info("screen clock (%s): offset %s ms, round trip %s ms", self.screens.get(ws, "?"), m.get("offset_ms"), m.get("rtt_ms"))
                 elif t == "web_info":
                     await ws.send(json.dumps(self.web_info()))
+                elif t.startswith("kdesktop_") and self.kdesktop:     # Ajustes › Conexiones
+                    if t == "kdesktop_pair":
+                        problem = await self.kdesktop.pair(m.get("code", ""))
+                        await ws.send(json.dumps({"type": "kdesktop_paired", "error": problem}))
+                    elif t == "kdesktop_unpair":
+                        await self.kdesktop.unpair()
+                    elif t == "kdesktop_refresh":
+                        await self.kdesktop.refresh()
+                    await self.kdesktop.announce()
                 elif t == "playback_started":
                     self.utt_started = time.perf_counter()
                     self.turn_heard = True
@@ -826,6 +838,7 @@ class Core:
                 elif t == "set_config":
                     old_dev = (self.cfg["mic"].get("device"), self.cfg["mic"].get("capture"))
                     old_web = dict(self.cfg["web"])
+                    old_kd = dict(self.cfg["kdesktop"])
                     self.cfg = cfgmod.update(self.cfg, m.get("patch", {}))
                     if self.listener:
                         self.listener.cfg = self.cfg["mic"]
@@ -839,6 +852,10 @@ class Core:
                         self.voice.configure(self.cfg["voice"])
                         asyncio.get_running_loop().run_in_executor(self.tts_pool, self._prepare_acks)
                     await self.send({"type": "config", "config": self.cfg})
+                    if self.cfg["kdesktop"] != old_kd and self.kdesktop:     # another address, off, hidden ones: read again
+                        if self.kdesktop._watch:
+                            self.kdesktop._watch.cancel()
+                        self.kdesktop.start()
                     if self.cfg["web"] != old_web:
                         await self.send(self.web_info())
                         if bool(self.cfg["web"].get("lan")) != bool(old_web.get("lan")) or old_web.get("lan"):

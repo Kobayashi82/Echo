@@ -21,6 +21,8 @@ El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mis
 | `displays` | `displays` [{width, height, primary}] | los monitores de la app (para los ajustes abiertos en un navegador) |
 | `voice_here` | `value`, `screens` | a cada pantalla: si su voz suena en ella, y cuántas hay abiertas |
 | `web_info` | `local`, `port`, `lan` (o `null`) | las direcciones para el navegador (`lan` lleva la clave) |
+| `kdesktop` | `paired`, `reachable`, `machine`, `commands`, `events`, `error`, `url` | la conexión con K-Desktop (también cuando cambia) |
+| `tools` | `items` | también sin pedirlo, cuando cambian las herramientas de K-Desktop |
 | `config` | `config` | la configuración cambió |
 | `status` | `key` (`loading_voice`, `ready`, `starting_llm`) | mensaje mientras carga; la interfaz lo traduce |
 | `note` | `key` (`waking`) o `null` | aviso pasajero: el modelo se está cargando |
@@ -57,6 +59,8 @@ El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mis
 | `screen` | `app` (`electron` \| `browser`), `displays`? | esta página muestra su cara |
 | `take_voice` | — | que su voz suene en esta pantalla |
 | `web_info` | — | pedir las direcciones (responde `web_info`) |
+| `kdesktop_state` / `kdesktop_refresh` | — | estado de la conexión con K-Desktop / leer otra vez sus comandos (responde `kdesktop`) |
+| `kdesktop_pair` / `kdesktop_unpair` | `code` (código o enlace) / — | emparejar (responde `kdesktop_paired` con `error`: `null`, `badCode`, `unreachable`, `empty`) / desemparejar |
 | `time` / `clock` | `t0` / `offset_ms`, `rtt_ms` | ajustar el reloj de la pantalla al del núcleo (responde `time` con `t0` y `now`) / informar del desfase medido (va al log) |
 | `say` | `text`, `emotion` | decir un texto tal cual |
 | `voice_test` | — | una frase de prueba en el idioma de la voz activa |

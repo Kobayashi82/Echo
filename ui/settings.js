@@ -17,6 +17,7 @@ const ICONS = {
   memory: '<path d="M12 4a4 4 0 0 0-4 4 3.5 3.5 0 0 0-3 5.5A3.5 3.5 0 0 0 8 19h1V4.5M12 4a4 4 0 0 1 4 4 3.5 3.5 0 0 1 3 5.5A3.5 3.5 0 0 1 16 19h-1V4.5M12 4v16"/>',
   activity: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
   notes: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5"/>',
+  links: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
   tools: '<path d="M14.7 6.3a4 4 0 0 0-5.2 5.2L4 17l3 3 5.5-5.5a4 4 0 0 0 5.2-5.2l-2.5 2.5-2.5-.5-.5-2.5z"/>',
 };
 const SVG = {
@@ -38,7 +39,7 @@ function relabel() {
   $$("#nav button").forEach(b => b.querySelector("span").textContent = t(b.dataset.title));
   $$("#ui-lang button").forEach(b => b.classList.toggle("on", b.dataset.lang === getLang()));
   document.title = `Echo · ${t("set.title").toLowerCase().replace(/^./, c => c.toUpperCase())}`;
-  fillMonitors(); fillVoiceLists(); renderWeb();
+  fillMonitors(); fillVoiceLists(); renderWeb(); renderKd();
   if (cfg) { fill(); renderPresets(); renderMemories(); renderNotes(); renderTools(); renderActivity(activityItems); }
 }
 $$("#ui-lang button").forEach(b => b.onclick = () => {
@@ -227,6 +228,45 @@ $("#web-newkey").onclick = () => {
   save("web.key", key, false); toast(t("web.newkey.done"));
 };
 
+// ---------- connections: K-Desktop ----------
+let kd = null;
+function renderKd() {
+  if (!kd) return;
+  const on = cfg?.kdesktop?.enabled !== false;
+  const st = !on ? "off" : !kd.paired ? "unpaired" : kd.reachable === false ? "unreachable" : "ok";
+  $("#kd-state").textContent = t("kd.st." + st);
+  $("#kd-state").classList.toggle("ok", st === "ok");
+  $("#kd-state").classList.toggle("mod", st === "unreachable" || st === "unpaired");
+  $("#kd-pair").hidden = kd.paired;
+  if (!kd.paired && kd.error === "revoked") kdError("revoked");
+  $("#kd-paired").hidden = !kd.paired;
+  $("#kd-summary").innerHTML = st === "unreachable" ? esc(t("kd.summary.unreachable", { url: kd.url }))
+    : t("kd.summary", { machine: esc(kd.machine ?? "K-Desktop"), commands: kd.commands, events: kd.events });
+}
+$("#kd-pair-form").onsubmit = e => {
+  e.preventDefault();
+  const code = $("#kd-code").value.trim();
+  $("#kd-err").hidden = true;
+  if (!code) { kdError("empty"); return; }
+  $("#kd-pair-form button").disabled = true;
+  send({ type: "kdesktop_pair", code });
+};
+function kdError(code) { $("#kd-err").textContent = t("kd.err." + code); $("#kd-err").hidden = false; }
+$("#kd-refresh").onclick = () => send({ type: "kdesktop_refresh" });
+$("#kd-tools").onclick = () => { show("tools"); $("#tool-search").value = ""; renderTools();
+  [...document.querySelectorAll("#tool-list .topic")].at(-1)?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+let unpairArmed;
+$("#kd-unpair").onclick = () => {
+  const b = $("#kd-unpair");
+  if (!b.classList.contains("confirm")) {
+    b.classList.add("confirm"); b.textContent = t("kd.unpair.confirm");
+    unpairArmed = setTimeout(() => { b.classList.remove("confirm"); b.textContent = t("kd.unpair"); }, 3000);
+    return;
+  }
+  clearTimeout(unpairArmed); b.classList.remove("confirm"); b.textContent = t("kd.unpair");
+  send({ type: "kdesktop_unpair" });
+};
+
 // ---------- voice: the active voice and the saved ones ----------
 function fillVoiceLists() {
   const lang = $("#voice-language"), spk = $("#voice-speaker");
@@ -362,7 +402,7 @@ $("#mem-clear").onclick = () => {
 
 // ---------- tools ----------
 let tools = [];
-const TOPICS = ["time", "calc", "weather", "web", "pc", "notes", "memory"];
+const TOPICS = ["time", "calc", "weather", "web", "pc", "notes", "memory", "kdesktop"];
 const toolTitle = name => { const x = tools.find(x => x.name === name); return x ? (x.title[getLang()] ?? x.title.en) : name; };
 
 function renderTools() {
@@ -487,7 +527,7 @@ function connect() {
   ws = new WebSocket(location.protocol.startsWith("http") ? `ws://${location.host}` : "ws://127.0.0.1:8770");
   ws.onopen = () => {
     $("#offline").hidden = true;
-    send({ type: "list_devices" }); send({ type: "list_models" }); send({ type: "tools_list" }); send({ type: "web_info" });
+    send({ type: "list_devices" }); send({ type: "list_models" }); send({ type: "tools_list" }); send({ type: "web_info" }); send({ type: "kdesktop_state" });
     refreshLists();
   };
   ws.onclose = () => { $("#offline").hidden = false; setTimeout(connect, 2000); };
@@ -498,10 +538,15 @@ function connect() {
     // the monitors: the app knows them; a browser gets them from the core (the app's screen sent them)
     if (!shell && (m.type === "hello" || m.type === "displays") && m.displays?.length) { monitors = m.displays; fillMonitors(); if (cfg) fill(); }
     if (m.type === "web_info") { web = m; renderWeb(); }
+    if (m.type === "kdesktop") { kd = m; renderKd(); }
+    if (m.type === "kdesktop_paired") {
+      $("#kd-pair-form button").disabled = false;
+      if (m.error) kdError(m.error); else { $("#kd-code").value = ""; $("#kd-err").hidden = true; toast(t("kd.paired")); }
+    }
     if (m.type === "hello" || m.type === "config") {
       cfg = m.config;
       if (setLang(cfg.ui?.language ?? "es")) relabel(); else applyI18n(document, { name: avatarName() });
-      fill(); renderPresets();
+      fill(); renderPresets(); renderKd();
     }
     if (m.type === "devices") {
       const s = $('[data-key="mic.device"]');

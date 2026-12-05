@@ -70,13 +70,15 @@ class Toolbox:
         return self.core.cfg.get("tools", {})
 
     def all(self) -> list[Tool]:
-        return TOOLS
+        """Her own tools, then K-Desktop's commands and events (kdesktop.py), which change with what is set up there."""
+        kd = getattr(self.core, "kdesktop", None)
+        return TOOLS + (kd.tools if kd else [])
 
     def enabled(self) -> list[Tool]:
         if not self.tcfg.get("enabled", True):
             return []
         off = set(self.tcfg.get("disabled", []))
-        return [t for t in TOOLS if t.name not in off]
+        return [t for t in self.all() if t.name not in off]
 
     def get(self, name: str) -> Tool | None:
         return next((t for t in self.enabled() if t.name == name), None)

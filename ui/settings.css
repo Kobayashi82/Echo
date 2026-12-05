@@ -223,6 +223,14 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height:
 .log .undo { margin-left: 10px; padding: 2px 10px; font-size: 10px; }
 .log .bad b { color: hsl(355 90% 72%); }
 
+/* Ajustes › Conexiones */
+.url input { flex: 1; min-width: 0; }
+.kd-summary { font-size: 13.5px; color: var(--text); line-height: 1.5; }
+.kd-summary b { color: var(--c); font-weight: 600; }
+.state.ok { color: var(--c); }
+.err-text { color: hsl(355 90% 72%) !important; }
+.err-text[hidden] { display: none; }
+.field[hidden], #kd-pair[hidden] { display: none; }
 /* addresses (Ajustes › General › Navegador) */
 .url { display: flex; align-items: center; gap: 8px; }
 .url code { flex: 1; min-width: 0; padding: 9px 12px; border: 1px solid var(--c-line); border-radius: 6px; background: #050a12; color: var(--c);
