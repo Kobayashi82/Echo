@@ -42,7 +42,9 @@ Cada fase se termina entera antes de empezar la siguiente:
 
 - Va en `data/activity.jsonl`: qué ha hecho, cómo (frase fija, IA o herramienta) y si salió bien.
 
-## Fase 2 · Herramientas
+## Fase 2 · Herramientas · hecha
+
+Diseño y estado en [herramientas.md](herramientas.md).
 
 **El marco**
 
@@ -78,6 +80,8 @@ Cada fase se termina entera antes de empezar la siguiente:
 **Ajustes › Actividad**: el registro, con *Deshacer*.
 
 ## Fase 3 · Herramientas propias y servidores MCP
+
+- Servidor MCP para K-Desktop, para que Echo maneje K-Desktop.
 
 - **Herramientas JSON** sin programar, en `data/tools/`:
   - de tipo `http`, `script` (ps1, bat, py, js) y `routine`;
@@ -117,3 +121,9 @@ Cada fase se termina entera antes de empezar la siguiente:
 
 - Varios avatares, cada uno con nombre, historia, personalidad, voz, cara y colores.
 - Crear, duplicar, cambiar y exportar.
+
+## Pendiente, transversal
+
+- Turnos con herramientas más rápidos: hoy son 3,5–5 s hasta la respuesta, y «un momento…» suena antes.
+- Parakeet entiende mal algunas palabras del usuario, sobre todo con erre («cierres» por «siete»).
+- Pequeños cortes en su forma de hablar: investigarlos con la voz.
