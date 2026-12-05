@@ -58,6 +58,45 @@ class Utterance:
     timings: dict = field(default_factory=dict)
 
 
+# Libra puts ~0.3 s of silence before a sentence and ~0.4 s after: between two pieces of one answer that was
+# ~0.8 s, a comma sounding like a full stop (the «not fluid» speech). Each piece keeps only a little of it, and
+# the pause after it comes from its last punctuation instead (pause_ms, used by the screen).
+KEEP_LEAD, KEEP_TAIL, FADE = 0.03, 0.06, 0.012
+PAUSES = ((r"\.\.\.$|…$", 500), (r"[?!][\"')\]]*$", 420), (r"\.[\"')\]]*$", 380), (r"[,;:—–-]$", 160))
+
+
+def pause_after(text: str) -> int:
+    """How long to wait after a piece, from how it ends (ms)."""
+    t = text.strip()
+    for rx, ms in PAUSES:
+        if re.search(rx, t):
+            return ms
+    return 200
+
+
+def trim(pcm: np.ndarray, sr: int, db: float = -42) -> tuple[np.ndarray, float]:
+    """Cuts the silence at both ends (keeping a little, with short fades). Returns (pcm, seconds cut at the start)."""
+    hop = max(1, sr // 100)
+    n = len(pcm) // hop
+    if n < 3:
+        return pcm, 0.0
+    env = np.sqrt(np.mean(pcm[: n * hop].reshape(n, hop) ** 2, axis=1))
+    on = np.nonzero(env > env.max() * 10 ** (db / 20))[0]
+    if not len(on):
+        return pcm, 0.0
+    a = max(0, on[0] * hop - int(KEEP_LEAD * sr))
+    b = min(len(pcm), (on[-1] + 1) * hop + int(KEEP_TAIL * sr))
+    out = pcm[a:b].astype(np.float32, copy=True)
+    f = min(int(FADE * sr), len(out) // 4)
+    if f > 0:
+        ramp = np.linspace(0, 1, f, dtype=np.float32)
+        if a > 0:
+            out[:f] *= ramp
+        if b < len(pcm):
+            out[-f:] *= ramp[::-1]
+    return out, a / sr
+
+
 class Voice:
     def __init__(self, voice: str = "nina", pitch: float = 1.35, formant: float = 1.12, effect: bool = True,
                  language: str = "en", pace: str = "normal"):
@@ -102,6 +141,12 @@ class Voice:
               else self._pool.submit(self.aligner.visemes, raw, sr, words))
         phonemes, visemes, heard = al.result()
         pcm = fx.result() if fx else raw
+        pcm, cut = trim(pcm, sr)
+        if cut:                                     # the mouth moves with the sound: same shift
+            ms = cut * 1000
+            visemes = [{**v, "start_ms": max(0.0, v["start_ms"] - ms), "end_ms": max(0.0, v["end_ms"] - ms)}
+                       for v in visemes if v["end_ms"] > ms]
+            phonemes = [(p, max(0.0, s - ms), max(0.0, e - ms)) for p, s, e in phonemes if e > ms]
         t2 = time.perf_counter()
         return Utterance(pcm, sr, visemes, phonemes, text, heard,
                          {"tts_ms": round(1000 * (t1 - t0)), "post_ms": round(1000 * (t2 - t1)),

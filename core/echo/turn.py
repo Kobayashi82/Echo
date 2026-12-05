@@ -259,7 +259,7 @@ class Turn:
 
         async def hold(emo, sent):
             held.append((emo, sent))
-        text, calls = await self._stream(msgs, schemas, hold, required=True)
+        text, calls = await self._stream(msgs, schemas, hold, required=True, max_tokens=FIRST_ROUND_TOKENS)
         if calls:
             return text, calls
         LOG.warning("tools: wrote instead of calling a tool: %r", text[:200])
@@ -268,7 +268,7 @@ class Turn:
 
         async def hold_again(emo, sent):
             again.append((emo, sent))
-        text, calls = await self._stream(msgs, [chosen.schema()], hold_again, required=True)
+        text, calls = await self._stream(msgs, [chosen.schema()], hold_again, required=True, max_tokens=FIRST_ROUND_TOKENS)
         if calls:
             LOG.info("tools: called on the second try: %s", [c["name"] for c in calls])
             return text, calls
@@ -352,8 +352,13 @@ class Turn:
                     continue                        # maybe the start of one: wait for more before saying it
             while True:
                 m = END_RE.search(buf)
-                if not m and first and len(buf) > 40:
-                    m = SOFT_RE.search(buf, 25)       # the first audio out sooner
+                if not m and first:
+                    # the first audio out sooner: at a comma, but only with a good stretch before it (the emotion tag
+                    # doesn't count): short pieces sound chopped
+                    tag = TAG_RE.match(buf.lstrip())
+                    start = (len(buf) - len(buf.lstrip())) + (tag.end() if tag else 0)
+                    if len(buf) - start > 60:
+                        m = SOFT_RE.search(buf, start + 35)
                 if not m:
                     break
                 sent, buf = buf[: m.end()].strip(), buf[m.end():]
@@ -453,6 +458,7 @@ META = re.compile(
     r"|\bthe user (is|asks|asked|wants|said|says|might|may)\b|\b(list_?timers|set_?timer|set_?reminder|web_?search|read_?page|"
     r"find_?tools|date_?math|convert_?(units|currency)|now_?playing|media_?control|pc_?status|add_?note|find_?notes|open_?app)\b"
     r"|\b(tool call|function call|the tool\b|tool result|my tools?\b.*\b(call|use))", re.I)
+FIRST_ROUND_TOKENS = 300           # a tool call is short; held text beyond this was a silent 20 s wait
 ANSWER_TOKENS = 700                 # after a tool's result: room to read a poem whole, not to ramble on (META stops that)
 
 NOTHING = {"en": "[doubtful] Sorry, I couldn't get that done this time.", "es": "[doubtful] Perdona, esta vez no he podido conseguirlo."}

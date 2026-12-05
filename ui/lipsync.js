@@ -41,7 +41,8 @@ export class Speaker {
     const src = this.ctx.createBufferSource();
     src.buffer = buf; src.connect(this.out);
     const last = this.queue[this.queue.length - 1];
-    const start = Math.max(this.ctx.currentTime + 0.05, last ? last.end + 0.12 : 0);
+    // the pause after the previous piece comes from how it ended (comma, full stop…: the core's pause_ms)
+    const start = Math.max(this.ctx.currentTime + 0.05, last ? last.end + (last.pause_ms ?? 120) / 1000 : 0);
     src.start(start);
     const item = { ...u, src, start, end: start + buf.duration, env: envelope(buf), started: false };
     this.queue.push(item);

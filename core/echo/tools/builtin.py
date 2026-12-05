@@ -866,8 +866,10 @@ TOOLS = [
          {"player": {**S, "description": "only this player (e.g. aimp, spotify, youtube); empty: all", "default": ""}}, reads_only=True),
     Tool("media_control", "pc", T("Controlar lo que suena", "Media control"),
          "Play, pause, next, previous or stop a player. Name the player whenever the user names one or has just opened one "
-         "(e.g. 'aimp', 'spotify', 'youtube'); playing one pauses the others.",
-         ["pausa la música", "pon la siguiente canción", "para el vídeo", "continúa la música en aimp", "pause", "next song", "resume the music"], _media,
+         "(e.g. 'aimp', 'spotify', 'youtube'); playing one pauses the others. In Spanish «para» / «pausa» mean stop / pause "
+         "(«para la música» = pause), «continúa» / «reanuda» / «pon» mean play.",
+         ["pausa la música", "para la música", "pon la siguiente canción", "para el vídeo", "continúa la música en aimp",
+          "pause", "next song", "resume the music"], _media,
          {"action": {**S, "enum": ["play", "pause", "play_pause", "next", "previous", "stop"]},
           "player": {**S, "description": "the player's or site's name, as the user says it; empty: the one that fits", "default": ""}}, kind="media"),
     Tool("pc_status", "pc", T("Estado del PC", "PC status"), "CPU, RAM, disk, GPU (use, VRAM, temperature) and battery.",

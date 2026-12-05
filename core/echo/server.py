@@ -670,7 +670,7 @@ class Core:
 
     async def _speak_worker(self, q: asyncio.Queue, tid: int, t0: float, lat: dict, keep_attention: bool = False):
         loop = asyncio.get_running_loop()
-        from .voice import STYLE_FOR_EMOTION
+        from .voice import STYLE_FOR_EMOTION, pause_after
         while True:
             item = await q.get()
             if item is None:
@@ -688,7 +688,8 @@ class Core:
                 lat["first_audio_ms"] = round(1000 * (time.perf_counter() - t0))
                 lat["first_tts_ms"] = u.timings["tts_ms"] + u.timings["post_ms"]
             msg = {"type": "utterance", "id": uid, "turn": tid, "emotion": emotion, "text": shown(sent),
-                   "sample_rate": u.sample_rate, "visemes": u.visemes, "pcm16": base64.b64encode(pcm16).decode()}
+                   "sample_rate": u.sample_rate, "visemes": u.visemes, "pcm16": base64.b64encode(pcm16).decode(),
+                   "pause_ms": pause_after(sent)}
             self.unplayed[uid] = msg
             await self.send(msg)
         # wait until everything sent has been played
@@ -988,13 +989,15 @@ class Core:
 
     async def _say_now(self, emotion: str, text: str):
         """A line in the middle of a turn (a question), waited for until it has been played."""
+        from .voice import pause_after
         u = await asyncio.get_running_loop().run_in_executor(self.tts_pool, lambda: self._utterance(text, "calm"))
         self.utt_seq += 1
         uid = self.utt_seq
         self.pending.add(uid)
         pcm16 = (np.clip(u.pcm, -1, 1) * 32767).astype(np.int16).tobytes()
         msg = {"type": "utterance", "id": uid, "turn": self.turn_id, "emotion": emotion, "text": shown(text),
-               "sample_rate": u.sample_rate, "visemes": u.visemes, "pcm16": base64.b64encode(pcm16).decode()}
+               "sample_rate": u.sample_rate, "visemes": u.visemes, "pcm16": base64.b64encode(pcm16).decode(),
+               "pause_ms": pause_after(text)}
         self.unplayed[uid] = msg
         await self.send(msg)
         for _ in range(400):
