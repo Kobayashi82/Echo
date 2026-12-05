@@ -33,6 +33,7 @@ DEFAULTS = {
         "max_tokens": 2000,
         "history_turns": 20,
         "new_topic_hours": 6,
+        "unload_on_exit": True,    # closing Echo frees her model from the GPU (only hers)
         "keep_minutes": 30,        # keep her model loaded this long after the last turn (0: let the server decide)      # after this long without talking, a new conversation starts (memories stay)
         "start_command": r"E:\ProjectAI\LLM\Llama-Swap\Llama-Swap.vbs",
     },

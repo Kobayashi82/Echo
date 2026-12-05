@@ -68,7 +68,7 @@ function stopCore() {
   if (!proc?.pid) return Promise.resolve();
   return new Promise(resolve => {
     const kill = () => { execFile("taskkill", ["/PID", String(proc.pid), "/T", "/F"], () => resolve()); };
-    const timer = setTimeout(kill, 2500);
+    const timer = setTimeout(kill, 5000);     // it puts volumes back and frees its model first
     proc.once("exit", () => { clearTimeout(timer); kill(); });
     try {
       const ws = new WebSocket("ws://127.0.0.1:8770");

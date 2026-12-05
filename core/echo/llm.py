@@ -142,6 +142,21 @@ class LLM:
         except Exception:
             return None
 
+    async def unload(self) -> bool:
+        """Frees the GPU from her model (Llama-Swap's per-model unload): only hers, never the others (Radio Slop's)."""
+        if not await self.loaded():
+            return False
+        base = self.cfg["url"].rstrip("/")
+        base = base[:-3] if base.endswith("/v1") else base
+        try:
+            async with httpx.AsyncClient(timeout=3) as cli:
+                r = await cli.post(f"{base}/api/models/unload/{self.cfg['model'].split(':')[0]}")
+            LOG.info("llm: model unloaded (%s)", r.status_code)
+            return r.status_code == 200
+        except Exception as e:
+            LOG.info("llm: unload failed: %s", e)
+            return False
+
     async def warm(self):
         """Loads the model (or keeps it loaded): a one-token request. Quiet when it fails."""
         try:

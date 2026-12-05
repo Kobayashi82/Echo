@@ -950,6 +950,8 @@ class Core:
             self.ducker.close()            # waits until the volumes are back
         if self.brain:
             self.brain.meaning.save_cache()
+            if self.cfg["llm"].get("unload_on_exit", True):
+                await self.brain.llm.unload()      # Echo closed: the GPU is free at once, not after Llama-Swap's 10 min
         logging.shutdown()
         os._exit(0)
 
