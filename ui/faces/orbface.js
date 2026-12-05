@@ -10,7 +10,7 @@ export class OrbFace {
     this.ctx = this.canvas.getContext("2d");
     this.f = new FaceState();
     this.hist = new Float32Array(96);   // recent voice energy, drawn around the rim
-    this.spin = 0;
+    this.extra = 0;                     // rim turn beyond the steady one (thinking, voice, emotion)
     this.userE = new Smooth(0); this.userTarget = 0;
     this.scale = 1;
     this.resize();
@@ -21,7 +21,7 @@ export class OrbFace {
     this.w = r.width; this.h = r.height; this.ctx.setTransform(d, 0, 0, d, 0, 0);
   }
   setEmotion(e) { this.f.setEmotion(e); }
-  setState(s) { this.f.setState(s); }
+  setState(s, since) { this.f.setState(s, since); }
   setUserEnergy(e) { this.userTarget = e; }
   destroy() { this.canvas.remove(); }
 
@@ -33,7 +33,9 @@ export class OrbFace {
     const en = sp.speaking ? sp.energy : this.userE.v * 0.7;   // her voice, or yours while she listens
     this.hist.copyWithin(1, 0); this.hist[0] = en;
     const thinking = f.st === "thinking";
-    this.spin += dt * (0.15 + (thinking ? 1.6 : 0) + en * 0.8) * s.energy;
+    // the steady turn comes from the shared clock, so screens opened at different times turn alike
+    this.extra = (this.extra + dt * (((thinking ? 1.6 : 0) + en * 0.8) * s.energy + 0.15 * (s.energy - 1))) % (Math.PI * 2);
+    this.spin = t * 0.15 + this.extra;
     c.clearRect(0, 0, W, H);
     const cx = W / 2, cy = H * 0.46, R = Math.min(W, H) * 0.28 * this.scale * (0.85 + 0.15 * wake) * (1 + en * 0.06);
 

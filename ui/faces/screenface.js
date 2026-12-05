@@ -10,7 +10,6 @@ export class ScreenFace {
     this.f = new FaceState();
     this.userE = new Smooth(0);      // your voice, while she listens
     this.userTarget = 0;
-    this.idleFor = 0;
     this.sleepy = new Smooth(0);
     this.scale = 1;                  // desktop mode draws smaller
     this.resize();
@@ -21,7 +20,7 @@ export class ScreenFace {
     this.w = r.width; this.h = r.height; this.ctx.setTransform(d, 0, 0, d, 0, 0);
   }
   setEmotion(e) { this.f.setEmotion(e); }
-  setState(s) { this.f.setState(s); }
+  setState(s, since) { this.f.setState(s, since); }
   setUserEnergy(e) { this.userTarget = e; }
   destroy() { this.canvas.remove(); }
 
@@ -62,8 +61,8 @@ export class ScreenFace {
     const sp = this.speaker, f = this.f;
     f.update(dt, sp.speaking);
     this.userE.to(f.st === "listening" ? this.userTarget : 0, dt, 0.08);
-    this.idleFor = f.st === "idle" ? this.idleFor + dt : 0;
-    this.sleepy.to(this.idleFor > 45 ? 1 : 0, dt, 1.5);
+    const idleFor = f.st === "idle" ? f.time - f.stateSince : 0;      // the same on every screen
+    this.sleepy.to(idleFor > 45 ? 1 : 0, dt, 1.5);
     const s = f.s, c = this.ctx, W = this.w, H = this.h, t = f.time, ue = this.userE.v;
     c.clearRect(0, 0, W, H);
     const U = Math.min(W, H) / 10 * this.scale;

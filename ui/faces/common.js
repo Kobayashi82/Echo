@@ -19,6 +19,38 @@ export const SHAPES = {
   tender:    { lid: 0.1,  tilt: -0.2, arc: 1,   size: 1,    mouth: 0.6,  hue: 330, energy: 0.8, blush: 1 },
 };
 
+// The core's clock, shared by every screen (the app, browsers, other devices): what the face does is worked out
+// from this time, not from when the page opened or from Math.random, so all screens move the same.
+export const clock = {
+  offset: 0,
+  now() { return Date.now() / 1000 + this.offset; },
+  sync(coreNow) { this.offset = coreNow - Date.now() / 1000; },
+};
+// the same «random» number for the same (n, salt) on every screen
+function rand(n, salt) {
+  let h = Math.imul(n | 0, 0x9e3779b1) ^ Math.imul(salt + 1, 0x85ebca77);
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d); h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+// blinks: one somewhere in every 4 s (so 0.8 to 7 s apart), sometimes a double one; 0..1 how closed now
+function blinkAt(T) {
+  let v = 0;
+  for (let n = Math.floor(T / 4) - 1; n <= Math.floor(T / 4); n++) {
+    const s = n * 4 + rand(n, 2) * 3.2;
+    for (const s2 of rand(n, 3) < 0.2 ? [s, s + 0.31] : [s]) {
+      const d = T - s2;
+      if (d >= 0 && d <= 0.16) v = Math.max(v, Math.sin(Math.PI * d / 0.16));
+    }
+  }
+  return v;
+}
+// gaze: every half second she may glance somewhere else (on average every ~0.9 s)
+function glanceAt(T) {
+  let m = Math.floor(T / 0.5);
+  for (let k = 0; k < 12 && rand(m, 4) >= 0.55; k++) m--;
+  return [rand(m, 5) - 0.5, rand(m, 6) - 0.5];
+}
+
 export class Smooth {
   constructor(v = 0) { this.v = v; }
   to(t, dt, tau = 0.2) { this.v += (t - this.v) * (1 - Math.exp(-dt / tau)); return this.v; }
@@ -29,15 +61,16 @@ export class FaceState {
   constructor() {
     this.emotion = "neutral"; this.state = "idle";
     this.s = { ...SHAPES.neutral, lookUp: 0, asym: 0, blush: 0, wink: 0, mouthOpen: 0 };
-    this.blink = { next: 2, t: -1, v: 0 };
-    this.gaze = { x: new Smooth(), y: new Smooth(), tx: 0, ty: 0, next: 0 };
+    this.blink = { v: 0 };
+    this.gaze = { x: new Smooth(), y: new Smooth(), tx: 0, ty: 0 };
     this.wake = new Smooth(0);   // 0 asleep/dim .. 1 fully present
-    this.time = 0; this.since = 0;
+    this.time = clock.now(); this.since = this.time;
+    this.stateSince = this.time;   // when the current state began (the core says it on connecting)
   }
   setEmotion(e) { this.emotion = SHAPES[e] ? e : "neutral"; this.since = this.time; }
-  setState(s) { this.state = s; }
+  setState(s, since) { if (s !== this.state) { this.state = s; this.stateSince = since ?? clock.now(); } else if (since) this.stateSince = since; }
   update(dt, speaking) {
-    this.time += dt;
+    this.time = clock.now();
     if (this.emotion !== "neutral" && this.time - this.since > 9) this.emotion = "neutral";
     const target = { lookUp: 0, asym: 0, blush: 0, wink: 0, mouthOpen: 0, ...SHAPES[this.emotion] };
     for (const k in target) {
@@ -47,12 +80,10 @@ export class FaceState {
     const st = speaking ? "speaking" : this.state;
     this.wake.to(st === "idle" ? 0.35 : 1, dt, st === "idle" ? 1.2 : 0.25);
     // blink
-    const b = this.blink; b.next -= dt;
-    if (b.t < 0 && b.next <= 0) b.t = 0;
-    if (b.t >= 0) { b.t += dt; b.v = Math.sin(Math.PI * Math.min(1, b.t / 0.16)); if (b.t > 0.16) { b.t = -1; b.v = 0; b.next = Math.random() < 0.2 ? 0.15 : 2 + Math.random() * 4; } }
+    this.blink.v = blinkAt(this.time);
     // gaze: small saccades, up-aside when thinking, front when talking/listening
-    const g = this.gaze; g.next -= dt;
-    if (g.next <= 0) { g.next = 0.4 + Math.random() * 1.6; g.tx = (Math.random() - 0.5) * (st === "idle" ? 0.8 : 0.25); g.ty = (Math.random() - 0.5) * (st === "idle" ? 0.4 : 0.15); }
+    const g = this.gaze, [gx, gy] = glanceAt(this.time);
+    g.tx = gx * (st === "idle" ? 0.8 : 0.25); g.ty = gy * (st === "idle" ? 0.4 : 0.15);
     const lx = st === "thinking" || this.s.lookUp > 0.5 ? 0.55 : 0, ly = st === "thinking" || this.s.lookUp > 0.5 ? 0.5 : 0;
     g.x.to(g.tx + lx, dt, 0.08); g.y.to(g.ty + ly, dt, 0.08);
     this.st = st;

@@ -153,6 +153,7 @@
 <script type="module">
 import { Speaker } from "./lipsync.js";
 import { t, setLang, applyI18n, locale } from "./i18n.js";
+import { clock as coreClock } from "./faces/common.js";
 function relabel() {
   setLang(cfg?.ui?.language ?? "es");
   applyI18n(document, { name: cfg?.avatar?.name || "Echo" });
@@ -184,13 +185,14 @@ const FACES = {
   screen: async () => new (await import("./faces/screenface.js")).ScreenFace($("face"), speaker),
   orb: async () => new (await import("./faces/orbface.js")).OrbFace($("face"), speaker),
 };
+let stateSince = 0;                              // when the core's state began, on its clock
 let face = null, faceId = null, state = "loading", cfg = null, ws = null, muted = false, attention = false, note = null, attentionUntil = 0;
 
 async function useFace(id) {
   if (!FACES[id] || faceId === id) return;
   face?.destroy(); faceId = id; face = await FACES[id]();
   if (mode === "desktop") face.scale = 1.6;
-  face.setState(state === "loading" ? "idle" : state); face.resize();
+  face.setState(state === "loading" ? "idle" : state, stateSince); face.resize();
 }
 
 // the face looks attentive while she is listening, or waiting for you after being called / after answering
@@ -202,7 +204,7 @@ setInterval(() => {
 }, 250);
 function faceState() { return state === "idle" && attention ? "listening" : state; }
 function showState() {
-  face?.setState(faceState());
+  face?.setState(faceState(), stateSince);
   const calm = state === "idle" && !attention && cfg?.mic?.mode !== "open";
   const left = Math.ceil(attentionUntil - performance.now() / 1000);
   $("st").textContent = muted ? t("st.muted") : state === "idle" && attention ? t("st.attentive") + (left > 0 ? ` · ${left}` : "")
@@ -229,10 +231,10 @@ const send = m => ws?.readyState === 1 && ws.send(JSON.stringify(m));
 let youTimer;
 async function onMsg(m) {
   switch (m.type) {
-    case "hello": cfg = m.config; muted = !!cfg.mic?.muted; showName(); await useFace(cfg.display.face); state = m.state; showState(); shell?.config?.(cfg); break;
+    case "hello": coreClock.sync(m.now); stateSince = m.since; cfg = m.config; muted = !!cfg.mic?.muted; showName(); await useFace(cfg.display.face); state = m.state; showState(); shell?.config?.(cfg); break;
     case "config": cfg = m.config; showName(); await useFace(cfg.display.face); showState(); shell?.config?.(cfg); break;
     case "status": if (state === "loading") $("st").textContent = m.key ? t("st." + m.key) : m.text; break;
-    case "state": state = m.value; showState(); if (state === "speaking") shell?.speaking?.(); break;
+    case "state": state = m.value; stateSince = coreClock.now(); showState(); if (state === "speaking") shell?.speaking?.(); break;
     case "attention":                   // she listens without her name for m.seconds: shown with its countdown
       attention = m.on;
       attentionUntil = m.on ? performance.now() / 1000 + (m.seconds || 0) : 0;

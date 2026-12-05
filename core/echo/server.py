@@ -206,6 +206,7 @@ class Core:
         self.cfg = cfgmod.load()
         self.clients: set = set()
         self.state = "loading"
+        self.state_t = time.time()  # when it began (screens opened later work out the same face from it)
         self.brain = None           # conversation, memory, LLM (brain.py)
         self.turn_said = ""         # what the user said in the running turn
         self.turn_t = 0.0           # when it started
@@ -255,6 +256,7 @@ class Core:
     async def set_state(self, s: str):
         if s != self.state:
             self.state = s
+            self.state_t = time.time()
             await self.send({"type": "state", "value": s})
 
     # ---------- startup ----------
@@ -758,7 +760,8 @@ class Core:
     # ---------- app messages ----------
     async def handle(self, ws):
         self.clients.add(ws)
-        await ws.send(json.dumps({"type": "hello", "state": self.state, "config": self.cfg, "displays": self.displays}))
+        await ws.send(json.dumps({"type": "hello", "state": self.state, "since": self.state_t, "now": time.time(),
+                                  "config": self.cfg, "displays": self.displays}))
         if self.timers:
             await ws.send(json.dumps({"type": "timers", "items": self.timers.pending()}))
         if self.unplayed:          # a new window while she talks: go on from the sentence she was saying
