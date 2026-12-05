@@ -4,6 +4,7 @@ say(text, style) -> Utterance(pcm float32, sample_rate, visemes, timings)
 """
 from __future__ import annotations
 
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -74,8 +75,9 @@ class Voice:
         sr = self.sample_rate
         # effect and alignment in parallel (both CPU; alignment listens to the clean voice)
         fx = self._pool.submit(anime, raw, sr, self.pitch, self.formant) if self.effect else None
-        al = (self._pool.submit(self.aligner.visemes_fast, raw, sr, text, self.language) if self.fast_align or self.language != "en"
-              else self._pool.submit(self.aligner.visemes, raw, sr, text))
+        words = re.sub(r"\s+", " ", re.sub(r"<[^>]*>", " ", text)).strip()      # <laugh> is sound, not words
+        al = (self._pool.submit(self.aligner.visemes_fast, raw, sr, words, self.language) if self.fast_align or self.language != "en"
+              else self._pool.submit(self.aligner.visemes, raw, sr, words))
         phonemes, visemes, heard = al.result()
         pcm = fx.result() if fx else raw
         t2 = time.perf_counter()

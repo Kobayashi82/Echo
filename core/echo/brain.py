@@ -31,6 +31,7 @@ class Brain:
         self.memory = Memory(self.meaning)
         self.history: list[dict] = []          # {"role", "content", "t"}
         self._learning: asyncio.Task | None = None
+        self._to_learn: list[tuple[str, str]] = []        # exchanges waiting for a quiet moment to learn from
         self._load_conversation()
 
     @property
@@ -77,24 +78,79 @@ class Brain:
                 recalled = await loop.run_in_executor(self.core.cpu_pool, self.memory.recall, said, self.cfg["memory"].get("recall", 4))
             except Exception:
                 LOG.exception("memory: recall failed")
-        system = cfgmod.system_prompt(self.cfg)
-        system += "\n\nNow it is " + datetime.now().strftime("%A, %d %B %Y, %H:%M") + "."
+        # The system prompt and the history stay byte-identical from turn to turn, so the server reuses what it already
+        # read (its prompt cache); what changes every turn (time, memories, notes) rides on the last user message only.
+        context = ["Now it is " + datetime.now().strftime("%A, %d %B %Y, %H:%M") + "."]
         if recalled:
-            system += "\n\nWhat you know about the user (use it only if it fits, never list it):\n" + "\n".join(f"- {m['text']}" for m in recalled)
+            context.append("What you remember about the user (use it only if it fits, never list it): " +
+                           " ".join(m["text"] for m in recalled))
             LOG.info("memory: recalled %s", [m["text"] for m in recalled])
         if note:
-            system += "\n\n" + note
+            context.append(note)
         n = self.cfg["llm"]["history_turns"] * 2
-        msgs = [{"role": "system", "content": system}]
-        msgs += [{"role": m["role"], "content": m["content"]} for m in self.history[-n:]]
+        msgs = [{"role": "system", "content": cfgmod.system_prompt(self.cfg)}]
+        msgs += [{"role": m["role"], "content": m["content"]} for m in self._window(n)]
+        msgs[-1] = {"role": "user", "content": "[Context: " + " ".join(context) + "]\n" + msgs[-1]["content"]}
         return msgs
+
+    def _window(self, n: int) -> list[dict]:
+        """The last n messages, starting at a user message and moving in whole pairs, so the start of what the
+        server sees only changes once in a while (every 10 exchanges), not every turn."""
+        h = self.history
+        if len(h) <= n:
+            return h
+        start = len(h) - n
+        start -= start % 20            # step back to a block boundary: same prefix for 10 exchanges in a row
+        while start < len(h) and h[start]["role"] != "user":
+            start += 1
+        return h[start:]
+
+    def retract(self, said: str) -> bool:
+        """Takes back the last user message (you were still talking: it is merged with what followed)."""
+        if self.history and self.history[-1]["role"] == "user" and self.history[-1]["content"] == said:
+            self.history.pop()
+            self._save_conversation()
+            return True
+        return False
 
     def finish(self, said: str, reply: str, complete: bool = True):
         self.add("assistant", reply + ("" if complete else " …"))
         if complete and self.cfg["memory"].get("enabled", True) and self.cfg["memory"].get("learn", True):
-            if self._learning and not self._learning.done():
-                self._learning.cancel()
-            self._learning = asyncio.create_task(self._learn(said, reply))
+            self._to_learn.append((said, reply))
+            self._schedule_learning()
+
+    # Learning uses the same model, which serves one request at a time: done right after a reply it made your next
+    # question wait. Now it waits for a quiet moment (no talk for LEARN_AFTER s), takes the pending exchanges together,
+    # and gives way the moment you talk again (what it hadn't finished is tried again later).
+    LEARN_AFTER = 20
+
+    def _schedule_learning(self):
+        if self._learning and not self._learning.done():
+            self._learning.cancel()
+        self._learning = asyncio.create_task(self._learn_when_quiet())
+
+    def busy(self):
+        """You started talking or she is answering: stop learning now."""
+        if self._learning and not self._learning.done():
+            self._learning.cancel()
+        if self._to_learn:
+            self._learning = None
+
+    def resume(self):
+        if self._to_learn:
+            self._schedule_learning()
+
+    async def _learn_when_quiet(self):
+        try:
+            await asyncio.sleep(self.LEARN_AFTER)
+            batch, self._to_learn = self._to_learn[-6:], []
+            try:
+                await self._learn(batch)
+            except asyncio.CancelledError:
+                self._to_learn = batch + self._to_learn       # interrupted: keep them for the next quiet moment
+                raise
+        except asyncio.CancelledError:
+            pass
 
     # ---------- fixed phrases ----------
     async def _rules(self, said: str) -> str | None:
@@ -147,19 +203,21 @@ class Brain:
         return [{"text": f"The user said: {what}", "kind": "fact"}]
 
     # ---------- learning after an exchange ----------
-    async def _learn(self, said: str, reply: str):
-        if len(said.split()) < 3:
+    async def _learn(self, batch: list[tuple[str, str]]):
+        batch = [(s, r) for s, r in batch if len(s.split()) >= 3]
+        if not batch:
             return
+        said = " ".join(s for s, _ in batch)              # what the facts must come from
         try:
             known = [m["text"] for m in self.memory.all()[:30]]
             text = ("Already known:\n" + "\n".join(f"- {k}" for k in known) + "\n\n" if known else "")
-            text += f"The exchange:\nUser: {said}\nAssistant: {reply}"
+            text += "The exchange:\n" + "\n".join(f"User: {s}\nAssistant: {r}" for s, r in batch)
             out = await self.llm.complete([{"role": "system", "content": LEARN_PROMPT}, {"role": "user", "content": text}],
                                           temperature=0.1, max_tokens=200)
             loop = asyncio.get_running_loop()
             learned = []
             for f in parse_candidates(out):
-                if len(learned) >= LEARNED_PER_EXCHANGE:
+                if len(learned) >= LEARNED_PER_EXCHANGE * len(batch):
                     break
                 ok = await loop.run_in_executor(self.core.cpu_pool, self.memory.grounded, f["text"], said)
                 if not ok:
@@ -174,6 +232,6 @@ class Brain:
                 LOG.info("memory: learned %s", learned)
                 await self.core.send({"type": "memories_changed"})
         except asyncio.CancelledError:
-            pass
+            raise
         except Exception as e:
             LOG.warning("memory: learning failed: %s", e)

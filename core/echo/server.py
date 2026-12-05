@@ -128,10 +128,28 @@ def own_words(heard: str, played: str) -> str:
     return " ".join(keep)
 
 
+SOUNDS = {"laugh", "chuckle", "giggle", "snicker", "sigh", "gasp", "yawn", "breath", "phew", "groan", "tsk", "sob"}
+SOUND_RE = re.compile(r"<\s*/?\s*([a-z ]+?)\s*>")
+
+
 def clean_text(t: str) -> str:
-    t = re.sub(r"[*_#`~>|]", "", t)
-    t = re.sub(r"\s+", " ", t)
-    return t.strip()
+    """Markdown and stray angle brackets out; the sounds Libra performs (<laugh>...) kept."""
+    keep: list[str] = []
+
+    def hold(m):
+        if m.group(1) not in SOUNDS:
+            return " "
+        keep.append(f"<{m.group(1)}>")
+        return f"@@{len(keep) - 1}@@"
+    t = SOUND_RE.sub(hold, t)
+    t = re.sub(r"[*_#`~|<>]", "", t)
+    t = re.sub(r"@@(\d+)@@", lambda m: keep[int(m.group(1))], t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def shown(t: str) -> str:
+    """What the subtitles show: without the sound marks."""
+    return re.sub(r"\s+", " ", SOUND_RE.sub("", t)).strip()
 
 
 class Core:
@@ -141,6 +159,8 @@ class Core:
         self.state = "loading"
         self.brain = None           # conversation, memory, LLM (brain.py)
         self.turn_said = ""         # what the user said in the running turn
+        self.turn_t = 0.0           # when it started
+        self.turn_heard = False     # whether any of its answer has sounded yet
         self.tts_pool = ThreadPoolExecutor(1, thread_name_prefix="tts")   # Libra (CUDA graphs) on one thread
         self.cpu_pool = ThreadPoolExecutor(2, thread_name_prefix="cpu")
         self.voice = None
@@ -258,6 +278,8 @@ class Core:
 
     # ---------- listening (called from the VAD thread) ----------
     def _on_start(self):
+        if self.brain:
+            self.loop.call_soon_threadsafe(self.brain.busy)
         self.user_speaking = True
         self.user_start_t = time.perf_counter()
         self.send_threadsafe({"type": "user_start"})
@@ -468,6 +490,10 @@ class Core:
             await self.interrupt()
             await self.set_state("idle")
             return
+        if (self.turn_said and not self.turn_heard and time.perf_counter() - self.turn_t < 12
+                and self.brain.retract(self.turn_said)):
+            LOG.info("merged with what you said before: %r + %r", self.turn_said, text)
+            text = self.turn_said + " " + text
         LOG.info("user: %r (stt %d ms)", text, stt_ms)
         await self.send({"type": "user_text", "text": text, "stt_ms": stt_ms})
         await self.start_turn(text, t_user_end=t0, stt_ms=stt_ms)
@@ -516,6 +542,9 @@ class Core:
 
     async def start_turn(self, text: str, t_user_end: float | None = None, stt_ms: int = 0):
         await self.interrupt()
+        if self.brain:
+            self.brain.busy()                   # no memory learning while she answers
+        self.turn_t, self.turn_heard = time.perf_counter(), False
         self.turn_id += 1
         self.turn = asyncio.create_task(self._respond(text, self.turn_id, t_user_end or time.perf_counter(), stt_ms))
 
@@ -600,7 +629,7 @@ class Core:
             if "first_audio_ms" not in lat:
                 lat["first_audio_ms"] = round(1000 * (time.perf_counter() - t0))
                 lat["first_tts_ms"] = u.timings["tts_ms"] + u.timings["post_ms"]
-            msg = {"type": "utterance", "id": uid, "turn": tid, "emotion": emotion, "text": sent,
+            msg = {"type": "utterance", "id": uid, "turn": tid, "emotion": emotion, "text": shown(sent),
                    "sample_rate": u.sample_rate, "visemes": u.visemes, "pcm16": base64.b64encode(pcm16).decode()}
             self.unplayed[uid] = msg
             await self.send(msg)
@@ -609,6 +638,8 @@ class Core:
             await asyncio.sleep(0.05)
         if tid == self.turn_id:
             await self.set_state("idle")
+            if self.brain:
+                self.brain.resume()
             if self.mode == "hybrid" or keep_attention:
                 await self.set_attention(self.cfg["mic"].get("follow_up_s", 8))
 
@@ -647,6 +678,7 @@ class Core:
                 t = m.get("type")
                 if t == "playback_started":
                     self.utt_started = time.perf_counter()
+                    self.turn_heard = True
                     u_text = m.get("text")
                     if u_text:
                         self.current_text = u_text
