@@ -164,6 +164,10 @@ class EchoProcessor:
         self.hist_tick = None
         self.next_check = 0
         self.ref_level = 0.0                 # recent loudness of what plays (for the listener)
+        # double-talk detector: how much of the PC's sound reaches the mic (energy gain), learnt while only the PC sounds
+        self.g2 = None
+        self.g2_n = 0
+        self.e_mic = np.zeros(30); self.e_ref = np.zeros(30); self._k = 0   # last 300 ms (room reverb lingers)
 
     @property
     def active(self) -> bool:
@@ -182,6 +186,8 @@ class EchoProcessor:
             time.sleep(0.004)
         r = self.ref.read(tick - self.delay, FRAME)
         self.ref_level = 0.9 * self.ref_level + 0.1 * float(np.sqrt(np.mean(r ** 2)))
+        self.e_mic[self._k] = float(np.mean(mic ** 2)); self.e_ref[self._k] = float(np.mean(r ** 2))
+        self._k = (self._k + 1) % len(self.e_mic)
         # history for the delay check
         self.hist_mic = np.roll(self.hist_mic, -FRAME); self.hist_mic[-FRAME:] = mic
         self.hist_tick = tick + FRAME - len(self.hist_mic)
@@ -190,6 +196,27 @@ class EchoProcessor:
             self._check_delay()
         clean = self.speex.cancel(mic, r)
         return clean, self.speex.suppressed
+
+    def _recent_mic(self) -> float:
+        idx = [(self._k - 1 - i) % len(self.e_mic) for i in range(10)]   # last 100 ms
+        return float(self.e_mic[idx].mean())
+
+    def learn_gain(self):
+        """Called while nobody speaks: update how loud the PC's sound arrives at the mic."""
+        er = self.e_ref.mean()
+        if er < 1e-7:
+            return
+        g = self._recent_mic() / er
+        self.g2_n += 1
+        a = 0.3 if self.g2_n < 30 else 0.05          # learn fast at first, then slowly
+        self.g2 = g if self.g2 is None else (1 - a) * self.g2 + a * g
+
+    def talk_ratio(self) -> float:
+        """Mic energy over the echo expected from what plays (last 100 ms). ~1 = only echo; >> 1 = someone talks."""
+        er = self.e_ref.mean()      # what played over the last 300 ms (its echo is still in the room)
+        if er < 1e-7 or self.g2 is None:
+            return float("inf")
+        return float(self._recent_mic() / (self.g2 * er + 1e-9))
 
     def _check_delay(self):
         late, early = SR * 2 // 5, SR // 20

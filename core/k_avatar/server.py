@@ -86,6 +86,9 @@ class Core:
         self.asr = self.voice.asr
         try:
             self.echo = EchoProcessor()
+            self.echo.g2 = self.cfg["mic"].get("echo_gain")
+            if self.echo.g2:
+                self.echo.g2_n = 30
         except Exception as e:
             LOG.warning("echo cancellation unavailable: %s", e)
         self.listener = Listener(self.cfg["mic"], self._on_start, self._on_energy, self._on_end, echo=self.echo)
@@ -112,6 +115,9 @@ class Core:
         if pcm is not None and info.get("playing") and info.get("kept", 1) < self.cfg["mic"].get("echo_kept_min", 0.35):
             LOG.info("echo segment dropped (suppressed) kept=%s", info.get("kept"))
             pcm = None
+        elif pcm is not None and info.get("playing") and info.get("person", 1) < 0.3:
+            LOG.info("echo segment dropped (no louder than the PC's echo) %s", {k: v for k, v in info.items() if k != "ref"})
+            pcm = None
         asyncio.run_coroutine_threadsafe(self._segment(pcm, info.get("ref")), self.loop)
 
     async def _maybe_barge_in(self):
@@ -121,6 +127,10 @@ class Core:
         if mode == "smart":
             await asyncio.sleep(0.5)
             if not self.user_speaking or self.state not in ("speaking", "thinking"):
+                return
+            frac = self.listener.person_fraction()
+            if frac < 0.5:
+                LOG.info("barge-in ignored (no louder than her echo, %.2f)", frac)
                 return
             pcm = self.listener.peek()
             text = await self._transcribe(pcm)
@@ -240,6 +250,9 @@ class Core:
             self.spoken = []
             LOG.info("latency %s", lat)
             await self.send({"type": "latency", **lat})
+            if self.echo is not None and self.echo.g2:
+                self.cfg["mic"]["echo_gain"] = round(self.echo.g2, 5)
+                cfgmod.save(self.cfg)
         except asyncio.CancelledError:
             speaker.cancel()
             raise

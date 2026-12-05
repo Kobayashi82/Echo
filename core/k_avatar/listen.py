@@ -29,6 +29,7 @@ class Listener:
         self.muted = False
         self._seg: list[np.ndarray] = []
         self._lock = threading.Lock()
+        self._person = [0, 0]   # voiced chunks, of which louder than the echo
 
     def start(self):
         import sounddevice as sd
@@ -54,6 +55,10 @@ class Listener:
         with self._lock:
             return np.concatenate(self._seg) if self._seg else np.zeros(0, np.float32)
 
+    def person_fraction(self) -> float:
+        """Share of the current segment's voiced chunks louder than the PC's echo explains (1 when nothing plays)."""
+        return self._person[1] / self._person[0] if self._person[0] else 1.0
+
     def peek_ref(self, n: int):
         """What the PC played over the last n samples (+-0.5 s), or None without echo reference."""
         if self.echo is None or not self.echo.active:
@@ -66,7 +71,7 @@ class Listener:
 
         pre = collections.deque(maxlen=10)  # ~320 ms pre-roll
         speaking, silence_ms, speech_ms, last_energy, run = False, 0.0, 0.0, 0.0, 0
-        seg_clean = seg_det = 0.0; seg_play = 0
+        seg_clean = seg_det = 0.0; seg_play = seg_voiced = seg_person = 0
         acc = np.zeros(0, np.float32); accd = np.zeros(0, np.float32)
         while self.running:
             try:
@@ -94,12 +99,19 @@ class Listener:
             if playing:                      # something sounds on the PC: be surer it is a person
                 thr = min(0.9, thr + 0.25)
             e_clean, e_det = float(np.mean(x ** 2)), float(np.mean(xd ** 2))
+            dt_thr = self.cfg.get("double_talk", 3.0)
+            ratio = self.echo.talk_ratio() if playing else float("inf")
+            person = ratio >= dt_thr                 # louder than the PC's own echo can explain
+            if playing and not speaking and p < 0.3:
+                self.echo.learn_gain()
+            self.person_now = person
             if not speaking:
                 pre.append(x)
-                run = run + 1 if p >= thr else 0
+                run = run + 1 if p >= thr and person else 0
                 if run >= 3:                 # ~100 ms of speech, not a single blip
                     speaking, silence_ms, speech_ms, run = True, 0.0, 96.0, 0
-                    seg_clean, seg_det, seg_play = 0.0, 0.0, 0
+                    seg_clean, seg_det, seg_play, seg_voiced, seg_person = 0.0, 0.0, 0, 0, 0
+                    self._person = [0, 0]
                     with self._lock:
                         self._seg = list(pre)
                     self.on_start()
@@ -109,6 +121,8 @@ class Listener:
                 speech_ms += 32
                 if p >= thr - 0.15:
                     seg_clean += e_clean; seg_det += e_det
+                    seg_voiced += 1; seg_person += person
+                    self._person = [seg_voiced, seg_person]
                 seg_play += playing
                 silence_ms = silence_ms + 32 if p < thr - 0.15 else 0.0
                 now = time.monotonic()
@@ -124,7 +138,8 @@ class Listener:
                     voiced = speech_ms - silence_ms
                     # a person survives the echo suppressor; the PC's own sound mostly doesn't
                     kept = float(np.sqrt(seg_det / seg_clean)) if seg_clean > 0 else 1.0
-                    info = {"kept": round(kept, 3), "playing": seg_play > 0, "ms": int(voiced)}
+                    info = {"kept": round(kept, 3), "playing": seg_play > 0, "ms": int(voiced),
+                            "person": round(seg_person / max(1, seg_voiced), 2)}
                     if info["playing"] and self.echo is not None:
                         # what the PC played over the same stretch (+-0.5 s), to compare words with
                         from .echo import now_tick
