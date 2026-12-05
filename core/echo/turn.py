@@ -17,7 +17,7 @@ import re
 import time
 
 
-from . import claims, quick
+from . import claims, prompts, quick
 from . import config as cfgmod
 
 LOG = logging.getLogger("echo")
@@ -29,12 +29,7 @@ MAX_ROUNDS, MAX_CALLS = 3, 6       # «abre Steam, Discord, el bloc de notas y�
 PREFACE_AFTER = 1.5                 # a tool turn with nothing said yet by then: «un momento…»
 TOOL_HISTORY = 6        # messages of history a tool turn sees (short: fast to read)
 
-TOOL_RULES = """
-Now you have tools. When the user asks you to do or look something up that one of them does, call it: don't describe
-what you would do, and don't answer from memory what a tool can check (the time, sums, the weather, what's playing).
-Call tools without writing anything before. After their results, answer in one or two short spoken sentences.
-Never say you did something unless a tool result says it worked; if it failed, say so plainly.
-If no tool fits, answer normally."""
+
 
 
 class Turn:
@@ -49,6 +44,8 @@ class Turn:
         self.acted = False              # a tool ran in this turn (its answer ends without an empty question)
         self.derailed = False           # the model started thinking aloud: the rest of that answer is not said
         self.repeated = False           # …or started repeating its previous answer
+        self.wrong_language = False     # …or started in a language that isn't her voice's
+        self.lang_ok = False            # a sentence in her language has been said already
         self.question: tuple | None = None
 
     @property
@@ -196,7 +193,7 @@ class Turn:
 
     async def _tools(self, at_hand):
         """The tool turn: short context, only the tools at hand, at most MAX_ROUNDS rounds and MAX_CALLS calls."""
-        system = cfgmod.tool_prompt(self.core.cfg) + "\n" + TOOL_RULES
+        system = cfgmod.tool_prompt(self.core.cfg)
         full = self.brain.prepare_messages(self.text, keep=TOOL_HISTORY)
         msgs = [{"role": "system", "content": system}] + full[1:]
         self.acted = True
@@ -242,6 +239,16 @@ class Turn:
                     result = await self.box.run(c["name"], c["arguments"])
                 msgs.append({"role": "tool", "tool_call_id": c["id"], "content": result})
 
+    def _wrong_language(self, sent: str) -> bool:
+        """Her first sentence is clearly in the other of Spanish/English (the conversation dragged the model along)."""
+        if self.lang not in ("es", "en") or self.event:
+            return False
+        from .voice import written_in
+        got = written_in(sent, "?")
+        if got == self.lang:
+            self.lang_ok = True                 # its language is clear and right: no need to look any more
+        return got in ("es", "en") and got != self.lang
+
     def _repeats(self, sent: str) -> bool:
         """The first sentence is the same as the first of her last answer (the model looping on its own words)."""
         from .memory import plain
@@ -255,7 +262,9 @@ class Turn:
         Derailing again: nothing more."""
         said_before = bool(self.reply)
         self.derailed = False
-        note, self.repeated = (AGAIN if self.repeated else ANSWER_NOW), False
+        t = prompts.texts(self.lang)
+        note = prompts.WRONG_LANGUAGE[t] if self.wrong_language else prompts.AGAIN[t] if self.repeated else prompts.ANSWER_NOW[t]
+        self.repeated = self.wrong_language = False
         retry = msgs + [{"role": "user", "content": note}]
         await self._stream(retry, None, self._say, max_tokens=120)
         if self.derailed:
@@ -328,6 +337,10 @@ class Turn:
             return
         if not re.search(r"\w", sent):                       # «…» alone is not a sentence to say
             return
+        if not self.lang_ok and self._wrong_language(sent):
+            LOG.info("reply: not in %s, stopped: %r", self.lang, sent)
+            self.derailed, self.wrong_language = True, True
+            return
         if not self.reply and self._repeats(sent):
             LOG.info("reply: repeating its last answer, stopped: %r", sent)
             self.derailed, self.repeated = True, True
@@ -372,11 +385,7 @@ META = re.compile(
     r"|\bthe user (is|asks|asked|wants|said|says|might|may)\b|\b(list_?timers|set_?timer|set_?reminder|web_?search|read_?page|"
     r"find_?tools|date_?math|convert_?(units|currency)|now_?playing|media_?control|pc_?status|add_?note|find_?notes|open_?app)\b"
     r"|\b(tool call|function call|the tool\b|tool result|my tools?\b.*\b(call|use))", re.I)
-ANSWER_NOW = ("(This is not the user: your program.) Answer the user now in one or two short spoken sentences, using the "
-              "results above. No reasoning, no mention of tools or of «the user».")
 ANSWER_TOKENS = 700                 # after a tool's result: room to read a poem whole, not to ramble on (META stops that)
-AGAIN = ("(This is not the user: your program.) You just repeated your previous answer word for word. Answer the user's "
-         "latest message directly, in a different way.")
 
 NOTHING = {"en": "[doubtful] Sorry, I couldn't get that done this time.", "es": "[doubtful] Perdona, esta vez no he podido conseguirlo."}
 TEXT_CALL = re.compile(r"<\s*(tool_call|function\s*=)", re.I)

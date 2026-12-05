@@ -5,10 +5,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from datetime import datetime
 
 from . import config as cfgmod
-from . import rules, store
+from . import prompts, rules, store
 from .llm import LLM
 from .memory import LEARN_PROMPT, LEARNED_IMPORTANCE, LEARNED_PER_EXCHANGE, REPHRASE_PROMPT, SAID_IMPORTANCE, Memory, parse_candidates
 from .meaning import Meaning
@@ -92,18 +91,10 @@ class Brain:
                 LOG.exception("memory: recall failed")
         # The system prompt and the history stay byte-identical from turn to turn, so the server reuses what it already
         # read (its prompt cache); what changes every turn rides on the last user message only.
-        language = cfgmod.language_rule(self.cfg)
-        context = ["Now it is " + datetime.now().strftime("%A, %d %B %Y, %H:%M") + "."]
-        where = (self.cfg.get("tools", {}).get("location") or "").strip()
-        if where:
-            context.append(f"The user is in {where}.")
         if recalled:
-            context.append("What you remember about the user (use it only if it fits, never list it): " +
-                           " ".join(m["text"] for m in recalled))
             LOG.info("memory: recalled %s", [m["text"] for m in recalled])
-        context += notes
-        self._suffix = f"\n[Answer in {language}.]"          # after the user's words: what comes last weighs most
-        self._context = "[Context: " + " ".join(context) + "]"
+        self._context = prompts.context(self.cfg, [m["text"] for m in recalled], notes)
+        self._suffix = prompts.suffix(self.cfg)             # after the user's words: what comes last weighs most
         return self.prepare_messages(said, keep=self.cfg["llm"]["history_turns"] * 2, event=said is None)
 
     def prepare_messages(self, said: str | None, keep: int, event: bool = False) -> list[dict]:
@@ -113,7 +104,8 @@ class Brain:
         msgs += [{"role": m["role"], "content": m["content"]} for m in window]
         if event or not msgs[-1]["role"] == "user":
             # something happened (a timer went off): not the user talking, her program asking her to say it now
-            msgs.append({"role": "user", "content": self._context + "\n(This is not the user: your program.) " + (self._event or "")})
+            msgs.append({"role": "user", "content": self._context + "\n" + prompts.EVENT[prompts.texts(prompts.lang_of(self.cfg))]
+                         + (self._event or "")})
         else:
             msgs[-1] = {"role": "user", "content": self._context + "\n" + msgs[-1]["content"] + self._suffix}
         return msgs

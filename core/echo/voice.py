@@ -34,7 +34,7 @@ _EN = set("the you is are and to of it i that your have with this what for be wa
 
 def written_in(text: str, default: str) -> str:
     """Spanish or English, by its words (Libra reads Latin script as English unless told): only between those two."""
-    if default not in ("en", "es"):
+    if default not in ("en", "es", "?"):        # "?": just tell which of the two, if clear
         return default
     t = text.lower()
     words = re.findall(r"[a-záéíóúñü']+", t)
@@ -91,7 +91,7 @@ class Voice:
     def say(self, text: str, style: str | None = "cheerful", seed: int = 0) -> Utterance:
         t0 = time.perf_counter()
         pace = self.pace if self.pace in ("slow", "fast") else None
-        lang = written_in(text, "en" if self.language == "auto" else self.language)   # never Spanish with English rules
+        lang = written_in(text, self.language)      # a Spanish sentence is never read with English rules, nor the reverse
         raw = self.libra.synthesize(text, voice=self.voice, lang=lang, style=style, pace=pace, seed=seed)
         t1 = time.perf_counter()
         sr = self.sample_rate

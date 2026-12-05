@@ -9,7 +9,8 @@ Local AI companion: a face on screen that listens, thinks (external LLM) and tal
   - `wincapture.py`: the mic through **Windows' own echo canceller** (WASAPI Communications category + `IAcousticEchoCancellationControl`; COM interfaces defined from the Windows SDK headers). It is the main capture: about 54 dB of PC audio removed on this PC, any app, stereo. `aec_on` says whether Windows enabled it.
   - `aec.py`: the fallback Speex canceller with the WASAPI loopback reference and the double-talk gain. With the Windows capture it only tracks what plays (`system=True`), for `playing` and the text check.
   - `voice.py`: Libra TTS, the WORLD anime effect from `voicefx.py`, and visemes via `align.py` and `tts.py` (Paradee, used only for G2P and durations).
-  - `config.py`: defaults, the avatar card, and `system_prompt()`.
+  - `config.py`: the defaults and the avatar card.
+  - `prompts.py`: everything the model reads (rules, tool rules, context, retry notes), written in the voice's language: Spanish texts for a Spanish voice, English for every other voice. Small models answer in the language of their instructions. `turn.py` also stops a first sentence written in the other language and asks again.
   - `brain.py`: the conversation (persisted, new topic after `llm.new_topic_hours`), the instructions of each turn (with the date and the recalled memories), the fixed phrases and learning after each exchange.
   - `memory.py`: memories in English (recall by keywords plus meaning z-score, dedupe, grounding, capacity). `rules.py` holds the fixed phrases: «recuerda que», «olvida», «qué sabes de mí».
   - `meaning.py`: EmbeddingGemma-300m on CPU, with vectors cached in `data/vectors.npz`. Use the `document` kind for searches; `similar` has a high baseline of about 0.45.

@@ -707,9 +707,8 @@ class Core:
         return {t for d in (ACKS, PREFACES) for opts in d.values() for t in opts}
 
     def spoken_lang(self) -> str:
-        """The language of her short fixed lines («¿Sí?», «Un momento»): the voice's, or with «auto» the interface's."""
-        lang = self.cfg["voice"].get("language", "en")
-        return self.cfg["ui"].get("language", "es") if lang == "auto" else lang
+        """The language she speaks: her voice's (Ajustes › Voz)."""
+        return self.cfg["voice"].get("language", "en")
 
     def preface(self) -> str:
         lang = self.spoken_lang()

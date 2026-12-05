@@ -200,7 +200,6 @@ function fillVoiceLists() {
   const lang = $("#voice-language"), spk = $("#voice-speaker");
   const lv = lang.value, sv = spk.value;
   lang.innerHTML = ""; spk.innerHTML = "";
-  lang.add(new Option(t("voice.language.auto"), "auto"));
   LANGS.map(c => [c, languageName(c)]).sort((a, b) => a[1].localeCompare(b[1], locale()))
     .forEach(([c, n]) => lang.add(new Option(n, c)));
   SPEAKERS.forEach(([id, g]) => spk.add(new Option(`${id[0].toUpperCase() + id.slice(1)} · ${t("voice." + g)}`, id)));
@@ -215,7 +214,7 @@ function renderPresets() {
   $("#presets").innerHTML = presets().map(p => `
     <button class="preset ${p.id === act ? "on" : ""}" data-id="${esc(p.id)}">
       <b>${esc(p.label)}</b>
-      <em>${esc(p.language === "auto" ? t("voice.language.auto.short") : languageName(p.language))} · ${esc(p.name[0].toUpperCase() + p.name.slice(1))}${p.effect ? ` · ×${Number(p.pitch).toFixed(2)}` : ""}</em>
+      <em>${esc(languageName(p.language))} · ${esc(p.name[0].toUpperCase() + p.name.slice(1))}${p.effect ? ` · ×${Number(p.pitch).toFixed(2)}` : ""}</em>
     </button>`).join("");
 }
 $("#presets").onclick = e => {
