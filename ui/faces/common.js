@@ -100,4 +100,13 @@ export class FaceState {
   }
 }
 
+// How many canvas pixels per CSS pixel: the screen's own, but never more than MAX_PIXELS in all. The glow (shadowBlur)
+// costs by area: a big browser window drew at ~15 fps, and worse while the model and the voice used the GPU.
+// Above that the face is drawn a little softer and scaled up; blurs are given in CSS pixels times this (canvas
+// shadows ignore the transform), so the glow looks the same at any scale.
+export const MAX_PIXELS = 1.0e6;
+export function canvasScale(w, h) {
+  return Math.min(devicePixelRatio, Math.sqrt(MAX_PIXELS / Math.max(1, w * h)));
+}
+
 export const hsl = (h, s, l, a = 1) => `hsla(${h.toFixed(0)},${s}%,${l}%,${a})`;

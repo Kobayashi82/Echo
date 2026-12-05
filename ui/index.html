@@ -266,11 +266,13 @@ speaker.onstart = u => { face?.setEmotion(u.emotion); cur = u; send({ type: "pla
 speaker.onfinish = u => { send({ type: "playback_ended", id: u.id }); if (cur === u) setTimeout(() => { if (!speaker.speaking) $("subs").innerHTML = ""; }, 2500); };
 
 // ---- captions: words lit as they are spoken
-let cur = null;
+let cur = null, subsAt = {};
 function subs() {
   if (!cur || !speaker.speaking || speaker.clip !== cur) return;
   const t = speaker.ctx.currentTime - cur.start, d = cur.end - cur.start;
   const words = cur.text.split(/\s+/), k = Math.round(words.length * Math.min(1, t / (d * 0.92)));
+  if (subsAt.clip === cur && subsAt.k === k) return;          // only when one more word is lit, not every frame
+  subsAt = { clip: cur, k };
   $("subs").innerHTML = `<span class="said">${esc(words.slice(0, k).join(" "))}</span> <span class="todo">${esc(words.slice(k).join(" "))}</span>`;
 }
 const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
@@ -310,7 +312,7 @@ if (mode === "desktop" && shell) {
 }
 function hitTest() {
   if (mode !== "desktop" || !shell || dragging || !face) return;
-  const c = face.canvas, d = devicePixelRatio;
+  const c = face.canvas, d = face.d ?? devicePixelRatio;     // the canvas scale (faces/common.js canvasScale)
   let a = 0;
   if (cursor.x >= 0 && cursor.y >= 0 && cursor.x < innerWidth && cursor.y < innerHeight) {
     // the face canvas is 2D: sample a small area around the cursor (faces are thin lines)

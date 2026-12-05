@@ -1,5 +1,5 @@
 // Face 2: an energy core. The voice ripples around its rim; inside, faint eyes and a mouth line.
-import { FaceState, Smooth, hsl } from "./common.js";
+import { FaceState, Smooth, hsl, canvasScale } from "./common.js";
 import { noise } from "../lipsync.js";
 
 export class OrbFace {
@@ -16,7 +16,7 @@ export class OrbFace {
     this.resize();
   }
   resize() {
-    const r = this.canvas.parentElement.getBoundingClientRect(), d = devicePixelRatio;
+    const r = this.canvas.parentElement.getBoundingClientRect(), d = this.d = canvasScale(r.width, r.height);
     this.canvas.width = r.width * d; this.canvas.height = r.height * d;
     this.w = r.width; this.h = r.height; this.ctx.setTransform(d, 0, 0, d, 0, 0);
   }
@@ -61,14 +61,14 @@ export class OrbFace {
       }
       c.strokeStyle = hsl(s.hue + ring * 12, 100, 70, (0.55 - ring * 0.13) * wake);
       c.lineWidth = 2.2 - ring * 0.5;
-      c.shadowColor = hsl(s.hue, 100, 60, 0.9); c.shadowBlur = 14;
+      c.shadowColor = hsl(s.hue, 100, 60, 0.9); c.shadowBlur = 14 * this.d;
       c.stroke();
     }
     c.restore();
 
     // face inside: soft eyes (lids/arcs like the screen face) and a waveform mouth
     c.save();
-    c.shadowColor = hsl(s.hue, 100, 80, 0.9); c.shadowBlur = R * 0.08;
+    c.shadowColor = hsl(s.hue, 100, 80, 0.9); c.shadowBlur = R * 0.08 * this.d;
     const fc = hsl(s.hue, 60, 92, 0.85 * wake);
     c.strokeStyle = fc; c.fillStyle = fc; c.lineCap = "round";
     const gx = f.gaze.x.v * R * 0.12, gy = -f.gaze.y.v * R * 0.1;
@@ -98,7 +98,7 @@ export class OrbFace {
     }
     c.stroke();
     if (s.blush > 0.05) {
-      c.fillStyle = hsl(345, 90, 70, 0.25 * s.blush * wake); c.shadowBlur = 20;
+      c.fillStyle = hsl(345, 90, 70, 0.25 * s.blush * wake); c.shadowBlur = 20 * this.d;
       for (const side of [-1, 1]) { c.beginPath(); c.ellipse(cx + side * R * 0.42, cy + R * 0.08, R * 0.09, R * 0.04, 0, 0, Math.PI * 2); c.fill(); }
     }
     c.restore();

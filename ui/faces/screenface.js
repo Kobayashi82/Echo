@@ -1,5 +1,5 @@
 // Face 1: a screen face made of light (two eyes + a mouth), very expressive with few elements.
-import { FaceState, Smooth, hsl } from "./common.js";
+import { FaceState, Smooth, hsl, canvasScale } from "./common.js";
 
 export class ScreenFace {
   constructor(host, speaker) {
@@ -15,7 +15,7 @@ export class ScreenFace {
     this.resize();
   }
   resize() {
-    const r = this.canvas.parentElement.getBoundingClientRect(), d = devicePixelRatio;
+    const r = this.canvas.parentElement.getBoundingClientRect(), d = this.d = canvasScale(r.width, r.height);
     this.canvas.width = r.width * d; this.canvas.height = r.height * d;
     this.w = r.width; this.h = r.height; this.ctx.setTransform(d, 0, 0, d, 0, 0);
   }
@@ -31,7 +31,7 @@ export class ScreenFace {
     const blinkSquash = 1 - 0.9 * k.blink.v;
     const arc = Math.min(1, s.arc + (side < 0 ? s.wink : 0)), open = 1 - arc;   // wink: the left eye closes in an arc
     if (open > 0.02) {
-      const pad = U, cw = Math.ceil(w + 2 * pad), ch = Math.ceil(h + 2 * pad), d = devicePixelRatio;
+      const pad = U, cw = Math.ceil(w + 2 * pad), ch = Math.ceil(h + 2 * pad), d = this.d;
       const o = this._off ??= document.createElement("canvas");
       if (o.width !== cw * d || o.height !== ch * d) { o.width = cw * d; o.height = ch * d; }
       const g = o.getContext("2d");
@@ -70,7 +70,7 @@ export class ScreenFace {
     const cx = W / 2, cy = H * 0.45 + bob;
     const wake = f.wake.v, col = hsl(s.hue, 95, 62, wake), glow = hsl(s.hue, 100, 60, 0.9 * wake);
     c.save();
-    c.shadowColor = glow; c.shadowBlur = U * 0.6;
+    c.shadowColor = glow; c.shadowBlur = U * 0.6 * this.d;
     c.fillStyle = col; c.strokeStyle = col; c.lineCap = "round"; c.lineJoin = "round";
 
     // eyes (a little wider while you talk to her)
@@ -79,7 +79,7 @@ export class ScreenFace {
       const size = s.size * (1 + s.asym * (side > 0 ? 0.12 : -0.05)) * (1 + ue * 0.12);
       this._eye(c, cx + side * U * 1.9 + gx, cy - U * 0.6 + gy, U * 1.05 * size, U * 1.45 * size, s, side, U);
       if (s.blush > 0.05) {
-        c.save(); c.shadowBlur = U * 0.5; c.fillStyle = hsl(345, 90, 65, 0.35 * s.blush * wake);
+        c.save(); c.shadowBlur = U * 0.5 * this.d; c.fillStyle = hsl(345, 90, 65, 0.35 * s.blush * wake);
         c.beginPath(); c.ellipse(cx + side * U * 2.2 + gx, cy + U * 0.45 + gy, U * 0.55, U * 0.22, 0, 0, Math.PI * 2); c.fill(); c.restore();
       }
     }
