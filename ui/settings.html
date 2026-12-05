@@ -108,9 +108,13 @@
       <small data-i18n="listen.mode.hint"></small></div>
     <label class="field" data-when="mic.mode=hybrid"><span data-i18n="listen.followup"></span>
       <div class="range"><input type="range" data-key="mic.follow_up_s" min="3" max="30" step="1"><output data-format="s"></output></div></label>
-    <label class="field" data-when="mic.mode=open"><span data-i18n="listen.bargein"></span><select data-key="mic.barge_in">
-      <option value="smart" data-i18n="listen.bargein.smart"></option><option value="always" data-i18n="listen.bargein.always"></option>
-      <option value="off" data-i18n="listen.bargein.off"></option></select></label>
+    <div class="field"><span data-i18n="listen.bargein"></span>
+      <div class="choices three compact" data-key="mic.barge_in">
+        <button data-value="smart"><b data-i18n="listen.bargein.smart"></b></button>
+        <button data-value="name"><b data-i18n="listen.bargein.name"></b></button>
+        <button data-value="off"><b data-i18n="listen.bargein.off"></b></button>
+      </div>
+      <small data-i18n="listen.bargein.hint"></small></div>
   </div>
   <div class="card">
     <div class="field row"><span><span data-i18n="listen.duck"></span><small data-i18n="listen.duck.hint"></small></span><button class="toggle" data-key="mic.duck"></button></div>

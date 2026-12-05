@@ -38,6 +38,10 @@ def is_stop(text: str) -> bool:
     return w in STOP_WORDS
 
 
+# nodding along while she talks: not a reason to stop her
+BACKCHANNEL = {"vale", "si", "sí", "ya", "aja", "ajá", "mhm", "mm", "hmm", "ok", "okay", "yeah", "yes", "yep", "uh", "huh",
+               "claro", "bien", "eh", "ah", "oh", "venga", "right", "sure", "cool", "nice", "wow", "jaja", "haha"}
+
 # what she says when you only call her name
 ACKS = {
     "en": ["Yes?", "I'm listening.", "Tell me."],
@@ -318,8 +322,11 @@ class Core:
         mode = self.cfg["mic"].get("barge_in", "smart")
         if mode == "off":
             return
-        if self.mode != "open":
-            await self._barge_in_by_name()
+        if mode == "name" or (self.mode != "open" and not (self.listener and self.listener.system_aec)):
+            await self._barge_in_by_name()      # her own voice may leak: only her name is safe
+            return
+        if self.listener and self.listener.system_aec:
+            await self._barge_in_by_voice()     # Windows removes her voice: you talking is you
             return
         if mode == "smart":
             await asyncio.sleep(0.5)
@@ -345,6 +352,38 @@ class Core:
                     return
         LOG.info("barge-in%s", f": {text!r}" if mode == "smart" else "")
         await self.interrupt()
+
+    async def _barge_in_by_voice(self):
+        """While she talks, a couple of your words stop her at once (a lone «vale», «yeah» doesn't: that is
+        nodding along). Looks at what you have said so far every few tenths of a second."""
+        name = self.cfg["avatar"]["name"]
+        for wait in (0.35, 0.25, 0.3, 0.4, 0.5, 0.6):
+            await asyncio.sleep(wait)
+            if not self.user_speaking or self.state not in ("speaking", "thinking"):
+                return
+            pcm = self.listener.peek()
+            text = await self._transcribe(pcm)
+            words = [w for w in re.findall(r"\w+", text.lower())]
+            if not words:
+                continue
+            named = name_anywhere(text, name)[0]
+            if not named and not is_stop(text) and (len(words) < 2 or all(w in BACKCHANNEL for w in words)):
+                continue
+            if not self._is_user(text):
+                LOG.info("barge-in ignored (her own words): %r", text)
+                return
+            ref = self.listener.peek_ref(len(pcm))
+            if ref is not None and self._similar(text, await self._transcribe(ref)) >= self.cfg["mic"].get("echo_text_sim", 0.6):
+                LOG.info("barge-in ignored (the PC): %r", text)
+                return
+            LOG.info("barge-in: %r", text)
+            await self.interrupt()
+            if is_stop(text) or (named and is_stop(called(text, name)[1])):
+                await self.set_state("idle")
+            else:
+                await self.set_state("listening")
+                await self.set_attention(self.cfg["mic"].get("follow_up_s", 8))   # what you are saying is for her
+            return
 
     async def _barge_in_by_name(self):
         """While she talks, only her name stops her: look at what you have said so far, a few times."""
@@ -454,6 +493,10 @@ class Core:
             if not rest:
                 return "called", text
             return ("stop" if is_stop(rest) else "turn"), text
+        if busy and self.listener and self.listener.system_aec and self.cfg["mic"].get("barge_in", "smart") in ("smart", "always"):
+            words = re.findall(r"\w+", text.lower())
+            if len(words) >= 2 and not all(w in BACKCHANNEL for w in words):
+                return ("stop" if is_stop(text) else "turn"), text          # talking over her: it is for her
         if busy or not self.attentive():
             return "not for her", text
         return ("stop" if is_stop(text) else "turn"), text
