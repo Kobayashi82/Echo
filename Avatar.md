@@ -3,6 +3,7 @@
 > Documento para trabajar con Claude Code. Léelo entero antes de empezar.
 > Trabaja **por fases**. No pases a la siguiente sin cumplir los criterios de aceptación.
 > Ante cualquier decisión de diseño no cubierta aquí, **pregunta antes**.
+> Este documento es un **borrador** escrito sin todo el contexto: si algo no cuadra, se pregunta y se corrige.
 
 ---
 
@@ -74,8 +75,9 @@ Prioridades, en este orden:
   - Voz: **`af_heart`** (inglés americano). Primero verificar que Paradee la tiene; si no, avisarme antes de seguir.
   - Obtener **los tiempos de cada fonema**: Paradee mantiene la arquitectura de Kokoro, así que su predictor de duraciones da los frames por fonema. Convertir a milisegundos.
 - **Interfaz de TTS intercambiable** (`synthesize(text) -> (pcm, sample_rate, [(phoneme, start_ms, end_ms)])`) con adaptadores:
-  1. Paradee (el único TTS del proyecto). **No usar Kokoro.**
-  2. Plan B sin fonemas, solo si Paradee no da duraciones: visemas estimados a partir del audio de Paradee (energía + bandas de frecuencia).
+  1. **Paradee** (por defecto). Probar primero que da las duraciones de los fonemas.
+  2. **Kokoro**, solo si Paradee no da las duraciones de los fonemas. Instalado en el entorno del core.
+  3. Visemas estimados a partir del audio (energía + bandas de frecuencia), como último recurso.
 - Conversión **fonema → visema** en el core (§5.2), y envío a la app de: audio PCM + pista de visemas con tiempos.
 
 ### 3.4 Interrupción
