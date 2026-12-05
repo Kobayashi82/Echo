@@ -732,6 +732,14 @@ class Core:
                     self.brain.forget_conversation()
                 elif t.startswith("memory_"):
                     await self._memory_message(ws, m)
+                elif t == "listen_now":            # the hotkey: listen to me now, no name needed
+                    if self.state in ("speaking", "thinking"):
+                        await self.interrupt()
+                    secs = self.cfg["mic"].get("follow_up_s", 8) + 4
+                    await self.set_state("listening")
+                    await self.set_attention(secs)
+                    self.turn_source = "voice"
+                    asyncio.create_task(self._idle_if_silent(secs))
                 elif t == "confirm_answer":
                     if self.confirming and not self.confirming.done():
                         self.confirming.set_result(m.get("answer") if m.get("answer") in ("yes", "no", "always") else "no")
@@ -795,6 +803,12 @@ class Core:
         logging.shutdown()
         os._exit(0)
 
+    async def _idle_if_silent(self, secs: float):
+        """After «listen to me now», back to rest if nothing was said."""
+        await asyncio.sleep(secs + 0.5)
+        if self.state == "listening" and not self.user_speaking and not self.attentive():
+            await self.set_state("idle")
+
     async def _say(self, emotion: str, text: str, keep_attention: bool = False):
         """Says a text as it is (no AI): trying a voice, or «yes?» when called."""
         self.turn_source = "voice" if keep_attention else "text"
@@ -855,7 +869,7 @@ class Core:
         activity("timer", "fired", text=t.get("label") or t["kind"], via="timer")
         what = f"the {t['kind']} '{t['label']}'" if t.get("label") else f"a {t['kind']} without a label"
         late = " It went off while Echo was closed, so it is late: say so." if t.get("late") else ""
-        note = f"[Your {t['kind']} has just gone off: {what}.{late} Tell the user now, in one short sentence.]"
+        note = f"Your {t['kind']} has just gone off: {what}.{late} Tell the user right now, in one short sentence, that it's time."
         self.turn_source = "event"
         await self.start_turn("", source="event", event=note)
 

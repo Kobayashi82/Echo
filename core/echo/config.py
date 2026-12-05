@@ -56,6 +56,16 @@ def system_prompt(cfg: dict) -> str:
             .replace("{model}", cfg["llm"]["model"].split(":")[0]))
 
 
+def tool_prompt(cfg: dict) -> str:
+    """Short instructions for a turn with tools: read from scratch every time (the tools change, so the server can't
+    reuse it), every token costs ~1 ms there. Who she is in one line, how she talks, and nothing else."""
+    a = cfg["avatar"]
+    lang = LANGUAGES.get(cfg["voice"].get("language", "en"), "English")
+    return (f"You are {a['name']}, the user's AI companion on their PC, talking by voice. Personality: {a['personality']}\n"
+            f"Answer in {lang}, in one or two short spoken sentences: no lists, markdown or emojis. Start every sentence with "
+            "one emotion tag: [neutral] [happy] [excited] [sad] [surprised] [thinking] [doubtful] [teasing] [tender].")
+
+
 DEFAULTS = {
     "llm": {
         "url": "http://localhost:8082/v1",
@@ -75,6 +85,9 @@ DEFAULTS = {
         {"id": "echo-es", "label": "Echo en español", "language": "es", "name": "nina", "effect": True, "pitch": 1.35, "formant": 1.12, "pace": "normal"},
     ],
     "ui": {"language": "es"},
+    # Ajustes › General: how the program behaves (the Electron app reads these)
+    "app": {"autostart": False, "start_hidden": False, "show_on_speak": True, "close_to_tray": True,
+            "hotkey_toggle": "Ctrl+Alt+E", "hotkey_talk": "Ctrl+Alt+Space"},
     "mic": {
         "device": None,            # Windows endpoint id; None = the default communications microphone
         "capture": "windows",      # windows: Windows' own echo canceller (falls back to Echo's own if not offered) | echo
@@ -89,6 +102,8 @@ DEFAULTS = {
         "duck_level": 0.15,       # off | smart (ignores her own echo) | always
     },
     "memory": {"enabled": True, "learn": True, "recall": 4},
+    # disabled: tools turned off; risk: «when it asks» per tool (safe | once | always); approved: «yes, don't ask again»
+    "tools": {"enabled": True, "location": "", "disabled": [], "risk": {}, "approved": []},
     "display": {"face": "screen", "mode": "screen", "monitor": 1, "desktop_size": 520},
 }
 

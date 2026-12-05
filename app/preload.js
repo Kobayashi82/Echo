@@ -13,5 +13,7 @@ contextBridge.exposeInMainWorld("shell", {
   menu: () => ipcRenderer.send("menu"),
   settings: () => ipcRenderer.send("settings"),
   toggleMode: () => ipcRenderer.send("toggle-mode"),
+  speaking: () => ipcRenderer.send("speaking"),
+  hotkeysPause: on => ipcRenderer.send("hotkeys-pause", on),
   on: (ch, fn) => ipcRenderer.on(ch, (_e, data) => fn(data)),
 });

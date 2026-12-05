@@ -190,7 +190,7 @@ class Turn:
 
     async def _tools(self, at_hand):
         """The tool turn: short context, only the tools at hand, at most MAX_ROUNDS rounds and MAX_CALLS calls."""
-        system = cfgmod.system_prompt(self.core.cfg) + "\n" + TOOL_RULES
+        system = cfgmod.tool_prompt(self.core.cfg) + "\n" + TOOL_RULES
         full = self.brain.prepare_messages(self.text, keep=TOOL_HISTORY)
         msgs = [{"role": "system", "content": system}] + full[1:]
         calls = 0

@@ -173,7 +173,9 @@ class Toolbox:
         done.query = args.get("query", "") if name == "web_search" else ""
         self.turn_done.append(done)
         from ..brain import activity
-        activity("tool", name, text=res.text[:200], via=via, ok=res.ok, args=args, undoable=res.undo is not None)
+        # what a person wants to read: for a lookup, what was looked up; for an action, what it did
+        shown = ", ".join(str(v) for v in args.values() if v not in ("", None, 0)) if tool.reads_only and res.ok else res.text
+        activity("tool", name, text=shown[:200], via=via, ok=res.ok, args=args, undoable=res.undo is not None)
         if res.undo is not None:
             self.undo_stack.append((time.time(), name, res.text, res.undo))
             del self.undo_stack[:-20]

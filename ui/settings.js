@@ -7,6 +7,7 @@ const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 const ICONS = {
+  general: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   avatar: '<circle cx="12" cy="9" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
   display: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16v4"/>',
   voice: '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/>',
@@ -14,6 +15,7 @@ const ICONS = {
   brain: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
   memory: '<path d="M12 4a4 4 0 0 0-4 4 3.5 3.5 0 0 0-3 5.5A3.5 3.5 0 0 0 8 19h1V4.5M12 4a4 4 0 0 1 4 4 3.5 3.5 0 0 1 3 5.5A3.5 3.5 0 0 1 16 19h-1V4.5M12 4v16"/>',
   activity: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  tools: '<path d="M14.7 6.3a4 4 0 0 0-5.2 5.2L4 17l3 3 5.5-5.5a4 4 0 0 0 5.2-5.2l-2.5 2.5-2.5-.5-.5-2.5z"/>',
 };
 const SVG = {
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>',
@@ -35,7 +37,7 @@ function relabel() {
   $$("#ui-lang button").forEach(b => b.classList.toggle("on", b.dataset.lang === getLang()));
   document.title = `Echo · ${t("set.title").toLowerCase().replace(/^./, c => c.toUpperCase())}`;
   fillMonitors(); fillVoiceLists();
-  if (cfg) { fill(); renderPresets(); renderMemories(); renderActivity(activityItems); }
+  if (cfg) { fill(); renderPresets(); renderMemories(); renderTools(); renderActivity(activityItems); }
 }
 $$("#ui-lang button").forEach(b => b.onclick = () => {
   if (setLang(b.dataset.lang)) relabel();
@@ -78,7 +80,8 @@ function fill() {
   for (const el of $$("[data-key]")) {
     if (el === document.activeElement && el.tagName !== "SELECT") continue;   // don't overwrite what is being typed
     const v = get(el.dataset.key);
-    if (el.classList.contains("toggle")) el.classList.toggle("on", !!v);
+    if (el.classList.contains("hotkey")) { if (!el.classList.contains("capturing")) showHotkey(el, v); }
+    else if (el.classList.contains("toggle")) el.classList.toggle("on", !!v);
     else if (el.classList.contains("choices")) [...el.children].forEach(b => b.classList.toggle("on", b.dataset.value === String(v)));
     else if (el.tagName === "SELECT") {
       const s = v === null || v === undefined ? "" : String(v);
@@ -128,6 +131,7 @@ function parse(el, raw) {
 
 for (const el of $$("[data-key]")) {
   const key = el.dataset.key;
+  if (el.classList.contains("hotkey")) continue;
   if (el.classList.contains("toggle")) {
     el.onclick = () => { const v = !el.classList.contains("on"); el.classList.toggle("on", v); save(key, v); };
   } else if (el.classList.contains("choices")) {
@@ -145,6 +149,41 @@ for (const el of $$("[data-key]")) {
       if (key === "avatar.name") applyI18n(document, { name: avatarName() });
     };
   }
+}
+
+// ---------- hotkeys: click, press the keys (Esc cancels, Backspace clears) ----------
+const KEYNAME = { " ": "Space", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", Escape: "Esc" };
+function showHotkey(el, v) {
+  el.classList.toggle("empty", !v);
+  el.textContent = v ? v.replace("Space", t("general.key.space")) : t("general.key.none");
+}
+for (const el of $$(".hotkey")) {
+  el.onclick = () => {
+    $$(".hotkey.capturing").forEach(x => x !== el && x.blur());
+    el.classList.add("capturing"); el.textContent = t("general.key.press");
+    shell?.hotkeysPause?.(true);                    // the current ones must not fire while choosing
+  };
+  el.onblur = () => {
+    if (!el.classList.contains("capturing")) return;
+    el.classList.remove("capturing"); showHotkey(el, get(el.dataset.key)); shell?.hotkeysPause?.(false);
+  };
+  el.onkeydown = e => {
+    if (!el.classList.contains("capturing")) return;
+    e.preventDefault();
+    if (e.key === "Escape") { el.blur(); return; }
+    let value = null;
+    if (e.key !== "Backspace" && e.key !== "Delete") {
+      if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return;     // wait for the main key
+      const mods = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter(Boolean);
+      if (!mods.length) return;                    // a lone key would steal it from every program
+      const k = KEYNAME[e.key] ?? (e.key.length === 1 ? e.key.toUpperCase() : e.key);
+      value = [...mods, k].join("+");
+    }
+    el.classList.remove("capturing");
+    save(el.dataset.key, value); showHotkey(el, value);
+    shell?.hotkeysPause?.(false);
+    el.blur();
+  };
 }
 
 // ---------- display ----------
@@ -288,20 +327,86 @@ $("#mem-clear").onclick = () => {
   send({ type: "memory_clear" }); toast(t("memory.cleared"));
 };
 
+// ---------- tools ----------
+let tools = [];
+const TOPICS = ["time", "calc", "weather", "web", "pc", "notes", "memory"];
+const toolTitle = name => { const x = tools.find(x => x.name === name); return x ? (x.title[getLang()] ?? x.title.en) : name; };
+
+function renderTools() {
+  const q = $("#tool-search").value.trim().toLowerCase();
+  const shown = tools.filter(x => !q || [x.name, x.title.es, x.title.en, ...x.examples].join(" ").toLowerCase().includes(q));
+  $("#tool-count").textContent = t("tools.count", { n: tools.filter(x => x.enabled).length, total: tools.length });
+  const open = new Set($$(".tool.open").map(e => e.dataset.name));
+  $("#tool-list").innerHTML = TOPICS.map(topic => {
+    const list = shown.filter(x => x.topic === topic);
+    if (!list.length) return "";
+    return `<div class="topic">${t("topic." + topic)}</div>` + list.map(x => `
+      <div class="tool ${x.enabled ? "" : "off"} ${open.has(x.name) ? "open" : ""}" data-name="${x.name}">
+        <div class="tool-head">
+          <span class="name"><b>${esc(x.title[getLang()] ?? x.title.en)}</b><em>${x.examples.slice(0, 2).map(e => `«${esc(e)}»`).join(" · ")}</em></span>
+          <select class="risk" title="${esc(x.description)}">${["safe", "once", "always"].map(r =>
+            `<option value="${r}" ${x.risk === r ? "selected" : ""}>${t("risk." + r)}${r === "once" && x.approved ? " " + t("risk.approved") : ""}</option>`).join("")}</select>
+          <button class="btn try">${t("tools.try")}</button>
+          <button class="toggle ${x.enabled ? "on" : ""}"></button>
+        </div>
+        <form class="tool-form">
+          <div class="params">${Object.entries(x.params).map(([k, p]) => `<label>${esc(k)}${p.description ? ` <small>${esc(p.description)}</small>` : ""}${
+            p.enum ? `<select name="${k}">${p.enum.map(v => `<option ${v === p.default ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>`
+                   : `<input name="${k}" type="${p.type === "number" || p.type === "integer" ? "number" : "text"}" step="any" value="${p.default ?? ""}" spellcheck="false">`}</label>`).join("") || ""}</div>
+          <div class="run-row"><button class="btn" type="submit">${t("tools.run")}</button></div>
+          <pre hidden></pre>
+        </form>
+      </div>`).join("");
+  }).join("");
+}
+$("#tool-search").oninput = renderTools;
+$("#tool-list").onclick = e => {
+  const box = e.target.closest(".tool"); if (!box) return;
+  const name = box.dataset.name;
+  if (e.target.closest(".toggle")) {
+    const x = tools.find(x => x.name === name); x.enabled = !x.enabled;
+    const off = tools.filter(x => !x.enabled).map(x => x.name);
+    save("tools.disabled", off); renderTools();
+  }
+  if (e.target.closest(".try")) box.classList.toggle("open");
+};
+$("#tool-list").onchange = e => {
+  if (!e.target.classList.contains("risk")) return;
+  const name = e.target.closest(".tool").dataset.name;
+  const risk = { ...(cfg.tools?.risk ?? {}), [name]: e.target.value };
+  tools.find(x => x.name === name).risk = e.target.value;
+  save("tools.risk", risk);
+};
+$("#tool-list").onsubmit = e => {
+  e.preventDefault();
+  const form = e.target, name = form.closest(".tool").dataset.name, pre = form.querySelector("pre");
+  const args = {};
+  for (const el of form.querySelectorAll("[name]")) if (el.value !== "") args[el.name] = el.type === "number" ? Number(el.value) : el.value;
+  pre.hidden = false; pre.classList.remove("err"); pre.textContent = t("tools.running");
+  send({ type: "tool_test", name, args });
+};
+
 // ---------- activity ----------
 let activityItems = [];
 function renderActivity(items) {
   activityItems = items;
   $("#act-empty").hidden = items.length > 0;
+  // «undo» reaches the last thing that can be undone, within half an hour, if nothing was undone after it
+  const recent = items.filter(a => Date.now() / 1000 - a.t < 1800);
+  const firstUndo = recent.findIndex(a => a.what === "undo");
+  const undoable = recent.slice(0, firstUndo < 0 ? undefined : firstUndo).find(a => a.undoable && a.ok !== false);
   let lastDay = "";
   $("#act-list").innerHTML = items.map(a => {
     const d = day(a.t), head = d !== lastDay ? `<li class="day">${d}</li>` : "";
     lastDay = d;
     const time = new Date(a.t * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
-    const via = a.via ? t("via." + a.via) : "";
-    return `${head}<li><span class="when">${time}</span><span class="what"><b>${esc(t("act." + a.what))}</b>${a.text ? ` · ${esc(a.text)}` : ""} <span class="meta">${via.startsWith("via.") ? "" : esc(via)}</span></span></li>`;
+    const via = a.via ? t(a.via === "settings" && a.kind === "tool" ? "via.settings2" : "via." + a.via) : "";
+    const what = a.kind === "tool" && a.what !== "undo" ? toolTitle(a.what) : t("act." + a.what);
+    const undo = a === undoable ? ` <button class="btn undo" data-undo>${t("act.do_undo")}</button>` : "";
+    return `${head}<li class="${a.ok === false ? "bad" : ""}"><span class="when">${time}</span><span class="what"><b>${esc(what)}</b>${a.text ? ` · ${esc(a.text)}` : ""} <span class="meta">${via.startsWith("via.") ? "" : esc(via)}</span>${undo}</span></li>`;
   }).join("");
 }
+$("#act-list").onclick = e => { if (e.target.closest("[data-undo]")) send({ type: "undo_last" }); };
 const refreshLists = () => { send({ type: "memory_list" }); send({ type: "activity_list" }); };
 
 // ---------- connection to the core ----------
@@ -309,7 +414,7 @@ function connect() {
   ws = new WebSocket("ws://127.0.0.1:8770");
   ws.onopen = () => {
     $("#offline").hidden = true;
-    send({ type: "list_devices" }); send({ type: "list_models" });
+    send({ type: "list_devices" }); send({ type: "list_models" }); send({ type: "tools_list" });
     refreshLists();
   };
   ws.onclose = () => { $("#offline").hidden = false; setTimeout(connect, 2000); };
@@ -338,6 +443,12 @@ function connect() {
     if (m.type === "memories") { memories = m.items; renderMemories(); }
     if (m.type === "memories_changed") refreshLists();
     if (m.type === "activity") renderActivity(m.items);
+    if (m.type === "tools") { tools = m.items; renderTools(); renderActivity(activityItems); }
+    if (m.type === "tool_result") {
+      const pre = document.querySelector(`.tool[data-name="${m.name}"] pre`);
+      if (pre) { pre.hidden = false; pre.textContent = m.text; pre.classList.toggle("err", m.text.startsWith("Error")); }
+    }
+    if (m.type === "undone") toast(m.text ? t("act.undone") : t("act.nothing_undo"));
   };
 }
 

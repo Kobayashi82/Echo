@@ -39,8 +39,6 @@
   #subs { position: fixed; left: 10%; right: 10%; bottom: 9%; text-align: center; font-size: clamp(18px, 2.1vw, 34px); line-height: 1.35;
     text-shadow: 0 0 18px #000, 0 0 4px #000; min-height: 2.7em; transition: opacity .6s; }
   #subs .said { color: #fff; } #subs .todo { color: #fff3; }
-  .ticks { position: fixed; left: 50%; bottom: 5.5%; transform: translateX(-50%); width: 38%; height: 10px;
-    background: repeating-linear-gradient(90deg, var(--c) 0 2px, transparent 2px 14px); opacity: .3; }
   #err { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); color: #ff8a8a; font-size: 15px; text-shadow: 0 0 8px #000; }
   #input { position: fixed; left: 50%; bottom: 3%; transform: translateX(-50%); width: min(720px, 80%); display: none; }
   #input input { width: 100%; padding: 12px 16px; border-radius: 10px; border: 1px solid var(--c); background: #050b14ee; color: #fff; font: inherit; font-size: 18px; outline: none; box-shadow: 0 0 18px var(--cd); }
@@ -51,6 +49,32 @@
   body.desktop #you { top: 2%; font-size: 12px; }
   body.desktop #err { top: 4%; font-size: 12px; }
   body.grab { cursor: grab; }
+  /* running timers and reminders, under the date */
+  #timers { position: fixed; top: 118px; right: 104px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  .timer { display: flex; align-items: center; gap: 12px; padding: 6px 4px 6px 14px; border-right: 2px solid var(--c);
+    background: linear-gradient(270deg, hsl(var(--hue) 80% 50% / .12), transparent); animation: tin .4s ease; }
+  .timer .lbl { font-size: 11px; letter-spacing: .22em; text-transform: uppercase; opacity: .7; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .timer .left { font-size: 22px; font-weight: 300; letter-spacing: .06em; color: var(--c); text-shadow: 0 0 10px var(--cd); font-variant-numeric: tabular-nums; min-width: 64px; text-align: right; }
+  .timer.reminder .left { font-size: 15px; }
+  .timer button { width: 22px; height: 22px; border: 0; background: none; color: var(--c); opacity: 0; cursor: pointer; font-size: 15px; transition: opacity .2s; }
+  .timer:hover button { opacity: .7; }
+  .timer.fired { animation: fired 1s ease 3; }
+  @keyframes tin { from { opacity: 0; transform: translateX(10px); } }
+  @keyframes fired { 50% { background: hsl(var(--hue) 90% 60% / .35); box-shadow: 0 0 24px var(--cd); } }
+  /* «shall I?»: a question before a risky action */
+  #confirm { position: fixed; left: 50%; bottom: 17%; transform: translateX(-50%); min-width: 420px; max-width: 70%; padding: 18px 22px 16px;
+    border: 1px solid var(--c); border-radius: 6px; background: #050b14ee; box-shadow: 0 0 30px var(--cd); text-align: center; display: none; }
+  #confirm.on { display: block; animation: tin .3s ease; }
+  #confirm::before, #confirm::after { content: ""; position: absolute; width: 14px; height: 14px; border: 2px solid var(--c); }
+  #confirm::before { top: -6px; left: -6px; border-right: 0; border-bottom: 0; }
+  #confirm::after { bottom: -6px; right: -6px; border-left: 0; border-top: 0; }
+  #confirm .q { font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: var(--c); margin-bottom: 8px; }
+  #confirm .what { font-size: 18px; margin-bottom: 14px; }
+  #confirm .opts { display: flex; gap: 10px; justify-content: center; }
+  #confirm button { padding: 8px 16px; border: 1px solid var(--cd); border-radius: 5px; background: none; color: var(--c); font: inherit; font-size: 12px;
+    letter-spacing: .18em; text-transform: uppercase; cursor: pointer; }
+  #confirm button:hover { border-color: var(--c); box-shadow: 0 0 12px var(--cd); }
+  body.desktop #timers { top: 4%; right: 4%; } body.desktop #confirm { bottom: 18%; min-width: 0; max-width: 92%; }
   /* HUD controls: thin line icons inside the bottom-right corner, shown while the mouse moves */
   #controls { position: fixed; right: 104px; bottom: 44px; display: flex; gap: 6px; opacity: 0; transform: translateY(4px);
     transition: opacity .5s, transform .5s; pointer-events: none; }
@@ -77,10 +101,12 @@
 <div id="drag"></div>
 <div id="status" class="hud"><i></i><span id="st"></span></div>
 <div id="clock" class="hud"></div><div id="date" class="hud"></div>
+<div id="timers"></div>
+<div id="confirm"><div class="q" data-i18n="confirm.q"></div><div class="what"></div>
+  <div class="opts"><button data-a="yes" data-i18n="confirm.yes"></button><button data-a="no" data-i18n="confirm.no"></button><button data-a="always" data-i18n="confirm.always"></button></div></div>
 <div id="you"></div>
 <div id="err"></div>
 <div id="subs"></div>
-<div class="ticks hud"></div>
 <nav id="controls" class="hud">
   <button data-act="mute" data-i18n-label="ctl.mute"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button>
   <button data-act="type" data-i18n-label="ctl.type"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg></button>
@@ -150,9 +176,15 @@ async function onMsg(m) {
     case "hello": cfg = m.config; showName(); await useFace(cfg.display.face); state = m.state; showState(); break;
     case "config": cfg = m.config; showName(); await useFace(cfg.display.face); showState(); shell?.config?.(cfg); break;
     case "status": if (state === "loading") $("st").textContent = m.key ? t("st." + m.key) : m.text; break;
-    case "state": state = m.value; showState(); break;
+    case "state": state = m.value; showState(); if (state === "speaking") shell?.speaking?.(); break;
     case "attention": attention = m.on; showState(); break;
     case "note": note = m.key; showState(); break;
+    case "timers": timers = m.items; drawTimers(); break;
+    case "timer_fired": face?.setEmotion?.("surprised"); break;
+    case "confirm":
+      $("confirm").classList.toggle("on", !!m.text);
+      if (m.text) $("confirm").querySelector(".what").textContent = m.text;
+      break;
     case "user_energy": face?.setUserEnergy?.(m.value); break;
     case "user_text":
       $("you").textContent = "«" + m.text + "»"; $("you").classList.add("on");
@@ -224,6 +256,34 @@ function hitTest() {
   if (now !== over) { over = now; shell.hit(over); document.body.classList.toggle("grab", over); }
 }
 
+// ---- running timers and reminders: countdown under the date
+let timers = [];
+function timerLeft(x) {
+  const left = Math.max(0, x.due - Date.now() / 1000);
+  if (x.kind === "reminder" || left > 3600 * 3)
+    return new Date(x.due * 1000).toLocaleString(locale(), { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  const h = Math.floor(left / 3600), m = Math.floor(left % 3600 / 60), sec = Math.floor(left % 60);
+  return `${h ? h + ":" + String(m).padStart(2, "0") : m}:${String(sec).padStart(2, "0")}`;
+}
+// the list is built only when the timers change; every second only the numbers do
+function drawTimers() {
+  const box = $("timers"), ids = timers.map(x => x.id).join(",");
+  if (box.dataset.ids !== ids) {
+    box.dataset.ids = ids;
+    box.innerHTML = timers.map(x => `<div class="timer ${x.kind}" data-id="${x.id}"><span class="lbl">${
+      esc(x.label || t(x.kind === "reminder" ? "timer.reminder" : "timer.timer"))}</span><span class="left"></span>` +
+      `<button aria-label="${esc(t("timer.cancel"))}">✕</button></div>`).join("");
+  }
+  for (const x of timers) {
+    const el = box.querySelector(`.timer[data-id="${x.id}"] .left`);
+    const v = timerLeft(x);
+    if (el && el.textContent !== v) el.textContent = v;
+  }
+}
+setInterval(drawTimers, 1000);
+$("timers").onclick = e => { const b = e.target.closest("button"); if (b) send({ type: "timer_cancel", id: b.closest(".timer").dataset.id }); };
+$("confirm").onclick = e => { const b = e.target.closest("button"); if (b) send({ type: "confirm_answer", answer: b.dataset.a }); };
+
 // right click: the same menu as the tray icon; in full screen the HUD controls show while the mouse moves
 addEventListener("contextmenu", e => { e.preventDefault(); shell?.menu?.(); });
 let ctlTimer;
@@ -246,6 +306,7 @@ shell?.on?.("cmd", c => {
   if (c.type === "set_config") send({ type: "set_config", patch: c.patch });
   if (c.type === "toggle_mute") send({ type: "mute", on: !muted });
   if (c.type === "open_input") { $("input").style.display = "block"; $("msg").focus(); }
+  if (c.type === "talk") send({ type: "listen_now" });          // the hotkey to talk without saying her name
 });
 
 connect();

@@ -20,6 +20,14 @@ Todo funciona en local: el reconocimiento de voz, la voz y el LLM (a través de 
 - **Tres modos.** A pantalla completa en el monitor que elijas, en una ventana normal o flotando sobre el escritorio. **F** alterna entre pantalla completa y ventana.
 - **Interfaz en español o inglés** (ES/EN en Ajustes o en el menú).
 - **Memoria.** Recuerda lo que le cuentas de ti y lo tiene presente cuando viene a cuento (por significado, también entre español e inglés). Aprende sola después de cada charla, o se lo pides: «recuerda que…», «olvida lo de…», «¿qué sabes de mí?».
+- **Herramientas, controladas desde fuera del modelo** (ver [docs/herramientas.md](docs/herramientas.md)):
+  - temporizadores y recordatorios que sobreviven a reinicios y aparecen en el HUD;
+  - el tiempo, cálculos, unidades y monedas;
+  - buscar en internet y leer páginas;
+  - abrir programas y webs, el volumen, qué suena y controlarlo, el estado del PC;
+  - notas.
+  Lo habitual va por frases fijas, sin IA. A la IA solo le llegan las 2–5 herramientas que vienen a cuento, y en una charla ninguna. Lo que dice que ha hecho se comprueba. Lo arriesgado pregunta antes, y «deshaz eso» deshace.
+- **General**: iniciar con Windows, iniciar minimizado, aparecer cuando habla, atajos para mostrarla y para hablarle sin decir su nombre.
 - **La conversación sigue tras reiniciar.** Tras unas horas sin hablar empieza un tema nuevo, pero los recuerdos se quedan.
 - **Ajustes**: avatar (nombre, historia y personalidad), pantalla, voz, escucha, cerebro, memoria (ver, buscar, editar y borrar recuerdos) y actividad.
 

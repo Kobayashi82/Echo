@@ -69,8 +69,17 @@ class LLM:
                     if data == "[DONE]":
                         break
                     try:
-                        delta = json.loads(data)["choices"][0]["delta"]
-                    except (ValueError, KeyError, IndexError):
+                        chunk = json.loads(data)
+                    except ValueError:
+                        continue
+                    if chunk.get("timings"):
+                        tm = chunk["timings"]
+                        LOG.info("llm: read %s tokens in %.0f ms (%s cached), wrote %s in %.0f ms%s",
+                                 tm.get("prompt_n"), tm.get("prompt_ms", 0), tm.get("cache_n", "?"), tm.get("predicted_n"),
+                                 tm.get("predicted_ms", 0), " with tools" if tools else "")
+                    try:
+                        delta = chunk["choices"][0]["delta"]
+                    except (KeyError, IndexError):
                         continue
                     if delta.get("content"):
                         yield {"text": delta["content"]}

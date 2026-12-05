@@ -260,39 +260,42 @@ def _weather(args, ctx):
 
 
 # ======================================================================= internet
+AD_RX = re.compile(r"bing\.com/aclick|/aclk\?|doubleclick\.net|googleadservices|r\.search\.yahoo\.com/cbclk|/y\.js\?ad_", re.I)
+SEARCH_BACKENDS = ["yahoo", "bing", "auto"]      # through ddgs, in this order (some engines turn programs away some days)
+
+
 def _web_search(args, ctx):
-    """A search with a service that welcomes programs (Ajustes › Herramientas › Buscar en internet):
-    SearXNG (your own, JSON API), Brave Search API (key), or Wikipedia's API (always there, no account)."""
-    tc = ctx.cfg.get("tools", {})
+    """Web search through the ddgs library (it asks the engines' result pages directly; nothing stays running), with
+    Wikipedia's official API as the fallback when no engine answers. Ads left out."""
     lang = "es" if ctx.cfg["voice"].get("language", "en") == "es" or ctx.cfg["ui"].get("language") == "es" else "en"
+    region = "es-es" if lang == "es" else "us-en"
     q = args["query"]
     results, used, errors = [], "", []
-    for provider in (tc.get("search", "wikipedia"), "wikipedia"):
-        try:
-            if provider == "searxng" and tc.get("searxng_url"):
-                r = httpx.get(tc["searxng_url"].rstrip("/") + "/search", params={"q": q, "format": "json", "language": lang},
-                              headers=BOT_UA, timeout=15)
-                r.raise_for_status()
-                results = [(x.get("title", ""), x.get("url", ""), x.get("content", "")) for x in r.json().get("results", [])[:6]]
-            elif provider == "brave" and tc.get("brave_key"):
-                r = httpx.get("https://api.search.brave.com/res/v1/web/search", params={"q": q, "count": 6},
-                              headers={"Accept": "application/json", "X-Subscription-Token": tc["brave_key"]}, timeout=15)
-                r.raise_for_status()
-                results = [(x.get("title", ""), x.get("url", ""), re.sub(r"<[^>]+>", "", x.get("description", "")))
-                           for x in r.json().get("web", {}).get("results", [])[:6]]
-            elif provider == "wikipedia":
-                results = _wikipedia_search(q, lang) or _wikipedia_search(q, "en" if lang == "es" else "es")
-        except Exception as e:
-            errors.append(f"{provider}: {e}")
-            continue
-        if results:
-            used = provider
-            break
+    try:
+        from ddgs import DDGS
+        for backend in SEARCH_BACKENDS:
+            try:
+                found = DDGS(timeout=6).text(q, region=region, max_results=8, backend=backend)
+            except Exception as e:
+                errors.append(f"{backend}: {str(e)[:60]}")
+                continue
+            results = [(r.get("title", ""), r.get("href", ""), r.get("body", "")) for r in found if not AD_RX.search(r.get("href", ""))][:6]
+            if results:
+                used = backend
+                break
+    except ImportError:
+        errors.append("ddgs not installed")
     if not results:
-        return fail("No results" + (f" ({'; '.join(errors)})" if errors else "") + ".")
-    note = " (only Wikipedia is set up as a search service)" if used == "wikipedia" and tc.get("search", "wikipedia") == "wikipedia" else ""
+        try:
+            results = _wikipedia_search(q, lang) or _wikipedia_search(q, "en" if lang == "es" else "es")
+            used = "wikipedia"
+        except Exception as e:
+            errors.append(f"wikipedia: {e}")
+    if not results:
+        LOG.info("web_search: nothing (%s)", "; ".join(errors))
+        return fail("No results.")
     lines = [f"- {t} — {u}\n  {c[:300]}" for t, u, c in results]
-    return ok(f"Results from {used}{note}; answer from the snippets if they are enough, else read_page one link:\n" + "\n".join(lines))
+    return ok(f"Results ({used}); answer from the snippets if they are enough, else read_page one link:\n" + "\n".join(lines))
 
 
 def _wikipedia_search(q: str, lang: str) -> list[tuple[str, str, str]]:

@@ -15,6 +15,25 @@
 
 <main id="pages">
 
+<section data-page="general" data-title="nav.general" data-icon="general">
+  <h1 data-i18n="nav.general"></h1>
+  <p class="lead" data-i18n="general.lead"></p>
+  <div class="card">
+    <div class="field row"><span><span data-i18n="general.autostart"></span><small data-i18n="general.autostart.hint"></small></span><button class="toggle" data-key="app.autostart"></button></div>
+    <div class="field row"><span><span data-i18n="general.hidden"></span><small data-i18n="general.hidden.hint"></small></span><button class="toggle" data-key="app.start_hidden"></button></div>
+    <div class="field row"><span><span data-i18n="general.showspeak"></span><small data-i18n="general.showspeak.hint"></small></span><button class="toggle" data-key="app.show_on_speak"></button></div>
+    <div class="field row"><span><span data-i18n="general.close"></span><small data-i18n="general.close.hint"></small></span><button class="toggle" data-key="app.close_to_tray"></button></div>
+  </div>
+  <div class="card">
+    <h2 data-i18n="general.keys"></h2>
+    <div class="field row"><span><span data-i18n="general.key.toggle"></span><small data-i18n="general.key.toggle.hint"></small></span>
+      <button class="hotkey" data-key="app.hotkey_toggle"></button></div>
+    <div class="field row"><span><span data-i18n="general.key.talk"></span><small data-i18n="general.key.talk.hint"></small></span>
+      <button class="hotkey" data-key="app.hotkey_talk"></button></div>
+    <small class="hint" data-i18n="general.keys.hint"></small>
+  </div>
+</section>
+
 <section data-page="avatar" data-title="nav.avatar" data-icon="avatar">
   <h1 data-i18n="nav.avatar"></h1>
   <p class="lead" data-i18n="avatar.lead"></p>
@@ -148,6 +167,21 @@
     <label class="field"><span data-i18n="brain.newtopic"></span><div class="range"><input type="range" data-key="llm.new_topic_hours" min="1" max="48" step="1"><output data-format="h"></output></div>
       <small data-i18n="brain.newtopic.hint"></small></label>
     <div class="actions"><button class="btn" id="forget" data-i18n="brain.forget"></button></div>
+  </div>
+</section>
+
+<section data-page="tools" data-title="nav.tools" data-icon="tools">
+  <h1 data-i18n="nav.tools"></h1>
+  <p class="lead" data-i18n="tools.lead"></p>
+  <div class="card">
+    <div class="field row"><span><span data-i18n="tools.enabled"></span><small data-i18n="tools.enabled.hint"></small></span><button class="toggle" data-key="tools.enabled"></button></div>
+    <label class="field" data-when="tools.enabled=true"><span data-i18n="tools.location"></span><input type="text" data-key="tools.location" data-i18n-ph="tools.location.ph" spellcheck="false">
+      <small data-i18n="tools.location.hint"></small></label>
+  </div>
+  <p class="note" data-i18n="tools.note"></p>
+  <div class="card" data-when="tools.enabled=true">
+    <div class="list-head"><input type="text" id="tool-search" data-i18n-ph="tools.search" spellcheck="false"><span id="tool-count"></span></div>
+    <div id="tool-list"></div>
   </div>
 </section>
 

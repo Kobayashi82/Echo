@@ -1,6 +1,6 @@
 // Echo app: the avatar's screen. Full screen on a chosen monitor, or floating over the desktop.
 // Starts the core (Python) if it isn't running, and stops it on exit.
-const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, protocol, net } = require("electron");
+const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, protocol, net, globalShortcut } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const netMod = require("net");
@@ -23,6 +23,24 @@ let win, settingsWin, tray, core, display, state, quitting = false;
 const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return d; } };
 const DISPLAY_DEFAULT = { face: "screen", mode: "screen", monitor: 1, desktop_size: 520 };
 function loadDisplay() { return { ...DISPLAY_DEFAULT, ...(readJson(CONFIG, {}).display || {}) }; }
+// Ajustes › General (config «app»): how the program itself behaves
+const APP_DEFAULT = { autostart: false, start_hidden: false, show_on_speak: true, close_to_tray: true,
+                      hotkey_toggle: "Ctrl+Alt+E", hotkey_talk: "Ctrl+Alt+Space" };
+let appCfg = { ...APP_DEFAULT, ...(readJson(CONFIG, {}).app || {}) };
+let startHidden = appCfg.start_hidden || process.argv.includes("--hidden");
+
+function applyAppSettings() {
+  // start with Windows: Electron with this app folder (as Echo.vbs does), hidden if so chosen
+  app.setLoginItemSettings({ openAtLogin: !!appCfg.autostart, path: process.execPath, args: [path.resolve(__dirname), "--autostart"] });
+  globalShortcut.unregisterAll();
+  const bind = (keys, fn) => {
+    if (!keys) return;
+    try { if (!globalShortcut.register(keys, fn)) console.log("[hotkey] taken by another program:", keys); }
+    catch (e) { console.log("[hotkey] not valid:", keys, e.message); }
+  };
+  bind(appCfg.hotkey_toggle, toggleWin);
+  bind(appCfg.hotkey_talk, () => { sendPage({ type: "talk" }); });
+}
 function saveState() {
   if (win && !win.isDestroyed() && display.mode === "desktop") state.desktopBounds = win.getBounds();
   if (win && !win.isDestroyed() && display.mode === "window" && !win.isMaximized() && !win.isMinimized()) state.windowBounds = win.getBounds();
@@ -69,7 +87,7 @@ function createWindow() {
   const displays = screen.getAllDisplays();
   if (display.mode === "screen") {
     const d = displays[Math.min(display.monitor, displays.length - 1)] || screen.getPrimaryDisplay();
-    win = new BrowserWindow({ ...d.bounds, frame: false, backgroundColor: "#04070d", title: "Echo", autoHideMenuBar: true, webPreferences: webPrefs });
+    win = new BrowserWindow({ ...d.bounds, show: !startHidden, frame: false, backgroundColor: "#04070d", title: "Echo", autoHideMenuBar: true, webPreferences: webPrefs });
     win.setBounds(d.bounds);
     win.setFullScreen(true);
   } else if (display.mode === "window") {
@@ -79,7 +97,7 @@ function createWindow() {
     const b = state.windowBounds && displays.some(x => contains(x.workArea, state.windowBounds))
       ? state.windowBounds : { width: w, height: h, x: Math.round(wa.x + (wa.width - w) / 2), y: Math.round(wa.y + (wa.height - h) / 2) };
     win = new BrowserWindow({
-      ...b, minWidth: 640, minHeight: 400, title: "Echo", backgroundColor: "#04070d", autoHideMenuBar: true,
+      ...b, show: !startHidden, minWidth: 640, minHeight: 400, title: "Echo", backgroundColor: "#04070d", autoHideMenuBar: true,
       titleBarStyle: "hidden", titleBarOverlay: { color: "#00000000", symbolColor: "#7fdcff", height: 36 }, webPreferences: webPrefs,
     });
     if (state.windowMaximized) win.maximize();
@@ -88,14 +106,17 @@ function createWindow() {
     const wa = screen.getPrimaryDisplay().workArea, size = display.desktop_size;
     const b = state.desktopBounds || { width: size, height: size, x: wa.x + wa.width - size - 40, y: wa.y + wa.height - size };
     win = new BrowserWindow({
-      ...b, transparent: true, frame: false, resizable: false, hasShadow: false, alwaysOnTop: true, skipTaskbar: true,
+      ...b, show: !startHidden, transparent: true, frame: false, resizable: false, hasShadow: false, alwaysOnTop: true, skipTaskbar: true,
       backgroundColor: "#00000000", title: "Echo", webPreferences: webPrefs,
     });
     win.setAlwaysOnTop(true, "screen-saver");
     win.setIgnoreMouseEvents(true, { forward: true });
     win.on("moved", saveState);
   }
+  startHidden = false;
   win.loadURL(pageUrl());
+  // closing the window keeps Echo in the tray (or quits, if so chosen)
+  win.on("close", e => { if (!quitting && appCfg.close_to_tray) { e.preventDefault(); win.hide(); } else if (!quitting) app.quit(); });
   win.webContents.on("console-message", e => { if (e.level === "error") console.log("[page]", e.message); });
   win.on("closed", () => { win = null; });
 }
@@ -193,8 +214,13 @@ ipcMain.on("toggle-mode", () => setCfg({ display: { mode: display.mode === "scre
 ipcMain.on("config", (_e, cfg) => {
   if (cfg?.display) display = { ...display, face: cfg.display.face };
   if (cfg?.ui?.language) uiLang = cfg.ui.language;
+  const next = { ...APP_DEFAULT, ...(cfg?.app || {}) };
+  if (JSON.stringify(next) !== JSON.stringify(appCfg)) { appCfg = next; applyAppSettings(); }
   refreshTray();
 });
+// she starts talking while hidden: show her (without taking the focus from what you are doing)
+ipcMain.on("speaking", () => { if (appCfg.show_on_speak && win && !win.isDestroyed() && !win.isVisible()) win.showInactive(); });
+ipcMain.on("hotkeys-pause", (_e, on) => { if (on) globalShortcut.unregisterAll(); else applyAppSettings(); });
 
 app.whenReady().then(async () => {
   protocol.handle("echo", req => {
@@ -211,6 +237,7 @@ app.whenReady().then(async () => {
   tray.setToolTip("Echo");
   tray.on("click", toggleWin);
   refreshTray();
+  applyAppSettings();
   // global cursor for the desktop mode's click-through
   setInterval(() => {
     if (!win || win.isDestroyed() || display.mode !== "desktop") return;
@@ -220,6 +247,7 @@ app.whenReady().then(async () => {
 });
 app.on("second-instance", () => { win?.show(); win?.focus(); });
 app.on("window-all-closed", () => {});           // lives in the tray
+app.on("will-quit", () => globalShortcut.unregisterAll());
 app.on("before-quit", async e => {
   if (quitting) return;
   quitting = true; e.preventDefault();

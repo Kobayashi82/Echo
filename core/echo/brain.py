@@ -33,6 +33,7 @@ class Brain:
         self._learning: asyncio.Task | None = None
         self._to_learn: list[tuple[str, str]] = []        # exchanges waiting for a quiet moment to learn from
         self._context = ""                                  # what changes every turn, on the last user message
+        self._event: str | None = None                      # what she must tell by herself (a timer went off)
         self._load_conversation()
 
     @property
@@ -78,8 +79,9 @@ class Brain:
             if rule:
                 notes.append(rule)
             self.add("user", said)
-        if note:
+        if note and said:
             notes.append(note)
+        self._event = note if not said else None
         recalled = []
         if said and self.cfg["memory"].get("enabled", True):
             try:
@@ -106,7 +108,8 @@ class Brain:
         window = self._window(keep) if keep >= 10 else self._last(keep)
         msgs += [{"role": m["role"], "content": m["content"]} for m in window]
         if event or not msgs[-1]["role"] == "user":
-            msgs.append({"role": "user", "content": self._context})
+            # something happened (a timer went off): not the user talking, her program asking her to say it now
+            msgs.append({"role": "user", "content": self._context + "\n(This is not the user: your program.) " + (self._event or "")})
         else:
             msgs[-1] = {"role": "user", "content": self._context + "\n" + msgs[-1]["content"]}
         return msgs
