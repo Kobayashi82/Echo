@@ -48,6 +48,62 @@ class LLM:
                     if delta.get("content"):
                         yield delta["content"]
 
+    async def events(self, messages: list[dict], tools: list[dict] | None = None, **opts):
+        """Streams a turn that may call tools: yields {"text": piece} as it is written, then, if the model called
+        tools, one {"tool_calls": [{"id", "name", "arguments"}]} at the end."""
+        c = self.cfg
+        body = {"model": c["model"], "messages": messages, "stream": True,
+                "temperature": opts.get("temperature", c["temperature"]), "max_tokens": opts.get("max_tokens", c["max_tokens"])}
+        if tools:
+            body["tools"] = tools
+        await self.ensure()
+        calls: dict[int, dict] = {}
+        async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=5)) as cli:
+            async with cli.stream("POST", self._url("/chat/completions"), json=body) as r:
+                if r.status_code >= 400:
+                    raise RuntimeError(f"LLM {r.status_code}: {(await r.aread()).decode(errors='replace')[:300]}")
+                async for line in r.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    try:
+                        delta = json.loads(data)["choices"][0]["delta"]
+                    except (ValueError, KeyError, IndexError):
+                        continue
+                    if delta.get("content"):
+                        yield {"text": delta["content"]}
+                    for tc in delta.get("tool_calls") or []:
+                        slot = calls.setdefault(tc.get("index", 0), {"id": "", "name": "", "arguments": ""})
+                        slot["id"] = tc.get("id") or slot["id"]
+                        fn = tc.get("function") or {}
+                        slot["name"] += fn.get("name") or ""
+                        slot["arguments"] += fn.get("arguments") or ""
+        if calls:
+            yield {"tool_calls": [dict(v, id=v["id"] or f"call_{i}") for i, v in sorted(calls.items())]}
+
+    async def choose(self, messages: list[dict], letters: str) -> str | None:
+        """One letter out of `letters` (the most likely of them), for the quick decisions; None if it can't tell."""
+        c = self.cfg
+        body = {"model": c["model"], "messages": messages, "stream": False, "temperature": 0, "max_tokens": 1,
+                "logprobs": True, "top_logprobs": 10}
+        await self.ensure()
+        async with httpx.AsyncClient(timeout=httpx.Timeout(20, connect=5)) as cli:
+            r = await cli.post(self._url("/chat/completions"), json=body)
+            r.raise_for_status()
+            ch = r.json()["choices"][0]
+        try:
+            tops = ch["logprobs"]["content"][0]["top_logprobs"]
+            for t in sorted(tops, key=lambda x: -x["logprob"]):
+                tok = t["token"].strip().upper()
+                if len(tok) == 1 and tok in letters:
+                    return tok
+        except (KeyError, IndexError, TypeError):
+            pass
+        tok = (ch["message"].get("content") or "").strip().upper()[:1]
+        return tok if tok and tok in letters else None
+
     async def complete(self, messages: list[dict], temperature: float = 0.1, max_tokens: int = 200, timeout: float = 30) -> str:
         c = self.cfg
         body = {"model": c["model"], "messages": messages, "stream": False, "temperature": temperature, "max_tokens": max_tokens}

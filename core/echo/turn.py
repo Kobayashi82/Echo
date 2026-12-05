@@ -1,0 +1,324 @@
+"""One turn of Echo's mind (docs/herramientas.md): fixed phrase → or the AI, with tools only when they are needed.
+
+    1. A fixed phrase (quick.py) runs its tool at once; she then says it in her own words (no tools offered).
+    2. Otherwise the tools whose example phrases are close to what you said are candidates (chooser.py). None → chat.
+    3. With candidates, two things start together on the model's two slots: the chat answer (held back, not spoken yet)
+       and a one-letter decision «does one of these fit?». No → the held chat goes on: zero extra wait. Yes → the chat is
+       dropped before a word is said and a tool turn runs, with a short context and only the candidates.
+    4. A tool turn: at most 3 rounds and 3 calls, then she must answer. The program runs the tools (runtime.py).
+    5. Every sentence is checked before it is said: one claiming an action no tool did is not said (claims.py).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import re
+import time
+
+
+from . import claims, quick
+from . import config as cfgmod
+
+LOG = logging.getLogger("echo")
+TAG_RE = re.compile(r"\[(\w+)\]")
+END_RE = re.compile(r"([.!?…]+[\"')\]]*)(\s+|$)")
+SOFT_RE = re.compile(r"([,;:—])\s+")
+EMOTIONS = ["neutral", "happy", "excited", "sad", "angry", "surprised", "thinking", "doubtful", "teasing", "tender"]
+MAX_ROUNDS, MAX_CALLS = 3, 3
+TOOL_HISTORY = 6        # messages of history a tool turn sees (short: fast to read)
+
+TOOL_RULES = """
+Now you have tools. When the user asks you to do or look something up that one of them does, call it: don't describe
+what you would do, and don't answer from memory what a tool can check (the time, sums, the weather, what's playing).
+Call tools without writing anything before. After their results, answer in one or two short spoken sentences.
+Never say you did something unless a tool result says it worked; if it failed, say so plainly.
+If no tool fits, answer normally."""
+
+
+class Turn:
+    def __init__(self, core, text: str, tid: int, t0: float, lat: dict, source: str = "voice", event: str | None = None):
+        self.core, self.text, self.tid, self.t0, self.lat = core, text, tid, t0, lat
+        self.source, self.event = source, event
+        self.brain, self.box = core.brain, core.toolbox
+        self.q: asyncio.Queue = asyncio.Queue()
+        self.reply: list[str] = []
+        self.emotion = "neutral"
+        self.dropped = False            # a sentence claiming an undone action was not said
+        self.acted = False              # a tool ran in this turn (its answer ends without an empty question)
+        self.question: tuple | None = None
+
+    @property
+    def lang(self) -> str:
+        return self.core.cfg["voice"].get("language", "en")
+
+    # ================================================================== the turn
+    async def run(self):
+        core = self.core
+        self.box.start_turn()
+        speaker = asyncio.create_task(core._speak_worker(self.q, self.tid, self.t0, self.lat))
+        try:
+            if self.event:
+                msgs = await self.brain.prepare(None, note=self.event)
+                await self._chat(msgs)
+            else:
+                handled, note = await self._quick()
+                if handled == "silent":
+                    await self.q.put(None)
+                    await speaker
+                    return
+                if handled == "repeat":
+                    await self._repeat()
+                else:
+                    msgs = await self.brain.prepare(self.text, note=note)
+                    self.acted = handled == "tool"
+                    if handled:
+                        await self._chat(msgs)             # the tool already ran: she just says it
+                    else:
+                        await self._chat_or_tools(msgs)
+            if self.question is not None:
+                LOG.info("reply: question at the end dropped: %r", self.question[1])
+                self.question = None
+            if not self.reply and self.acted:
+                emo, line = self._tags(NOTHING.get(self.lang, NOTHING["en"]), "doubtful")
+                await self._say_now(emo, line)
+            if self.dropped:
+                emo, honest = self._tags(claims.HONEST.get(self.lang, claims.HONEST["en"]), "doubtful")
+                await self._say_now(emo, honest)
+            await self.q.put(None)
+            await speaker
+            core.spoken = []
+            if self.reply and handled_ok(self):
+                self.brain.finish(self.text or "", " ".join(self.reply), event=bool(self.event))
+            LOG.info("reply: %s", " ".join(self.reply))
+            LOG.info("latency %s", self.lat)
+            await core.send({"type": "latency", **self.lat})
+        except asyncio.CancelledError:
+            speaker.cancel()
+            raise
+        except Exception:
+            speaker.cancel()
+            raise
+        finally:
+            self.box.end_turn()
+
+    # ================================================================== 1. fixed phrases
+    async def _quick(self) -> tuple[str | None, str | None]:
+        """(how it was handled, note for her) — handled: None (to the AI), "tool", "repeat", "silent"."""
+        q = quick.match(self.text, [self.core.cfg["avatar"]["name"]])
+        if q is None:
+            return None, None
+        LOG.info("fixed phrase: %s", q)
+        run = self.box.run
+        r = None
+        if q.kind == "time":
+            return "tool", "[The user asks the date or time: tell it, briefly.]"
+        if q.kind == "timer":
+            r = await run("set_timer", {"seconds": q.seconds, "label": q.text or ""}, via="rule")
+        elif q.kind == "cancelTimer":
+            r = await run("cancel_timer", {"which": q.text or ""}, via="rule")
+        elif q.kind == "note":
+            r = await run("add_note", {"text": q.text}, via="rule")
+        elif q.kind == "undo":
+            undone = await self.box.undo()
+            return "tool", f"[Done by your program: {undone} Confirm it briefly.]" if undone else \
+                "[The user asked to undo, but there is nothing recent to undo. Say so briefly.]"
+        elif q.kind == "repeat":
+            return "repeat", None
+        elif q.kind == "cancel":
+            return "silent", None
+        elif q.kind == "whatsPlaying":
+            r = await run("now_playing", {}, via="rule")
+        elif q.kind.startswith("weather"):
+            day = {"weather": "today", "weatherTomorrow": "tomorrow", "weatherWeek": "week"}[q.kind]
+            r = await run("weather", {"place": q.text or "", "day": day}, via="rule")
+        elif q.kind in ("openApp", "openWeb"):
+            r = await run("open_app", {"name": q.text}, via="rule")
+            if r.startswith("Error"):
+                r = await run("open_website", {"site": q.text}, via="rule")
+        if r is None:
+            return None, None
+        return "tool", f"[Your program just did this for the user: {r} Tell the user in a short sentence, in your own words.]"
+
+    async def _repeat(self):
+        last = next((m["content"] for m in reversed(self.brain.history) if m["role"] == "assistant"), "")
+        for sent in split_sentences(last):
+            emo, s = self._tags(sent, self.emotion)
+            if s:
+                await self.q.put((emo, s))
+        self.reply = []
+
+    # ================================================================== 2-3. chat, or tools
+    async def _chat_or_tools(self, msgs: list[dict]):
+        loop = asyncio.get_running_loop()
+        candidates = await loop.run_in_executor(self.core.cpu_pool, self.box.choose, self.text)
+        if not candidates:
+            await self._chat(msgs)
+            return
+        # Is a tool wanted? Beyond doubt by meaning (its example almost said): yes, no question. Otherwise the model
+        # answers one letter (~0.5 s alone; run alongside the chat it slowed both down on the one GPU).
+        if self.box.chooser.clear():
+            letter = "A"
+            LOG.info("tools: beyond doubt -> %s", candidates[0].name)
+        else:
+            letter = None
+            try:
+                letter = await self._decide(candidates)
+            except Exception as e:
+                LOG.warning("tools: decision failed (%s): chat", e)
+            LOG.info("tools: decision %s -> %s", letter, "chat" if letter in (None, "Z") else candidates["ABCDEFGH".index(letter)].name)
+        if letter in (None, "Z"):
+            await self._chat(msgs)
+            return
+        # the chosen one first, then the other candidates (several things in one order)
+        i = "ABCDEFGH".index(letter)
+        order = [candidates[i]] + [t for k, t in enumerate(candidates) if k != i]
+        await self._tools(order)
+
+    async def _decide(self, candidates) -> str | None:
+        letters = "ABCDEFGH"[:len(candidates)] + "Z"
+        last = next((m["content"] for m in reversed(self.brain.history[:-1]) if m["role"] == "assistant"), "")
+        options = "\n".join(f"{letters[i]}) {t.name}: {t.description}" for i, t in enumerate(candidates))
+        prompt = [{"role": "system", "content": "You route the requests of a voice assistant to its tools. Answer with one letter."},
+                  {"role": "user", "content": (f"Its last answer: «{last[-300:]}»\n" if last else "") +
+                   f"The user now says: «{self.text}»\n\nDoes the user want one of these done now?\n{options}\n"
+                   f"Z) none: conversation, an opinion, a story, a question it can answer itself, or nothing fits\nLetter:"}]
+        t = time.perf_counter()
+        letter = await self.brain.llm.choose(prompt, letters)
+        self.lat["decide_ms"] = round(1000 * (time.perf_counter() - t))
+        return letter
+
+    async def _tools(self, at_hand):
+        """The tool turn: short context, only the tools at hand, at most MAX_ROUNDS rounds and MAX_CALLS calls."""
+        system = cfgmod.system_prompt(self.core.cfg) + "\n" + TOOL_RULES
+        full = self.brain.prepare_messages(self.text, keep=TOOL_HISTORY)
+        msgs = [{"role": "system", "content": system}] + full[1:]
+        calls = 0
+        self.acted = True
+        for rnd in range(MAX_ROUNDS + 1):
+            schemas = self.box.schemas(at_hand) if rnd < MAX_ROUNDS and calls < MAX_CALLS else None
+            text, tool_calls = await self._stream(msgs, schemas, self._say)
+            if not tool_calls:
+                return
+            msgs.append({"role": "assistant", "content": text or "",
+                         "tool_calls": [{"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": c["arguments"]}}
+                                        for c in tool_calls]})
+            for c in tool_calls:
+                if c["name"] == "find_tools":
+                    try:
+                        query = json.loads(c["arguments"] or "{}").get("query", "")
+                    except ValueError:
+                        query = ""
+                    found = await asyncio.get_running_loop().run_in_executor(self.core.cpu_pool, self.box.find, query, at_hand)
+                    at_hand = at_hand + found
+                    result = ("Now available: " + ", ".join(t.name for t in found)) if found else "No tool does that: say so plainly."
+                elif calls >= MAX_CALLS:
+                    result = "Not done: too many actions in one order. Tell the user what was done and what wasn't."
+                else:
+                    calls += 1
+                    result = await self.box.run(c["name"], c["arguments"])
+                msgs.append({"role": "tool", "tool_call_id": c["id"], "content": result})
+
+    # ================================================================== streaming → sentences → voice
+    async def _stream(self, msgs, tools, say) -> tuple[str, list | None]:
+        """Streams the model; complete sentences go to `say` as they come. Tool calls written as text are understood."""
+        buf, whole, first, calls = "", "", True, None
+        held_text = False
+        async for ev in self.brain.llm.events(msgs, tools):
+            if "tool_calls" in ev:
+                calls = ev["tool_calls"]
+                continue
+            piece = ev["text"]
+            if "first_token_ms" not in self.lat:
+                self.lat["first_token_ms"] = round(1000 * (time.perf_counter() - self.t0))
+                await self.core.send({"type": "note", "key": None})
+            whole += piece
+            if held_text:
+                continue
+            buf += piece
+            mark = TEXT_CALL.search(buf)
+            if mark or PARTIAL_CALL.search(buf):
+                if mark:                            # «<tool_call><function=…»: Bonsai writing a call as text
+                    held_text = True
+                    buf = buf[:mark.start()]
+                else:
+                    continue                        # maybe the start of one: wait for more before saying it
+            while True:
+                m = END_RE.search(buf)
+                if not m and first and len(buf) > 40:
+                    m = SOFT_RE.search(buf, 25)       # the first audio out sooner
+                if not m:
+                    break
+                sent, buf = buf[: m.end()].strip(), buf[m.end():]
+                emo, sent = self._tags(sent, self.emotion)
+                if sent:
+                    await say(emo, sent)
+                    first = False
+        if held_text:
+            text_calls = parse_text_calls(whole)
+            LOG.info("tools: calls written as text: %s", text_calls)
+            if tools:
+                calls = (calls or []) + text_calls
+        emo, rest = self._tags(buf, self.emotion)
+        if rest.strip():
+            await say(emo, rest.strip())
+        return whole, calls
+
+    def _tags(self, s: str, emotion: str) -> tuple[str, str]:
+        from .server import clean_text
+        for t in TAG_RE.findall(s):
+            if t.lower() in EMOTIONS:
+                emotion = t.lower()
+        self.emotion = emotion
+        return emotion, clean_text(TAG_RE.sub("", s))
+
+    async def _say(self, emo: str, sent: str):
+        """A sentence to her voice, unless it claims an action no tool did in this turn. After an action, a question
+        is held back: said only if something follows it (an empty «¿algo más?» at the end makes her wait for nothing)."""
+        if self.question is not None:
+            q, self.question = self.question, None
+            await self._say_now(*q)
+        if self.acted and sent.rstrip().endswith("?"):
+            self.question = (emo, sent)
+            return
+        if CLOSER.search(sent):
+            LOG.info("reply: empty closer dropped: %r", sent)
+            return
+        await self._say_now(emo, sent)
+
+    async def _say_now(self, emo: str, sent: str):
+        worked = {self.box.get(d.tool).kind if self.box.get(d.tool) else "" for d in self.box.turn_done if d.ok}
+        if claims.unfounded(sent, worked):
+            LOG.info("claims: not said (no tool did it): %r", sent)
+            self.dropped = True
+            return
+        self.reply.append(f"[{emo}] {sent}")
+        await self.q.put((emo, sent))
+
+    async def _chat(self, msgs):
+        await self._stream(msgs, None, self._say)
+
+
+NOTHING = {"en": "[doubtful] Sorry, I couldn't get that done this time.", "es": "[doubtful] Perdona, esta vez no he podido conseguirlo."}
+TEXT_CALL = re.compile(r"<\s*(tool_call|function\s*=)", re.I)
+PARTIAL_CALL = re.compile(r"<\s*(t(o(o(l(_(c(a(l(l)?)?)?)?)?)?)?)?|f(u(n(c(t(i(o(n)?)?)?)?)?)?)?)?\s*$", re.I)
+# empty offers small models end with: never said (asked aloud she would wait for an answer nobody gives)
+CLOSER = re.compile(r"(anything else|can i help|how can i help|algo m[aá]s|en qu[eé] (m[aá]s )?(te )?puedo ayudar|te puedo ayudar en algo|"
+                    r"let me know if you need|av[ií]same si necesitas)", re.I)
+
+
+def parse_text_calls(text: str) -> list[dict]:
+    """Qwen «coder» calls written as text: <function=name><parameter=x>value</parameter>… (even half closed)."""
+    out = []
+    for i, m in enumerate(re.finditer(r"<function=([\w.-]+)>(.*?)(?=</function>|<function=|$)", text, re.S)):
+        args = {k: v.strip() for k, v in re.findall(r"<parameter=([\w.-]+)>(.*?)(?=</parameter>|<parameter=|</function>|$)", m.group(2), re.S)}
+        out.append({"id": f"text_{i}", "name": m.group(1), "arguments": json.dumps(args, ensure_ascii=False)})
+    return out
+
+
+def split_sentences(text: str) -> list[str]:
+    return [s.strip() for s in re.split(r"(?<=[.!?…])\s+", text) if s.strip()]
+
+
+def handled_ok(turn) -> bool:
+    return True

@@ -38,6 +38,26 @@ def is_stop(text: str) -> bool:
     return w in STOP_WORDS
 
 
+YES = {"si", "sí", "vale", "claro", "hazlo", "adelante", "venga", "ok", "okay", "yes", "yeah", "yep", "sure", "do it", "go ahead", "por supuesto", "de acuerdo"}
+NO = {"no", "nope", "mejor no", "no lo hagas", "cancela", "don't", "dont", "nah", "para", "stop"}
+ALWAYS = ["no vuelvas a preguntar", "no me vuelvas a preguntar", "no preguntes mas", "no preguntes más", "don't ask again", "dont ask again", "never ask again"]
+
+
+def yes_no(text: str) -> str | None:
+    """The answer to «¿lo hago?»: yes, no, always (yes and don't ask again) or None (not an answer)."""
+    t = " ".join(re.findall(r"\w+", "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))))
+    if any(a.replace("á", "a") in t for a in ALWAYS):
+        return "always"
+    words = t.split()
+    if not words or len(words) > 6:
+        return None
+    if t in NO or words[0] == "no" or " ".join(words[:2]) in NO:
+        return "no"
+    if t in YES or words[0] in YES or " ".join(words[:2]) in YES:
+        return "yes"
+    return None
+
+
 # nodding along while she talks: not a reason to stop her
 BACKCHANNEL = {"vale", "si", "sí", "ya", "aja", "ajá", "mhm", "mm", "hmm", "ok", "okay", "yeah", "yes", "yep", "uh", "huh",
                "claro", "bien", "eh", "ah", "oh", "venga", "right", "sure", "cool", "nice", "wow", "jaja", "haha"}
@@ -179,6 +199,8 @@ class Core:
         self.attentive_until = 0.0         # she listens without her name until then (after being called, or replying)
         self.named_early = False           # her name was heard in the stretch you are still saying
         self.ducker = None                 # turns other programs down while she listens and talks (duck.py)
+        self.confirming: asyncio.Future | None = None   # a yes/no she asked before a risky tool
+        self.toolbox = self.timers = self.notes = None
         self.loop: asyncio.AbstractEventLoop | None = None
 
     # ---------- plumbing ----------
@@ -206,8 +228,17 @@ class Core:
         from .brain import Brain
 
         self.brain = Brain(self)
-        # the meaning model loads in the background: the first recall must not wait for it
-        asyncio.get_running_loop().run_in_executor(self.cpu_pool, self.brain.meaning.embed, ["warm up"], "query")
+        from .notes import Notes
+        from .timers import Timers
+        from .tools.runtime import Toolbox
+        self.notes = Notes(self.brain.meaning)
+        self.timers = Timers(self._timer_fired)
+        self.toolbox = Toolbox(self)
+        asyncio.create_task(self.timers.run())
+        # the meaning model and the tools' example phrases load in the background: the first turn must not wait
+        loop = asyncio.get_running_loop()
+        loop.run_in_executor(self.cpu_pool, self.brain.meaning.embed, ["warm up"], "query")
+        loop.run_in_executor(self.cpu_pool, self.toolbox.warm)
         from .listen import Listener
         from .voice import Voice
 
@@ -351,7 +382,7 @@ class Core:
 
     async def _maybe_barge_in(self):
         mode = self.cfg["mic"].get("barge_in", "smart")
-        if mode == "off":
+        if mode == "off" or self.confirming:      # she asked «¿lo hago?»: your answer is not an interruption
             return
         if mode == "name" or (self.mode != "open" and not (self.listener and self.listener.system_aec)):
             await self._barge_in_by_name()      # her own voice may leak: only her name is safe
@@ -483,6 +514,12 @@ class Core:
             yes, rest = name_anywhere(text, self.cfg["avatar"]["name"])
         self.named_early = False
         name_on_pc = name_anywhere(played, self.cfg["avatar"]["name"])[0]
+        if self.confirming and not self.confirming.done() and text and sim < 0.6:
+            answer = yes_no(rest if yes else text)
+            if answer:
+                LOG.info("confirm by voice: %r -> %s", text, answer)
+                self.confirming.set_result(answer)
+                return
         verdict, text = self._decide(text, played, sim, yes, rest, busy, name_on_pc, info)
         LOG.info("heard %r | pc %r | sim %.2f %s | state %s attentive %s | -> %s",
                  text, played, sim, info, self.state, self.attentive(), verdict)
@@ -549,65 +586,27 @@ class Core:
         self.unplayed.clear()
         self.current_text = ""
 
-    async def start_turn(self, text: str, t_user_end: float | None = None, stt_ms: int = 0, source: str = "voice"):
+    async def start_turn(self, text: str, t_user_end: float | None = None, stt_ms: int = 0, source: str = "voice",
+                         event: str | None = None):
         await self.interrupt()
         if self.brain:
             self.brain.busy()                   # no memory learning while she answers
         self.turn_t, self.turn_heard, self.turn_source = time.perf_counter(), False, source
         self.turn_id += 1
-        self.turn = asyncio.create_task(self._respond(text, self.turn_id, t_user_end or time.perf_counter(), stt_ms))
+        self.turn = asyncio.create_task(self._respond(text, self.turn_id, t_user_end or time.perf_counter(), stt_ms, event))
 
-    async def _respond(self, text: str, tid: int, t0: float, stt_ms: int):
+    async def _respond(self, text: str, tid: int, t0: float, stt_ms: int, event: str | None = None):
+        from .turn import Turn
         lat = {"stt_ms": stt_ms}
         await self.set_state("thinking")
         self.turn_said = text
         if not getattr(self, "waking", False) and await self.brain.llm.loaded() is False:
             await self.send({"type": "note", "key": "waking"})
-        q: asyncio.Queue = asyncio.Queue()
-        speaker = None
-        reply = []
         try:
-            msgs = await self.brain.prepare(text)
-            speaker = asyncio.create_task(self._speak_worker(q, tid, t0, lat))
-            buf, emotion, first = "", "neutral", True
-            async for piece in self.brain.llm.stream(msgs):
-                if "first_token_ms" not in lat:
-                    lat["first_token_ms"] = round(1000 * (time.perf_counter() - t0))
-                    await self.send({"type": "note", "key": None})
-                buf += piece
-                while True:
-                    m = END_RE.search(buf)
-                    if not m and first and len(buf) > 40:
-                        m = SOFT_RE.search(buf, 25)       # get the first audio out sooner
-                    if not m:
-                        break
-                    sent, buf = buf[: m.end()].strip(), buf[m.end():]
-                    emotion, sent = self._take_tags(sent, emotion)
-                    if sent:
-                        reply.append(f"[{emotion}] {sent}")
-                        await q.put((emotion, sent))
-                        first = False
-            emotion, rest = self._take_tags(buf, emotion)
-            if rest.strip():
-                reply.append(f"[{emotion}] {rest.strip()}")
-                await q.put((emotion, rest.strip()))
-            await q.put(None)
-            await speaker
-            self.spoken = []
-            self.brain.finish(text, " ".join(reply))
-            LOG.info("reply: %s", " ".join(reply))
-            LOG.info("latency %s", lat)
-            await self.send({"type": "latency", **lat})
-            if self.echo is not None and self.echo.g2:
-                self.cfg["mic"]["echo_gain"] = round(self.echo.g2, 5)
-                cfgmod.save(self.cfg)
+            await Turn(self, text, tid, t0, lat, self.turn_source, event).run()
         except asyncio.CancelledError:
-            if speaker:
-                speaker.cancel()
             raise
         except Exception as e:
-            if speaker:
-                speaker.cancel()
             LOG.exception("turn failed")
             await self.send({"type": "error", "text": str(e)})
             await self.set_state("idle")
@@ -677,6 +676,8 @@ class Core:
     async def handle(self, ws):
         self.clients.add(ws)
         await ws.send(json.dumps({"type": "hello", "state": self.state, "config": self.cfg}))
+        if self.timers:
+            await ws.send(json.dumps({"type": "timers", "items": self.timers.pending()}))
         if self.unplayed:          # a new window while she talks: go on from the sentence she was saying
             LOG.info("new window: sending again %d sentences", len(self.unplayed))
             for msg in list(self.unplayed.values()):
@@ -731,6 +732,23 @@ class Core:
                     self.brain.forget_conversation()
                 elif t.startswith("memory_"):
                     await self._memory_message(ws, m)
+                elif t == "confirm_answer":
+                    if self.confirming and not self.confirming.done():
+                        self.confirming.set_result(m.get("answer") if m.get("answer") in ("yes", "no", "always") else "no")
+                elif t == "undo_last":
+                    undone = await self.toolbox.undo()
+                    await self.send({"type": "memories_changed"})
+                    await ws.send(json.dumps({"type": "undone", "text": undone}))
+                elif t == "tools_list":
+                    await ws.send(json.dumps({"type": "tools", "items": self._tools_info()}))
+                elif t == "tool_test":
+                    result = await self.toolbox.run(m["name"], m.get("args", {}), via="settings")
+                    await ws.send(json.dumps({"type": "tool_result", "name": m["name"], "text": result}))
+                elif t == "timers_list":
+                    await ws.send(json.dumps({"type": "timers", "items": self.timers.pending()}))
+                elif t == "timer_cancel":
+                    self.timers.remove(m.get("id", ""))
+                    await self.send({"type": "timers", "items": self.timers.pending()})
                 elif t == "activity_list":
                     from . import store
                     await ws.send(json.dumps({"type": "activity", "items": store.read_jsonl("activity.jsonl", 300)[::-1]}))
@@ -786,6 +804,67 @@ class Core:
         await q.put((emotion, text))
         await q.put(None)
         self.turn = asyncio.create_task(self._speak_worker(q, self.turn_id, time.perf_counter(), {}, keep_attention))
+
+    # ---------- tools: asking first, timers going off, settings
+    async def confirm(self, tool, args: dict) -> str | None:
+        """Asks before a risky tool, aloud and on screen; «yes», «no», «always» (don't ask again) or None (no answer)."""
+        lang = self.cfg["voice"].get("language", "en")
+        what = f"{tool.title.get('es' if lang == 'es' else 'en')}: " + ", ".join(str(v) for v in args.values() if v not in ("", None, 0))
+        self.confirming = asyncio.get_running_loop().create_future()
+        await self.send({"type": "confirm", "text": what, "tool": tool.name})
+        question = {"es": f"¿{what}? ¿Lo hago?", "en": f"{what}. Shall I do it?"}.get(lang, f"{what}. Shall I do it?")
+        await self._say_now("thinking", question)
+        await self.set_attention(20)
+        try:
+            return await asyncio.wait_for(self.confirming, 20)
+        except asyncio.TimeoutError:
+            return None
+        finally:
+            self.confirming = None
+            await self.send({"type": "confirm", "text": None})
+
+    async def _say_now(self, emotion: str, text: str):
+        """A line in the middle of a turn (a question), waited for until it has been played."""
+        u = await asyncio.get_running_loop().run_in_executor(self.tts_pool, lambda: self._utterance(text, "calm"))
+        self.utt_seq += 1
+        uid = self.utt_seq
+        self.pending.add(uid)
+        pcm16 = (np.clip(u.pcm, -1, 1) * 32767).astype(np.int16).tobytes()
+        msg = {"type": "utterance", "id": uid, "turn": self.turn_id, "emotion": emotion, "text": shown(text),
+               "sample_rate": u.sample_rate, "visemes": u.visemes, "pcm16": base64.b64encode(pcm16).decode()}
+        self.unplayed[uid] = msg
+        await self.send(msg)
+        for _ in range(400):
+            if uid not in self.pending:
+                break
+            await asyncio.sleep(0.05)
+
+    def patch_config(self, patch: dict):
+        self.cfg = cfgmod.update(self.cfg, patch)
+        self.send_threadsafe({"type": "config", "config": self.cfg})
+
+    async def _timer_fired(self, t: dict):
+        """A timer or reminder is due: she says it in her own words (after what she is saying, if she is talking)."""
+        await self.send({"type": "timers", "items": self.timers.pending()})
+        await self.send({"type": "timer_fired", "timer": t})
+        for _ in range(240):                       # let her finish a sentence or a turn first (at most 2 min)
+            if self.state == "idle" and not self.user_speaking:
+                break
+            await asyncio.sleep(0.5)
+        from .brain import activity
+        activity("timer", "fired", text=t.get("label") or t["kind"], via="timer")
+        what = f"the {t['kind']} '{t['label']}'" if t.get("label") else f"a {t['kind']} without a label"
+        late = " It went off while Echo was closed, so it is late: say so." if t.get("late") else ""
+        note = f"[Your {t['kind']} has just gone off: {what}.{late} Tell the user now, in one short sentence.]"
+        self.turn_source = "event"
+        await self.start_turn("", source="event", event=note)
+
+    def _tools_info(self) -> list[dict]:
+        tc = self.cfg.get("tools", {})
+        off = set(tc.get("disabled", []))
+        return [{"name": t.name, "topic": t.topic, "title": t.title, "description": t.description, "examples": t.examples[:3],
+                 "risk": self.toolbox.risk(t), "default_risk": t.risk, "enabled": t.name not in off, "reads_only": t.reads_only,
+                 "params": t.params, "approved": t.name in tc.get("approved", [])} for t in self.toolbox.all()]
 
     async def _memory_message(self, ws, m: dict):
         """Ajustes › Memoria: list, add, edit, delete, clear. Every change is announced so open pages refresh."""

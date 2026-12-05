@@ -32,6 +32,7 @@ class Brain:
         self.history: list[dict] = []          # {"role", "content", "t"}
         self._learning: asyncio.Task | None = None
         self._to_learn: list[tuple[str, str]] = []        # exchanges waiting for a quiet moment to learn from
+        self._context = ""                                  # what changes every turn, on the last user message
         self._load_conversation()
 
     @property
@@ -67,31 +68,55 @@ class Brain:
         self._save_conversation()
 
     # ---------- a turn ----------
-    async def prepare(self, said: str) -> list[dict]:
-        """Fixed phrases first (they act), then the messages for the LLM: who she is, now, what she remembers."""
-        note = await self._rules(said)
-        self.add("user", said)
-        loop = asyncio.get_running_loop()
+    async def prepare(self, said: str | None, note: str | None = None) -> list[dict]:
+        """The messages for the LLM: who she is, the history, and, on the last user message only, what changes every
+        turn (time, what she remembers, notes of what was just done). Memory phrases («recuerda que…») act first.
+        said=None: an event she tells by herself (a timer going off): no user message is kept."""
+        notes = []
+        if said:
+            rule = await self._rules(said)
+            if rule:
+                notes.append(rule)
+            self.add("user", said)
+        if note:
+            notes.append(note)
         recalled = []
-        if self.cfg["memory"].get("enabled", True):
+        if said and self.cfg["memory"].get("enabled", True):
             try:
-                recalled = await loop.run_in_executor(self.core.cpu_pool, self.memory.recall, said, self.cfg["memory"].get("recall", 4))
+                recalled = await asyncio.get_running_loop().run_in_executor(
+                    self.core.cpu_pool, self.memory.recall, said, self.cfg["memory"].get("recall", 4))
             except Exception:
                 LOG.exception("memory: recall failed")
         # The system prompt and the history stay byte-identical from turn to turn, so the server reuses what it already
-        # read (its prompt cache); what changes every turn (time, memories, notes) rides on the last user message only.
+        # read (its prompt cache); what changes every turn rides on the last user message only.
+        language = cfgmod.LANGUAGES.get(self.cfg["voice"].get("language", "en"), "English")
         context = ["Now it is " + datetime.now().strftime("%A, %d %B %Y, %H:%M") + "."]
         if recalled:
             context.append("What you remember about the user (use it only if it fits, never list it): " +
                            " ".join(m["text"] for m in recalled))
             LOG.info("memory: recalled %s", [m["text"] for m in recalled])
-        if note:
-            context.append(note)
-        n = self.cfg["llm"]["history_turns"] * 2
+        context += notes
+        context.append(f"Answer in {language}, whatever language the user writes in.")     # last: it weighs most
+        self._context = "[Context: " + " ".join(context) + "]"
+        return self.prepare_messages(said, keep=self.cfg["llm"]["history_turns"] * 2, event=said is None)
+
+    def prepare_messages(self, said: str | None, keep: int, event: bool = False) -> list[dict]:
+        """System + the last `keep` messages, the context on the last user message (built by prepare())."""
         msgs = [{"role": "system", "content": cfgmod.system_prompt(self.cfg)}]
-        msgs += [{"role": m["role"], "content": m["content"]} for m in self._window(n)]
-        msgs[-1] = {"role": "user", "content": "[Context: " + " ".join(context) + "]\n" + msgs[-1]["content"]}
+        window = self._window(keep) if keep >= 10 else self._last(keep)
+        msgs += [{"role": m["role"], "content": m["content"]} for m in window]
+        if event or not msgs[-1]["role"] == "user":
+            msgs.append({"role": "user", "content": self._context})
+        else:
+            msgs[-1] = {"role": "user", "content": self._context + "\n" + msgs[-1]["content"]}
         return msgs
+
+    def _last(self, n: int) -> list[dict]:
+        """Exactly the last n messages (a tool turn: short and quick to read), starting at a user message."""
+        h = self.history[-n:]
+        while h and h[0]["role"] != "user":
+            h = h[1:]
+        return h
 
     def _window(self, n: int) -> list[dict]:
         """The last n messages, starting at a user message and moving in whole pairs, so the start of what the
@@ -113,9 +138,9 @@ class Brain:
             return True
         return False
 
-    def finish(self, said: str, reply: str, complete: bool = True):
+    def finish(self, said: str, reply: str, complete: bool = True, event: bool = False):
         self.add("assistant", reply + ("" if complete else " …"))
-        if complete and self.cfg["memory"].get("enabled", True) and self.cfg["memory"].get("learn", True):
+        if complete and not event and self.cfg["memory"].get("enabled", True) and self.cfg["memory"].get("learn", True):
             self._to_learn.append((said, reply))
             self._schedule_learning()
 

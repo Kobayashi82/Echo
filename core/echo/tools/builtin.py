@@ -1,0 +1,685 @@
+"""The tools that come with Echo. Each returns short facts in English for the model (she says them in her own words).
+
+ctx (see tools/runtime.py): ctx.cfg (live config), ctx.timers, ctx.notes, ctx.memory, ctx.meaning.
+"""
+from __future__ import annotations
+
+import ast
+import logging
+import math
+import operator
+import os
+import re
+import subprocess
+import time
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import httpx
+
+import json
+
+from . import Tool, fail, ok
+from ..timers import human_left
+
+LOG = logging.getLogger("echo")
+UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36"}
+
+
+# ======================================================================= time and reminders
+def _now(args, ctx):
+    n = datetime.now()
+    return ok(n.strftime("It is %H:%M on %A, %d %B %Y."))
+
+
+def _set_timer(args, ctx):
+    secs = float(args.get("hours", 0)) * 3600 + float(args.get("minutes", 0)) * 60 + float(args.get("seconds", 0))
+    if secs <= 0:
+        return fail("The duration must be more than zero: give hours, minutes or seconds.")
+    if secs > 7 * 86400:
+        return fail("At most a week: for later dates use set_reminder.")
+    t = ctx.timers.add(seconds=secs, label=args.get("label", ""))
+    return ok(f"Timer set for {human_left(secs)}" + (f" ({t['label']})" if t["label"] else "") + ".",
+              undo=lambda: (ctx.timers.remove(t["id"]), "The timer was removed.")[1], id=t["id"])
+
+
+def _set_reminder(args, ctx):
+    try:
+        hh, mm = map(int, re.match(r"^\s*(\d{1,2})[:.h]?(\d{2})?\s*$", args["time"]).groups(default="0"))
+    except Exception:
+        return fail("time must be like 07:30 (24 h).")
+    if args.get("date"):
+        try:
+            day = date.fromisoformat(args["date"])
+        except ValueError:
+            return fail("date must be YYYY-MM-DD.")
+    else:
+        day = date.today()
+    at = datetime.combine(day, datetime.min.time()).replace(hour=hh % 24, minute=mm)
+    if at <= datetime.now():
+        if args.get("date"):
+            return fail("That moment has already passed.")
+        at += timedelta(days=1)
+    t = ctx.timers.add(at=at.timestamp(), label=args.get("label", ""), kind="reminder")
+    return ok(f"Reminder set for {at.strftime('%A %d %B at %H:%M')}" + (f": {t['label']}" if t["label"] else "") + ".",
+              undo=lambda: (ctx.timers.remove(t["id"]), "The reminder was removed.")[1], id=t["id"])
+
+
+def _list_timers(args, ctx):
+    items = ctx.timers.pending()
+    if not items:
+        return ok("There are no timers or reminders pending.")
+    now = time.time()
+    lines = [f"- {t['kind']} '{t['label'] or 'no label'}': in {human_left(t['due'] - now)} "
+             f"({datetime.fromtimestamp(t['due']).strftime('%a %H:%M')})" for t in items]
+    return ok("Pending:\n" + "\n".join(lines))
+
+
+def _cancel_timer(args, ctx):
+    found = ctx.timers.find(args.get("which") or None)
+    if not found:
+        return fail("No timer or reminder matches that." if ctx.timers.pending() else "There are no timers to cancel.")
+    if len(found) > 1 and not args.get("which"):
+        return fail("There are several: say which (" + ", ".join(t["label"] or t["kind"] for t in found) + ").")
+    for t in found:
+        ctx.timers.remove(t["id"])
+    return ok(f"Cancelled: {', '.join(t['label'] or t['kind'] for t in found)}.",
+              undo=lambda: ([ctx.timers.restore(t) for t in found], "Put back.")[1])
+
+
+def _dates(args, ctx):
+    op = args["operation"]
+    try:
+        d1 = date.fromisoformat(args["date"]) if args.get("date") else date.today()
+        d2 = date.fromisoformat(args["date2"]) if args.get("date2") else date.today()
+    except ValueError:
+        return fail("Dates must be YYYY-MM-DD.")
+    if op == "days_until":
+        n = (d1 - date.today()).days
+        return ok(f"{n} days from today until {d1.isoformat()} ({d1.strftime('%A')}).")
+    if op == "days_between":
+        return ok(f"{abs((d2 - d1).days)} days between {d1} and {d2}.")
+    if op == "add_days":
+        r = d1 + timedelta(days=int(args.get("days", 0)))
+        return ok(f"{d1} plus {args.get('days', 0)} days is {r.isoformat()}, a {r.strftime('%A')}.")
+    if op == "weekday":
+        return ok(f"{d1.isoformat()} is a {d1.strftime('%A')}.")
+    return fail("Unknown operation.")
+
+
+# ======================================================================= calculation and conversion
+_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow,
+        ast.Mod: operator.mod, ast.FloorDiv: operator.floordiv, ast.USub: operator.neg, ast.UAdd: operator.pos}
+_FUNCS = {k: getattr(math, k) for k in ("sqrt", "sin", "cos", "tan", "log", "log10", "exp", "floor", "ceil", "factorial", "radians", "degrees")}
+_FUNCS.update(abs=abs, round=round, pi=math.pi, e=math.e)
+
+
+def _eval(node):
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return node.value
+    if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
+        a, b = _eval(node.left), _eval(node.right)
+        if isinstance(node.op, ast.Pow) and abs(b) > 1000:
+            raise ValueError("exponent too big")
+        return _OPS[type(node.op)](a, b)
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _OPS:
+        return _OPS[type(node.op)](_eval(node.operand))
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _FUNCS:
+        return _FUNCS[node.func.id](*[_eval(a) for a in node.args])
+    if isinstance(node, ast.Name) and node.id in ("pi", "e"):
+        return _FUNCS[node.id]
+    raise ValueError("not allowed")
+
+
+def _calculate(args, ctx):
+    expr = args["expression"].replace("^", "**").replace("×", "*").replace("÷", "/").replace(",", ".")
+    expr = re.sub(r"(\d+(?:\.\d+)?)\s*%\s*of\s*", r"\1/100*", expr)
+    try:
+        v = _eval(ast.parse(expr, mode="eval").body)
+    except Exception as e:
+        return fail(f"Can't calculate that ({e}). Use + - * / ** % and sqrt(), log()…")
+    if isinstance(v, float):
+        v = round(v, 10)
+        v = int(v) if v.is_integer() else v
+    return ok(f"{args['expression']} = {v}")
+
+
+# unit -> (dimension, factor to the base unit); temperatures apart
+_UNITS = {
+    "m": ("length", 1), "km": ("length", 1000), "cm": ("length", .01), "mm": ("length", .001), "mi": ("length", 1609.344),
+    "mile": ("length", 1609.344), "yd": ("length", .9144), "ft": ("length", .3048), "foot": ("length", .3048), "feet": ("length", .3048),
+    "in": ("length", .0254), "inch": ("length", .0254), "nmi": ("length", 1852),
+    "kg": ("mass", 1), "g": ("mass", .001), "mg": ("mass", 1e-6), "t": ("mass", 1000), "lb": ("mass", .45359237), "pound": ("mass", .45359237),
+    "oz": ("mass", .028349523125), "stone": ("mass", 6.35029318),
+    "l": ("volume", 1), "ml": ("volume", .001), "cl": ("volume", .01), "dl": ("volume", .1), "m3": ("volume", 1000),
+    "gal": ("volume", 3.785411784), "gallon": ("volume", 3.785411784), "qt": ("volume", .946352946), "pt": ("volume", .473176473),
+    "cup": ("volume", .2365882365), "floz": ("volume", .0295735296), "tbsp": ("volume", .0147867648), "tsp": ("volume", .00492892159),
+    "m/s": ("speed", 1), "km/h": ("speed", 1 / 3.6), "kmh": ("speed", 1 / 3.6), "mph": ("speed", .44704), "knot": ("speed", .514444),
+    "m2": ("area", 1), "km2": ("area", 1e6), "ha": ("area", 1e4), "acre": ("area", 4046.8564224), "ft2": ("area", .09290304),
+    "b": ("data", 1), "kb": ("data", 1e3), "mb": ("data", 1e6), "gb": ("data", 1e9), "tb": ("data", 1e12),
+    "kib": ("data", 1024), "mib": ("data", 1024 ** 2), "gib": ("data", 1024 ** 3), "tib": ("data", 1024 ** 4),
+    "s": ("time", 1), "min": ("time", 60), "h": ("time", 3600), "day": ("time", 86400), "week": ("time", 604800), "year": ("time", 31557600),
+    "j": ("energy", 1), "kj": ("energy", 1000), "cal": ("energy", 4.184), "kcal": ("energy", 4184), "kwh": ("energy", 3.6e6), "wh": ("energy", 3600),
+    "w": ("power", 1), "kw": ("power", 1000), "hp": ("power", 745.699872),
+    "pa": ("pressure", 1), "kpa": ("pressure", 1000), "bar": ("pressure", 1e5), "atm": ("pressure", 101325), "psi": ("pressure", 6894.757),
+}
+_ALIASES = {"meter": "m", "metre": "m", "meters": "m", "metros": "m", "metro": "m", "kilometers": "km", "kilometros": "km", "kilometro": "km",
+            "centimeters": "cm", "centimetros": "cm", "miles": "mi", "millas": "mi", "milla": "mi", "inches": "in", "pulgadas": "in", "pulgada": "in",
+            "pies": "ft", "pie": "ft", "yards": "yd", "yardas": "yd", "kilos": "kg", "kilo": "kg", "kilograms": "kg", "kilogramos": "kg",
+            "grams": "g", "gramos": "g", "pounds": "lb", "libras": "lb", "libra": "lb", "lbs": "lb", "ounces": "oz", "onzas": "oz",
+            "liters": "l", "litres": "l", "litros": "l", "litro": "l", "milliliters": "ml", "mililitros": "ml", "gallons": "gal", "galones": "gal",
+            "cups": "cup", "tazas": "cup", "taza": "cup", "km/hr": "km/h", "kph": "km/h", "seconds": "s", "segundos": "s", "minutes": "min",
+            "minutos": "min", "hours": "h", "horas": "h", "days": "day", "dias": "day", "weeks": "week", "semanas": "week", "years": "year", "anos": "year",
+            "celsius": "c", "°c": "c", "centigrados": "c", "fahrenheit": "f", "°f": "f", "kelvin": "k"}
+
+
+def _unit(u: str) -> str:
+    u = u.strip().lower().replace("²", "2").replace("³", "3").replace("í", "i").replace("á", "a").replace("ñ", "n")
+    return _ALIASES.get(u, u.rstrip("s") if u.rstrip("s") in _UNITS else u)
+
+
+def _convert_units(args, ctx):
+    v, a, b = float(args["value"]), _unit(args["from_unit"]), _unit(args["to_unit"])
+    temps = {"c", "f", "k"}
+    if a in temps and b in temps:
+        c = v if a == "c" else (v - 32) * 5 / 9 if a == "f" else v - 273.15
+        r = c if b == "c" else c * 9 / 5 + 32 if b == "f" else c + 273.15
+        return ok(f"{v:g} °{a.upper()} = {r:.4g} °{b.upper()}")
+    if a not in _UNITS or b not in _UNITS:
+        return fail(f"Unknown unit: {a if a not in _UNITS else b}.")
+    if _UNITS[a][0] != _UNITS[b][0]:
+        return fail(f"Can't convert {_UNITS[a][0]} to {_UNITS[b][0]}.")
+    r = v * _UNITS[a][1] / _UNITS[b][1]
+    return ok(f"{v:g} {args['from_unit']} = {r:.6g} {args['to_unit']}")
+
+
+_rates: dict = {"t": 0, "rates": {}}
+
+
+def _convert_currency(args, ctx):
+    if time.time() - _rates["t"] > 6 * 3600:
+        try:
+            xml = httpx.get("https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml", timeout=10).text
+            _rates["rates"] = {c: float(r) for c, r in re.findall(r"currency='(\w{3})' rate='([\d.]+)'", xml)}
+            _rates["rates"]["EUR"] = 1.0
+            _rates["date"] = (re.search(r"time='([\d-]+)'", xml) or [None, "?"])[1]
+            _rates["t"] = time.time()
+        except Exception as e:
+            return fail(f"Couldn't get the exchange rates ({e}).")
+    a, b, r = args["from_currency"].upper(), args["to_currency"].upper(), _rates["rates"]
+    if a not in r or b not in r:
+        return fail(f"Unknown currency code: {a if a not in r else b}. Use ISO codes like EUR, USD, GBP, JPY.")
+    v = float(args["amount"]) / r[a] * r[b]
+    return ok(f"{float(args['amount']):g} {a} = {v:,.2f} {b} (ECB rate of {_rates.get('date')}).")
+
+
+# ======================================================================= weather (Open-Meteo, no account)
+_WMO = {0: "clear sky", 1: "mainly clear", 2: "partly cloudy", 3: "overcast", 45: "fog", 48: "freezing fog", 51: "light drizzle",
+        53: "drizzle", 55: "heavy drizzle", 61: "light rain", 63: "rain", 65: "heavy rain", 66: "freezing rain", 67: "heavy freezing rain",
+        71: "light snow", 73: "snow", 75: "heavy snow", 77: "snow grains", 80: "light showers", 81: "showers", 82: "violent showers",
+        85: "snow showers", 86: "heavy snow showers", 95: "thunderstorm", 96: "thunderstorm with hail", 99: "thunderstorm with heavy hail"}
+
+
+def _place(name: str, lang: str):
+    r = httpx.get("https://geocoding-api.open-meteo.com/v1/search", params={"name": name, "count": 1, "language": lang}, timeout=10).json()
+    if not r.get("results"):
+        return None
+    p = r["results"][0]
+    return p["latitude"], p["longitude"], ", ".join(x for x in (p.get("name"), p.get("admin1"), p.get("country")) if x)
+
+
+def _weather(args, ctx):
+    where = (args.get("place") or ctx.cfg.get("tools", {}).get("location") or "").strip()
+    if not where:
+        return fail("No place given and the user's city isn't set (Ajustes › Herramientas › Dónde estás). Ask the user for the city.")
+    try:
+        p = _place(where, "es" if ctx.cfg["ui"].get("language") == "es" else "en")
+        if p is None:
+            return fail(f"Couldn't find the place '{where}'.")
+        lat, lon, name = p
+        d = httpx.get("https://api.open-meteo.com/v1/forecast", timeout=10, params={
+            "latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 7,
+            "current": "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m",
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum"}).json()
+    except Exception as e:
+        return fail(f"The weather service didn't answer ({e}).")
+    day = args.get("day", "today")
+    dl = d["daily"]
+
+    def line(i):
+        return (f"{datetime.fromisoformat(dl['time'][i]).strftime('%A')}: {_WMO.get(dl['weather_code'][i], 'unknown')}, "
+                f"{dl['temperature_2m_min'][i]:.0f} to {dl['temperature_2m_max'][i]:.0f} °C, "
+                f"rain chance {dl['precipitation_probability_max'][i] or 0}%")
+    if day == "today":
+        c = d["current"]
+        return ok(f"{name} now: {_WMO.get(c['weather_code'], 'unknown')}, {c['temperature_2m']:.0f} °C (feels {c['apparent_temperature']:.0f}), "
+                  f"wind {c['wind_speed_10m']:.0f} km/h, humidity {c['relative_humidity_2m']}%. Today: {line(0)}.")
+    if day == "tomorrow":
+        return ok(f"{name} tomorrow: {line(1)}.")
+    return ok(f"{name}, next days:\n" + "\n".join(line(i) for i in range(len(dl["time"]))))
+
+
+# ======================================================================= internet
+def _web_search(args, ctx):
+    """A search with a service that welcomes programs (Ajustes › Herramientas › Buscar en internet):
+    SearXNG (your own, JSON API), Brave Search API (key), or Wikipedia's API (always there, no account)."""
+    tc = ctx.cfg.get("tools", {})
+    lang = "es" if ctx.cfg["voice"].get("language", "en") == "es" or ctx.cfg["ui"].get("language") == "es" else "en"
+    q = args["query"]
+    results, used, errors = [], "", []
+    for provider in (tc.get("search", "wikipedia"), "wikipedia"):
+        try:
+            if provider == "searxng" and tc.get("searxng_url"):
+                r = httpx.get(tc["searxng_url"].rstrip("/") + "/search", params={"q": q, "format": "json", "language": lang},
+                              headers=BOT_UA, timeout=15)
+                r.raise_for_status()
+                results = [(x.get("title", ""), x.get("url", ""), x.get("content", "")) for x in r.json().get("results", [])[:6]]
+            elif provider == "brave" and tc.get("brave_key"):
+                r = httpx.get("https://api.search.brave.com/res/v1/web/search", params={"q": q, "count": 6},
+                              headers={"Accept": "application/json", "X-Subscription-Token": tc["brave_key"]}, timeout=15)
+                r.raise_for_status()
+                results = [(x.get("title", ""), x.get("url", ""), re.sub(r"<[^>]+>", "", x.get("description", "")))
+                           for x in r.json().get("web", {}).get("results", [])[:6]]
+            elif provider == "wikipedia":
+                results = _wikipedia_search(q, lang) or _wikipedia_search(q, "en" if lang == "es" else "es")
+        except Exception as e:
+            errors.append(f"{provider}: {e}")
+            continue
+        if results:
+            used = provider
+            break
+    if not results:
+        return fail("No results" + (f" ({'; '.join(errors)})" if errors else "") + ".")
+    note = " (only Wikipedia is set up as a search service)" if used == "wikipedia" and tc.get("search", "wikipedia") == "wikipedia" else ""
+    lines = [f"- {t} — {u}\n  {c[:300]}" for t, u, c in results]
+    return ok(f"Results from {used}{note}; answer from the snippets if they are enough, else read_page one link:\n" + "\n".join(lines))
+
+
+def _wikipedia_search(q: str, lang: str) -> list[tuple[str, str, str]]:
+    r = httpx.get(f"https://{lang}.wikipedia.org/w/api.php", headers=BOT_UA, timeout=12, params={
+        "action": "query", "list": "search", "srsearch": q, "srlimit": 5, "format": "json", "utf8": 1})
+    r.raise_for_status()
+    import html as H
+    return [(x["title"], f"https://{lang}.wikipedia.org/wiki/" + x["title"].replace(" ", "_"),
+             H.unescape(re.sub(r"<[^>]+>", "", x.get("snippet", "")))) for x in r.json().get("query", {}).get("search", [])]
+
+
+# Some sites (Wikipedia) turn away a browser-looking client and ask robots to say who they are: second try like that.
+BOT_UA = {"User-Agent": "EchoAssistant/0.1 (+https://localhost; personal voice assistant)"}
+
+
+def fetch(url: str, timeout: float = 15) -> httpx.Response:
+    r = httpx.get(url, headers=UA, timeout=timeout, follow_redirects=True)
+    if r.status_code in (401, 403, 429):
+        r = httpx.get(url, headers=BOT_UA, timeout=timeout, follow_redirects=True)
+    return r
+
+
+def _read_page(args, ctx):
+    import trafilatura
+    url = args["url"] if re.match(r"^https?://", args["url"]) else "https://" + args["url"]
+    try:
+        r = fetch(url)
+        if r.status_code >= 400:
+            return fail(f"The page answered {r.status_code}.")
+        text = trafilatura.extract(r.text, include_comments=False, include_tables=False, favor_recall=True) or ""
+    except Exception as e:
+        return fail(f"Couldn't read the page ({e}).")
+    if not text.strip():
+        return fail("The page has no readable text.")
+    limit = 3500
+    return ok(f"Text of {url}" + (" (cut)" if len(text) > limit else "") + ":\n" + text[:limit])
+
+
+def _site_url(site: str) -> str | None:
+    s = site.strip().lower()
+    if re.match(r"^https?://", s):
+        return s
+    s = re.sub(r"\s+punto\s+|\s+dot\s+", ".", s).replace(" ", "")
+    if re.match(r"^[\w-]+(\.[\w-]+)+(/.*)?$", s):
+        return "https://" + s
+    for tld in (".com", ".es", ".org", ".net", ".tv"):
+        try:
+            if httpx.head("https://" + s + tld, timeout=4, follow_redirects=True, headers=UA).status_code < 500:
+                return "https://" + s + tld
+        except Exception:
+            pass
+    return None
+
+
+def _open_website(args, ctx):
+    url = _site_url(args["site"])
+    if not url:
+        return fail(f"Couldn't find a website for '{args['site']}'.")
+    os.startfile(url)
+    return ok(f"Opened {url} in the browser.")
+
+
+# ======================================================================= the PC
+_apps: dict = {"t": 0, "items": {}}
+
+
+def installed_apps() -> dict[str, str]:
+    """Everything the Start menu has, Store apps included (Bloc de notas, Calculadora…): name -> how to start it.
+    Windows' own list (Get-StartApps), kept 10 minutes; the shortcuts in the Start-menu folders as a fallback."""
+    if time.time() - _apps["t"] < 600 and _apps["items"]:
+        return _apps["items"]
+    items: dict[str, str] = {}
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(Path(__file__).with_name("apps.ps1"))],
+                             capture_output=True, timeout=20,
+                             creationflags=subprocess.CREATE_NO_WINDOW).stdout.decode("utf-8", "replace")
+        for a in json.loads(out or "[]"):
+            name, path = (a.get("n") or "").strip(), (a.get("p") or "").strip()
+            if not name or not path or re.search(r"uninstall|desinstal|readme|léame|manual|help|update|redistributable|runtime|driver", name, re.I):
+                continue
+            if path.startswith("shell:AppsFolder\\") and re.match(r"^[A-Za-z]:\\", path[17:]):
+                path = path[17:]                                      # a desktop app listed by its own path
+            if path.lower().endswith(".exe") and "unins" in Path(path).name.lower():
+                path = _main_exe(Path(path).parent, name) or ""      # Steam's entry points at its uninstaller
+            if path.startswith("shell:") or (path.lower().endswith(".exe") and os.path.exists(path)):
+                items.setdefault(name, path)
+    except Exception as e:
+        LOG.warning("apps: listing failed: %s", e)
+    for root in (Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs",
+                 Path(os.environ.get("PROGRAMDATA", "")) / "Microsoft/Windows/Start Menu/Programs"):
+        for p in root.rglob("*.lnk"):
+            items.setdefault(p.stem, str(p))
+    _apps.update(t=time.time(), items=items)
+    return items
+
+
+def _main_exe(folder: Path, name: str) -> str | None:
+    """The program's own executable in its folder: the one named like it (steam.exe for «Steam»)."""
+    want = re.sub(r"[^a-z0-9]", "", name.lower())
+    try:
+        for exe in folder.glob("*.exe"):
+            stem = re.sub(r"[^a-z0-9]", "", exe.stem.lower())
+            if stem and (stem == want or (len(stem) > 3 and stem in want)) and "unins" not in stem:
+                return str(exe)
+    except OSError:
+        pass
+    return None
+
+
+def find_app(name: str, meaning=None) -> tuple[str, str] | None:
+    from ..memory import plain
+    apps = installed_apps()
+    squash = lambda x: re.sub(r"[^a-z0-9]", "", plain(x))
+    want = squash(re.sub(r"^(el|la|los|las|the)\s+", "", name.strip(), flags=re.I))
+    if not want:
+        return None
+    for n, p in apps.items():
+        if squash(n) == want:
+            return n, p
+    close = [(n, p) for n, p in apps.items() if want in squash(n) or (len(squash(n)) > 3 and squash(n) in want)]
+    if close:
+        return min(close, key=lambda x: len(x[0]))
+    if meaning is not None and apps:
+        names = list(apps)
+        sims = meaning.similarity(name, names, "similar")
+        i = int(sims.argmax())
+        if sims[i] >= 0.8:
+            return names[i], apps[names[i]]
+    return None
+
+
+def _open_app(args, ctx):
+    hit = find_app(args["name"], ctx.meaning)
+    if hit is None:
+        return fail(f"No installed program called '{args['name']}' was found. If it's a website, use open_website.")
+    os.startfile(hit[1])
+    return ok(f"Opened {hit[0]}.")
+
+
+def _endpoint_volume():
+    from pycaw.pycaw import AudioUtilities
+    return AudioUtilities.GetSpeakers().EndpointVolume
+
+
+def _volume(args, ctx):
+    import comtypes
+    comtypes.CoInitialize()
+    vol = _endpoint_volume()
+    before, muted = vol.GetMasterVolumeLevelScalar(), vol.GetMute()
+    action = args.get("action", "set")
+    if action == "mute":
+        vol.SetMute(1, None)
+    elif action == "unmute":
+        vol.SetMute(0, None)
+    elif action == "get":
+        return ok(f"Volume is {round(before * 100)}%" + (" (muted)." if muted else "."))
+    else:
+        if action == "set":
+            if "level" not in args:
+                return fail("Give level (0-100) to set the volume.")
+            level = float(args["level"]) / 100
+        else:
+            step = float(args.get("level", 10))
+            step = (step if step >= 5 else 10) / 100            # «un poco» came as level 1: a step is at least 5 points
+            level = before + (step if action == "up" else -step)
+        vol.SetMasterVolumeLevelScalar(max(0.0, min(1.0, level)), None)
+        if muted:
+            vol.SetMute(0, None)
+
+    def undo():
+        comtypes.CoInitialize()
+        v = _endpoint_volume()
+        v.SetMasterVolumeLevelScalar(before, None)
+        v.SetMute(muted, None)
+        return f"Volume back to {round(before * 100)}%."
+    now = vol.GetMasterVolumeLevelScalar()
+    return ok(f"Volume {'muted' if action == 'mute' else 'unmuted' if action == 'unmute' else f'now {round(now * 100)}%'} "
+              f"(was {round(before * 100)}%).", undo=undo)
+
+
+def _media_session():
+    import asyncio
+
+    from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as M
+
+    async def go():
+        m = await M.request_async()
+        return m.get_current_session()
+    return asyncio.run(go())
+
+
+def _now_playing(args, ctx):
+    import asyncio
+    try:
+        s = _media_session()
+        if s is None:
+            return ok("Nothing is playing (no media session).")
+
+        async def props():
+            return await s.try_get_media_properties_async()
+        p = asyncio.run(props())
+        status = {4: "playing", 5: "paused", 3: "stopped"}.get(int(s.get_playback_info().playback_status), "idle")
+        app = s.source_app_user_model_id.split("!")[-1].replace(".exe", "")
+        return ok(f"In {app} ({status}): '{p.title}'" + (f" by {p.artist}" if p.artist else "") + ".")
+    except Exception as e:
+        return fail(f"Couldn't read what is playing ({e}).")
+
+
+def _media(args, ctx):
+    import asyncio
+    action = args["action"]
+    try:
+        s = _media_session()
+        if s is None:
+            return fail("No player is open.")
+        call = {"play": s.try_play_async, "pause": s.try_pause_async, "play_pause": s.try_toggle_play_pause_async,
+                "next": s.try_skip_next_async, "previous": s.try_skip_previous_async, "stop": s.try_stop_async}[action]
+
+        async def go():
+            return await call()
+        done = asyncio.run(go())
+    except Exception as e:
+        return fail(f"Couldn't control the player ({e}).")
+    return ok(f"{action} sent to the player." if done else f"The player didn't accept '{action}'.")
+
+
+def _pc_status(args, ctx):
+    import psutil
+    cpu = psutil.cpu_percent(interval=0.5)
+    mem = psutil.virtual_memory()
+    disk = psutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\")
+    parts = [f"CPU {cpu:.0f}%", f"RAM {mem.used / 2**30:.1f} of {mem.total / 2**30:.0f} GB ({mem.percent:.0f}%)",
+             f"system disk {disk.free / 2**30:.0f} GB free of {disk.total / 2**30:.0f} GB"]
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu",
+                              "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=5,
+                             creationflags=subprocess.CREATE_NO_WINDOW).stdout.strip()
+        if out:
+            n, u, mu, mt, tmp = [x.strip() for x in out.splitlines()[0].split(",")]
+            parts.append(f"GPU {n} {u}% busy, VRAM {int(mu) / 1024:.1f} of {int(mt) / 1024:.0f} GB, {tmp} °C")
+    except Exception:
+        pass
+    try:
+        b = psutil.sensors_battery()
+        if b:
+            parts.append(f"battery {b.percent:.0f}%{' charging' if b.power_plugged else ''}")
+    except Exception:
+        pass
+    return ok("; ".join(parts) + ".")
+
+
+# ======================================================================= notes and memory
+def _add_note(args, ctx):
+    n = ctx.notes.add(args["text"])
+    return ok(f"Note saved: {n['text']}", undo=lambda: (ctx.notes.remove(n["id"]), "Note removed.")[1], id=n["id"])
+
+
+def _find_notes(args, ctx):
+    found = ctx.notes.search(args.get("query", ""))
+    if not found:
+        return ok("No notes match." if args.get("query") else "There are no notes.")
+    return ok("Notes:\n" + "\n".join(f"- [{n['id']}] {n['text']} ({datetime.fromtimestamp(n['created']).strftime('%d %b')})" for n in found[:10]))
+
+
+def _edit_note(args, ctx):
+    n = ctx.notes.best(args["which"])
+    if n is None:
+        return fail("No note matches that.")
+    before = n["text"]
+    ctx.notes.update(n["id"], args["text"])
+    return ok(f"Note changed from '{before}' to '{args['text']}'.",
+              undo=lambda: (ctx.notes.update(n["id"], before), "Note put back.")[1])
+
+
+def _delete_note(args, ctx):
+    n = ctx.notes.best(args["which"])
+    if n is None:
+        return fail("No note matches that.")
+    ctx.notes.remove(n["id"])
+    return ok(f"Note deleted: {n['text']}", undo=lambda: (ctx.notes.restore(n), "Note restored.")[1])
+
+
+def _remember(args, ctx):
+    m, new = ctx.memory.add(args["fact"], args.get("kind", "fact"), 0.9, "said")
+    return ok(("Saved to memory: " if new else "Already known (refreshed): ") + m["text"],
+              undo=(lambda: (ctx.memory.remove(m["id"]), "Memory removed.")[1]) if new else None)
+
+
+def _forget(args, ctx):
+    found = ctx.memory.find(args["what"])
+    if not found:
+        return fail("Nothing like that is in memory.")
+    for m in found:
+        ctx.memory.remove(m["id"])
+    return ok("Forgot: " + " ".join(m["text"] for m in found),
+              undo=lambda: ([ctx.memory.items.append(m) for m in found], "Memories restored.")[1])
+
+
+# ======================================================================= the list
+S = {"type": "string"}
+N = {"type": "number"}
+
+
+def T(es, en):
+    return {"es": es, "en": en}
+
+
+TOOLS = [
+    Tool("get_time", "time", T("Hora y fecha", "Time and date"), "The current time, date and weekday.",
+         ["qué hora es", "qué día es hoy", "a qué fecha estamos", "what time is it", "what's the date today"], _now, reads_only=True),
+    Tool("set_timer", "time", T("Temporizador", "Timer"), "Starts a countdown timer; when it ends you tell the user.",
+         ["pon un temporizador de 10 minutos", "avísame en media hora", "cuenta atrás de 5 minutos para la pasta",
+          "set a timer for 20 minutes", "remind me in an hour"], _set_timer,
+         {"hours": {**N, "default": 0}, "minutes": {**N, "default": 0}, "seconds": {**N, "default": 0},
+          "label": {**S, "description": "what it is for, in the user's words", "default": ""}}, kind="timer"),
+    Tool("set_reminder", "time", T("Recordatorio", "Reminder"), "A reminder at a clock time (and date); you tell the user then.",
+         ["recuérdame a las 7 que llame a mi madre", "avísame mañana a las 9 de la reunión", "remind me at 6 pm to take the pills",
+          "el viernes a las 10 recuérdame la cita"], _set_reminder,
+         {"time": {**S, "description": "HH:MM, 24 h"}, "date": {**S, "description": "YYYY-MM-DD; omit for the next time it comes", "default": ""},
+          "label": {**S, "default": ""}}, kind="timer"),
+    Tool("list_timers", "time", T("Ver lo pendiente", "Pending timers"), "Lists the pending timers and reminders and how long is left.",
+         ["cuánto le queda al temporizador", "qué recordatorios tengo", "qué tienes pendiente", "how long is left on the timer",
+          "what reminders do I have"], _list_timers, reads_only=True),
+    Tool("cancel_timer", "time", T("Quitar un aviso", "Cancel a timer"), "Cancels a timer or reminder.",
+         ["cancela el temporizador", "quita el recordatorio de la reunión", "ya no hace falta que me avises", "cancel the timer",
+          "remove the reminder"], _cancel_timer, {"which": {**S, "description": "its label; empty if there is only one", "default": ""}},
+         kind="delete"),
+    Tool("date_math", "time", T("Cuentas con fechas", "Date maths"), "Days until a date, between dates, a date plus days, or the weekday of a date.",
+         ["cuántos días faltan para navidad", "qué día de la semana cae el 15 de agosto", "qué fecha será dentro de 90 días",
+          "how many days until my birthday", "what day of the week is March 3"], _dates,
+         {"operation": {**S, "enum": ["days_until", "days_between", "add_days", "weekday"]},
+          "date": {**S, "description": "YYYY-MM-DD", "default": ""}, "date2": {**S, "default": ""}, "days": {"type": "integer", "default": 0}},
+         reads_only=True),
+    Tool("calculate", "calc", T("Calculadora", "Calculator"), "Exact arithmetic: + - * / ** % sqrt() log() etc. Always use it for sums.",
+         ["cuánto es 15 por 37", "calcula el 21 por ciento de 340", "raíz cuadrada de 2", "what is 12 percent of 250", "divide 1000 entre 7"],
+         _calculate, {"expression": S}, reads_only=True),
+    Tool("convert_units", "calc", T("Convertir unidades", "Convert units"), "Converts length, mass, volume, temperature, speed, area, data, time, energy, power, pressure.",
+         ["cuántos centímetros son 6 pies", "pasa 70 grados fahrenheit a celsius", "cuántas libras son 3 kilos", "convert 10 miles to km",
+          "how many ounces in a cup"], _convert_units, {"value": N, "from_unit": S, "to_unit": S}, reads_only=True),
+    Tool("convert_currency", "calc", T("Convertir monedas", "Convert currency"), "Converts money with today's ECB rates (ISO codes).",
+         ["cuánto son 50 dólares en euros", "pasa 100 libras a euros", "how much is 20 euros in yen", "cambio de euro a dólar"],
+         _convert_currency, {"amount": N, "from_currency": S, "to_currency": S}, reads_only=True),
+    Tool("weather", "weather", T("El tiempo", "Weather"), "Weather now and forecast (Open-Meteo). Without place: the user's city.",
+         ["qué tiempo hace", "va a llover mañana", "qué tiempo hará el fin de semana en Madrid", "hace frío fuera",
+          "what's the weather like", "will it rain tomorrow"], _weather,
+         {"place": {**S, "default": ""}, "day": {**S, "enum": ["today", "tomorrow", "week"], "default": "today"}}, reads_only=True),
+    Tool("web_search", "web", T("Buscar en internet", "Web search"), "Searches the web: titles, links and snippets.",
+         ["busca en internet cuánto cuesta una rtx 5080", "quién ganó el partido ayer", "búscame información sobre", "search the web for",
+          "look up the latest news about"], _web_search, {"query": S}, reads_only=True, timeout=20),
+    Tool("read_page", "web", T("Leer una página", "Read a web page"), "Reads the main text of a web page.",
+         ["lee esta página", "resúmeme este artículo", "qué dice esa web", "read this page", "summarize that article"],
+         _read_page, {"url": S}, reads_only=True, timeout=25),
+    Tool("open_website", "web", T("Abrir una web", "Open a website"), "Opens a website in the browser.",
+         ["abre youtube", "entra en la web del tiempo", "llévame a github", "open google maps", "go to reddit"],
+         _open_website, {"site": {**S, "description": "address or name of the site"}}, kind="open"),
+    Tool("open_app", "pc", T("Abrir un programa", "Open a program"), "Opens an installed program by its name.",
+         ["abre spotify", "arranca el bloc de notas", "lanza steam", "open discord", "start visual studio code"],
+         _open_app, {"name": S}, kind="open"),
+    Tool("volume", "pc", T("Volumen", "Volume"), "The speakers' volume: get, set to a level, up/down by a step, mute or unmute.",
+         ["sube el volumen", "baja el volumen un poco", "pon el volumen al 30", "silencia el ordenador", "turn the volume up", "mute"],
+         _volume, {"action": {**S, "enum": ["get", "set", "up", "down", "mute", "unmute"]},
+                   "level": {**N, "description": "0-100 for set; step for up/down", "default": 10}}, kind="volume"),
+    Tool("now_playing", "pc", T("Qué suena", "Now playing"), "What is playing on the PC (song, video, player).",
+         ["qué suena", "qué canción es esta", "quién canta esto", "what song is this", "what's playing"], _now_playing, reads_only=True),
+    Tool("media_control", "pc", T("Controlar lo que suena", "Media control"), "Play, pause, next, previous or stop the current player.",
+         ["pausa la música", "pon la siguiente canción", "para el vídeo", "pause", "next song", "resume the music"], _media,
+         {"action": {**S, "enum": ["play", "pause", "play_pause", "next", "previous", "stop"]}}, kind="media"),
+    Tool("pc_status", "pc", T("Estado del PC", "PC status"), "CPU, RAM, disk, GPU (use, VRAM, temperature) and battery.",
+         ["cómo va el ordenador", "cuánta memoria queda", "a qué temperatura está la gráfica", "how busy is the pc", "how much ram is free"],
+         _pc_status, reads_only=True),
+    Tool("add_note", "notes", T("Apuntar una nota", "Add a note"), "Saves a note (a to-do, an idea, a list item).",
+         ["apunta que tengo que comprar leche", "toma nota de esta idea", "anota el número del fontanero", "note that", "add to my notes"],
+         _add_note, {"text": S}, kind="note"),
+    Tool("find_notes", "notes", T("Buscar en las notas", "Find notes"), "Lists or searches the user's notes.",
+         ["qué tengo apuntado", "léeme mis notas", "busca la nota del fontanero", "what are my notes", "find my note about"],
+         _find_notes, {"query": {**S, "default": ""}}, reads_only=True),
+    Tool("edit_note", "notes", T("Cambiar una nota", "Edit a note"), "Changes the text of a note.",
+         ["cambia la nota de la compra", "corrige la nota del fontanero", "edit my note about", "change the note"],
+         _edit_note, {"which": {**S, "description": "words of the note"}, "text": {**S, "description": "its new text"}}, kind="note"),
+    Tool("delete_note", "notes", T("Borrar una nota", "Delete a note"), "Deletes a note.",
+         ["borra la nota de la leche", "quita esa nota", "delete the note about", "remove my note"], _delete_note,
+         {"which": {**S, "description": "words of the note"}}, risk="once", kind="delete"),
+    Tool("remember", "memory", T("Recordar algo de ti", "Remember about you"), "Saves a lasting fact about the user to memory.",
+         ["recuerda que mi hermana se llama Ana", "acuérdate de que soy alérgico", "remember that I'm vegetarian"],
+         _remember, {"fact": {**S, "description": "third person, English: 'The user ...'"},
+                     "kind": {**S, "enum": ["fact", "like", "event"], "default": "fact"}}, kind="memory"),
+    Tool("forget", "memory", T("Olvidar un recuerdo", "Forget a memory"), "Removes something from memory.",
+         ["olvida lo de mi trabajo", "borra de tu memoria que tengo gato", "forget about my job"],
+         _forget, {"what": S}, kind="delete"),
+]

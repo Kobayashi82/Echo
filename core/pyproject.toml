@@ -19,7 +19,11 @@ dependencies = [
     "soxr>=1.2.0",
     "tokenizers>=0.23.3",
     "torch==2.14.1",
+    "trafilatura>=2.4.0",
     "websockets>=17.4",
+    "winrt-runtime>=4.2.1",
+    "winrt-windows-foundation>=4!10.0.28000.2957",
+    "winrt-windows-media-control>=4!10.0.28000.2957",
 ]
 
 [tool.uv.sources]
