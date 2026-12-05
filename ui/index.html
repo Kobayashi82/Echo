@@ -48,6 +48,11 @@
   body.desktop #you { top: 2%; font-size: 12px; }
   body.desktop #err { top: 4%; font-size: 12px; }
   body.grab { cursor: grab; }
+  #bar { position: fixed; right: 104px; bottom: 34px; display: flex; gap: 8px; align-items: center; opacity: 0; transition: opacity .4s; font-size: 12px; letter-spacing: .05em; }
+  #bar.on { opacity: .9; }
+  #bar span { opacity: .55; margin-right: 8px; }
+  #bar button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--cd); background: #050b14cc; color: var(--c); font-size: 17px; cursor: pointer; }
+  #bar button:hover { border-color: var(--c); box-shadow: 0 0 12px var(--cd); }
 </style>
 </head>
 <body>
@@ -62,6 +67,8 @@
 <div id="err"></div>
 <div id="subs"></div>
 <div class="ticks hud"></div>
+<div id="bar" class="hud"><span>T escribir · M micro · F modo · O ajustes · Espacio cortar · Esc ocultar</span>
+  <button id="bar-mode" title="Cambiar a flotante">⧉</button><button id="bar-settings" title="Ajustes (O)">⚙</button><button id="bar-menu" title="Menú (clic derecho)">☰</button></div>
 <div id="input"><input id="msg" placeholder="Escribe y pulsa Enter (Esc para cerrar)"></div>
 <script type="module">
 import { Speaker } from "./lipsync.js";
@@ -149,6 +156,8 @@ addEventListener("keydown", e => {
   }
   if (e.key === "t" || e.key === "T" || e.key === "Enter") { box.style.display = "block"; $("msg").focus(); e.preventDefault(); }
   if (e.key === "m" || e.key === "M") send({ type: "mute", on: !muted });
+  if (e.key === "f" || e.key === "F") shell?.toggleMode?.();
+  if (e.key === "o" || e.key === "O") shell?.settings?.();
   if (e.key === " ") send({ type: "interrupt" });
   if (e.key === "Escape") shell?.hide?.();
 });
@@ -184,6 +193,18 @@ function hitTest() {
   const now = a > 0;
   if (now !== over) { over = now; shell.hit(over); document.body.classList.toggle("grab", over); }
 }
+
+// right click: the same menu as the tray icon; in full screen a bar with the keys shows while the mouse moves
+addEventListener("contextmenu", e => { e.preventDefault(); shell?.menu?.(); });
+let barTimer;
+addEventListener("mousemove", () => {
+  if (mode === "desktop") return;
+  $("bar").classList.add("on"); document.body.style.cursor = "";
+  clearTimeout(barTimer); barTimer = setTimeout(() => { $("bar").classList.remove("on"); document.body.style.cursor = "none"; }, 2500);
+});
+$("bar-settings").onclick = () => shell?.settings?.();
+$("bar-menu").onclick = () => shell?.menu?.();
+$("bar-mode").onclick = () => shell?.toggleMode?.();
 
 // commands from the tray menu
 shell?.on?.("cmd", c => {

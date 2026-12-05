@@ -91,6 +91,8 @@ class Core:
         self.turn_id = 0
         self.utt_seq = 0
         self.pending: set[int] = set()     # utterances sent and not finished playing
+        self.unplayed: dict[int, dict] = {}  # those messages, to send again to a new window (changing mode rebuilds it)
+        self.started: set[int] = set()     # utterances that already started playing once
         self.spoken: list[str] = []        # sentences of the current reply that started playing
         self.current_text = ""             # what she is saying now (for the echo check)
         self.user_speaking = False
@@ -331,6 +333,7 @@ class Core:
             self.history.append({"role": "assistant", "content": " ".join(self.spoken) + " …"})
             self.spoken = []
         self.pending.clear()
+        self.unplayed.clear()
         self.current_text = ""
 
     async def start_turn(self, text: str, t_user_end: float | None = None, stt_ms: int = 0):
@@ -414,9 +417,10 @@ class Core:
             if "first_audio_ms" not in lat:
                 lat["first_audio_ms"] = round(1000 * (time.perf_counter() - t0))
                 lat["first_tts_ms"] = u.timings["tts_ms"] + u.timings["post_ms"]
-            await self.send({"type": "utterance", "id": uid, "turn": tid, "emotion": emotion, "text": sent,
-                             "sample_rate": u.sample_rate, "visemes": u.visemes,
-                             "pcm16": base64.b64encode(pcm16).decode()})
+            msg = {"type": "utterance", "id": uid, "turn": tid, "emotion": emotion, "text": sent,
+                   "sample_rate": u.sample_rate, "visemes": u.visemes, "pcm16": base64.b64encode(pcm16).decode()}
+            self.unplayed[uid] = msg
+            await self.send(msg)
         # wait until everything sent has been played
         while self.pending and tid == self.turn_id:
             await asyncio.sleep(0.05)
@@ -472,19 +476,26 @@ class Core:
     async def handle(self, ws):
         self.clients.add(ws)
         await ws.send(json.dumps({"type": "hello", "state": self.state, "config": self.cfg}))
+        if self.unplayed:          # a new window while she talks: go on from the sentence she was saying
+            LOG.info("new window: sending again %d sentences", len(self.unplayed))
+            for msg in list(self.unplayed.values()):
+                await ws.send(json.dumps(msg))
         try:
             async for raw in ws:
                 m = json.loads(raw)
                 t = m.get("type")
                 if t == "playback_started":
                     self.utt_started = time.perf_counter()
-                    for u_text in [m.get("text")]:
-                        if u_text:
-                            self.current_text = u_text
+                    u_text = m.get("text")
+                    if u_text:
+                        self.current_text = u_text
+                        if m.get("id") not in self.started:
                             self.spoken.append(u_text)
+                    self.started.add(m.get("id"))
                     await self.set_state("speaking")
                 elif t == "playback_ended":
                     self.pending.discard(m.get("id"))
+                    self.unplayed.pop(m.get("id"), None)
                 elif t == "text":
                     await self.set_attention(0)
                     await self.send({"type": "user_text", "text": m["text"]})

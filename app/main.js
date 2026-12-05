@@ -108,8 +108,8 @@ function trayIcon() {
 function toggleWin() { if (!win) createWindow(); else if (win.isVisible()) win.hide(); else { win.show(); win.focus(); } }
 function sendPage(cmd) { win?.webContents.send("cmd", cmd); }
 function setCfg(patch) { sendPage({ type: "set_config", patch }); if (patch.display) applyDisplay(patch.display); }
-function refreshTray() {
-  tray?.setContextMenu(Menu.buildFromTemplate([
+function menuTemplate() {
+  return [
     { label: "Mostrar / ocultar", click: toggleWin },
     { label: "Escribirle…", click: () => { win?.show(); win?.focus(); sendPage({ type: "open_input" }); } },
     { type: "separator" },
@@ -124,8 +124,9 @@ function refreshTray() {
     { label: "Reiniciar núcleo", click: () => { stopCore(); setTimeout(startCore, 1500); } },
     { type: "separator" },
     { label: "Salir", click: () => app.quit() },
-  ]));
+  ];
 }
+function refreshTray() { tray?.setContextMenu(Menu.buildFromTemplate(menuTemplate())); }
 
 // ---------- IPC from the pages ----------
 ipcMain.on("hit", (_e, over) => { if (display.mode === "desktop") win?.setIgnoreMouseEvents(!over, { forward: true }); });
@@ -140,6 +141,9 @@ ipcMain.on("drag-end", saveState);
 ipcMain.on("hide", () => win?.hide());
 ipcMain.handle("displays", () => screen.getAllDisplays().map(d => ({ width: d.bounds.width, height: d.bounds.height, primary: d.id === screen.getPrimaryDisplay().id })));
 ipcMain.on("apply-display", (_e, patch) => applyDisplay(patch));
+ipcMain.on("menu", () => Menu.buildFromTemplate(menuTemplate()).popup({ window: win }));
+ipcMain.on("settings", openSettings);
+ipcMain.on("toggle-mode", () => setCfg({ display: { mode: display.mode === "screen" ? "desktop" : "screen" } }));
 ipcMain.on("config", (_e, cfg) => { if (cfg?.display) { display = { ...display, face: cfg.display.face }; refreshTray(); } });
 
 app.whenReady().then(async () => {

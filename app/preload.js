@@ -10,5 +10,8 @@ contextBridge.exposeInMainWorld("shell", {
   displays: () => ipcRenderer.invoke("displays"),
   applyDisplay: patch => ipcRenderer.send("apply-display", patch),
   config: cfg => ipcRenderer.send("config", cfg),
+  menu: () => ipcRenderer.send("menu"),
+  settings: () => ipcRenderer.send("settings"),
+  toggleMode: () => ipcRenderer.send("toggle-mode"),
   on: (ch, fn) => ipcRenderer.on(ch, (_e, data) => fn(data)),
 });
