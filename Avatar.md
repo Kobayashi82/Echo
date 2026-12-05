@@ -19,8 +19,11 @@ Prioridades, en este orden:
 
 ### Entorno
 - PC Windows 11 (PADRE): Ryzen 7 7800X3D, RTX 4070 Super 12 GB, 64 GB RAM.
-- Ya instalado: Parakeet (STT), Qwen 3.5 4B con llama.cpp (servidor compatible con OpenAI, tiene visión),
-  Kokoro (kokoro-fastapi, puerto 8880), Piper. Gestor de paquetes Python: `uv`.
+- **Autocontenido**: el core instala y carga **su propio Parakeet v3 (STT) y su propio Paradee (TTS)**, en su entorno `uv`.
+  No depende de las instalaciones que ya tengo en el PC.
+- **LLM externo**: el que ya tengo (Bonsai, llama.cpp, servidor compatible con OpenAI). URL y modelo configurables.
+  Ojo: ese servidor también lo usa Radio Slop; no usarlo para pruebas sin avisarme antes.
+- Gestor de paquetes Python: `uv`.
 - Tengo un Voice Assistant propio (PWA + backend FastAPI, conectado a Open WebUI por Socket.IO).
   K-Avatar es **independiente**, pero el protocolo (§4) debe permitir que en el futuro el Voice Assistant lo controle.
 - Repo en mi Gitea: `gitea.kobayashi82.net/Kobayashi82/K-Avatar`.
@@ -57,7 +60,7 @@ Prioridades, en este orden:
 - Mientras hablo, enviar la energía de mi voz a la app (para que el avatar "asienta" mientras escucha).
 
 ### 3.2 Pensar
-- LLM: Qwen 3.5 4B vía llama.cpp (endpoint compatible con OpenAI), **en streaming**.
+- LLM: el externo (§1), vía endpoint compatible con OpenAI, **en streaming**.
 - Prompt de sistema con personalidad configurable (archivo aparte) y la instrucción de marcar emociones con etiquetas al inicio de las frases:
   `[neutral] [feliz] [triste] [enfadado] [sorprendido] [pensativo] [dudando] [divertido]`.
 - El parser separa etiquetas y texto: las etiquetas van a la app, el texto limpio al TTS.
@@ -72,7 +75,7 @@ Prioridades, en este orden:
   - Obtener **los tiempos de cada fonema**: Paradee mantiene la arquitectura de Kokoro, así que su predictor de duraciones da los frames por fonema. Convertir a milisegundos.
 - **Interfaz de TTS intercambiable** (`synthesize(text) -> (pcm, sample_rate, [(phoneme, start_ms, end_ms)])`) con adaptadores:
   1. Paradee (por defecto).
-  2. Kokoro (kokoro-fastapi en :8880), como respaldo de calidad.
+  2. Kokoro (`kokoro` en el propio entorno del core), como respaldo de calidad.
   3. Plan C sin fonemas: visemas estimados a partir del audio (energía + bandas de frecuencia).
 - Conversión **fonema → visema** en el core (§5.2), y envío a la app de: audio PCM + pista de visemas con tiempos.
 
