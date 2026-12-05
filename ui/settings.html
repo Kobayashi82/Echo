@@ -92,6 +92,11 @@
   <div class="card">
     <div class="field row"><span><span data-i18n="listen.enabled"></span><small data-i18n="listen.enabled.hint"></small></span><button class="toggle" data-key="mic.enabled"></button></div>
     <label class="field"><span data-i18n="listen.device"></span><select data-key="mic.device" data-type="device"></select></label>
+    <div class="field row"><span><span data-i18n="listen.aec"></span><small data-i18n="listen.aec.hint"></small><small id="aec-state" class="state"></small></span>
+      <div class="choices compact two" data-key="mic.capture">
+        <button data-value="windows"><b data-i18n="listen.aec.windows"></b></button>
+        <button data-value="echo"><b data-i18n="listen.aec.echo"></b></button>
+      </div></div>
   </div>
   <div class="card">
     <div class="field"><span data-i18n="listen.mode"></span>

@@ -59,7 +59,8 @@ DEFAULTS = {
     ],
     "ui": {"language": "es"},
     "mic": {
-        "device": None,            # None = Windows default input
+        "device": None,            # Windows endpoint id; None = the default communications microphone
+        "capture": "windows",      # windows: Windows' own echo canceller (falls back to Echo's own if not offered) | echo
         "enabled": True,
         "mode": "hybrid",          # wake (only her name) | hybrid (name, then a few seconds of conversation) | open
         "follow_up_s": 8,          # hybrid: how long she keeps listening after answering

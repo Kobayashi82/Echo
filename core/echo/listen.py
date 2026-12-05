@@ -18,6 +18,22 @@ CHUNK = 512  # 32 ms, what Silero expects at 16 kHz
 FRAME = 160  # 10 ms, what the echo canceller works on
 
 
+def _sd_index(endpoint_id):
+    """sounddevice's index of a Windows endpoint (by name), for the fallback capture; None = default."""
+    if not endpoint_id:
+        return None
+    try:
+        import sounddevice as sd
+        from .wincapture import capture_devices
+        name = next((d["name"] for d in capture_devices() if d["id"] == endpoint_id), None)
+        for i, d in enumerate(sd.query_devices()):
+            if name and d["max_input_channels"] > 0 and d["hostapi"] == sd.default.hostapi and d["name"] in name:
+                return i
+    except Exception:
+        pass
+    return None
+
+
 class Listener:
     def __init__(self, cfg: dict, on_start, on_energy, on_end, echo=None):
         self.cfg = cfg
@@ -37,13 +53,33 @@ class Listener:
 
         self.model = load_silero_vad(onnx=True)
         self.running = True
-        self.stream = sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=FRAME,
-                                     device=self.cfg.get("device"), callback=self._cb, latency="low")
-        self.stream.start()
+        self.system_aec = False
+        self.wincap = None
+        device = self.cfg.get("device")
+        if self.cfg.get("capture", "windows") == "windows":
+            # Windows' own echo canceller (Voice Clarity / the driver's): removes everything the PC plays
+            from .wincapture import WinCapture
+            wc = WinCapture(lambda f, tick: self.q.put((f, tick)), FRAME, device if isinstance(device, str) else None)
+            if wc.start() and wc.aec_on:
+                self.wincap, self.system_aec = wc, True
+            else:
+                wc.stop()
+                import logging
+                logging.getLogger("echo").warning("listener: Windows offers no echo cancellation for this mic (%s): using Echo's own",
+                                                  wc.error or "off")
+        if self.echo is not None:
+            self.echo.system = self.system_aec
+        if not self.system_aec:
+            index = device if isinstance(device, int) else _sd_index(device)
+            self.stream = sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=FRAME,
+                                         device=index, callback=self._cb, latency="low")
+            self.stream.start()
         threading.Thread(target=self._loop, daemon=True, name="vad").start()
 
     def stop(self):
         self.running = False
+        if self.wincap:
+            self.wincap.stop(); self.wincap = None
         if self.stream:
             self.stream.stop(); self.stream.close(); self.stream = None
 
@@ -96,7 +132,7 @@ class Listener:
             p = float(self.model(torch.from_numpy(xd), SR).item())   # decide on the echo-suppressed signal
             playing = self.echo is not None and self.echo.ref_level > 0.003
             thr = self.cfg.get("vad_threshold", 0.5)
-            if playing:                      # something sounds on the PC: be surer it is a person
+            if playing and not self.system_aec:   # something sounds and only our canceller: be surer it is a person
                 thr = min(0.9, thr + 0.25)
             e_clean, e_det = float(np.mean(x ** 2)), float(np.mean(xd ** 2))
             dt_thr = self.cfg.get("double_talk", 3.0)

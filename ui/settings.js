@@ -122,7 +122,7 @@ function setLocal(path, value) {
 
 function parse(el, raw) {
   if (el.type === "range" || el.dataset.type === "number") return Number(raw);
-  if (el.dataset.type === "device") return raw === "" ? null : Number(raw);
+  if (el.dataset.type === "device") return raw === "" ? null : raw;          // Windows endpoint id
   return raw;
 }
 
@@ -315,6 +315,7 @@ function connect() {
   ws.onclose = () => { $("#offline").hidden = false; setTimeout(connect, 2000); };
   ws.onmessage = ev => {
     const m = JSON.parse(ev.data);
+    if (m.type === "config") send({ type: "list_devices" });       // the canceller may have changed
     if (m.type === "hello" || m.type === "config") {
       cfg = m.config;
       if (setLang(cfg.ui?.language ?? "es")) relabel(); else applyI18n(document, { name: avatarName() });
@@ -324,6 +325,9 @@ function connect() {
       const s = $('[data-key="mic.device"]');
       s.innerHTML = ""; s.add(new Option(t("listen.device.default"), ""));
       m.devices.forEach(d => s.add(new Option(d.name, d.index)));
+      const st = $("#aec-state");
+      st.textContent = t(m.system_aec ? "listen.aec.on" : "listen.aec.off");
+      st.classList.toggle("mod", !m.system_aec);
       if (cfg) fill();
     }
     if (m.type === "models") {

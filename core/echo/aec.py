@@ -168,6 +168,7 @@ class EchoProcessor:
         self.g2 = None
         self.g2_n = 0
         self.e_mic = np.zeros(30); self.e_ref = np.zeros(30); self._k = 0   # last 300 ms (room reverb lingers)
+        self.system = False                  # True: Windows' own canceller already took the PC's sound out of the mic
 
     @property
     def active(self) -> bool:
@@ -186,6 +187,8 @@ class EchoProcessor:
             time.sleep(0.004)
         r = self.ref.read(tick - self.delay, FRAME)
         self.ref_level = 0.9 * self.ref_level + 0.1 * float(np.sqrt(np.mean(r ** 2)))
+        if self.system:
+            return mic, mic
         self.e_mic[self._k] = float(np.mean(mic ** 2)); self.e_ref[self._k] = float(np.mean(r ** 2))
         self._k = (self._k + 1) % len(self.e_mic)
         # history for the delay check
@@ -221,7 +224,7 @@ class EchoProcessor:
     def talk_ratio(self) -> float:
         """Mic energy over the echo expected from what plays (last 100 ms). ~1 = only echo; >> 1 = someone talks."""
         er = self._ref_energy()
-        if er < 1e-7 or self.g2 is None:
+        if self.system or er < 1e-7 or self.g2 is None:
             return float("inf")
         return float(self._recent_mic() / (self.g2 * er + 1e-9))
 

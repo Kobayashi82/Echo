@@ -630,11 +630,11 @@ class Core:
                 elif t == "get_config":
                     await ws.send(json.dumps({"type": "config", "config": self.cfg}))
                 elif t == "set_config":
-                    old_dev = self.cfg["mic"].get("device")
+                    old_dev = (self.cfg["mic"].get("device"), self.cfg["mic"].get("capture"))
                     self.cfg = cfgmod.update(self.cfg, m.get("patch", {}))
                     if self.listener:
                         self.listener.cfg = self.cfg["mic"]
-                        if self.cfg["mic"].get("device") != old_dev:     # another microphone: reopen
+                        if (self.cfg["mic"].get("device"), self.cfg["mic"].get("capture")) != old_dev:     # another mic or canceller: reopen
                             self.listener.stop()
                             from .listen import Listener
                             self.listener = Listener(self.cfg["mic"], self._on_start, self._on_energy, self._on_end, echo=self.echo)
@@ -651,10 +651,10 @@ class Core:
                     from . import store
                     await ws.send(json.dumps({"type": "activity", "items": store.read_jsonl("activity.jsonl", 300)[::-1]}))
                 elif t == "list_devices":
-                    import sounddevice as sd
-                    devs = [{"index": i, "name": d["name"]} for i, d in enumerate(sd.query_devices())
-                            if d["max_input_channels"] > 0 and d["hostapi"] == sd.default.hostapi]
-                    await ws.send(json.dumps({"type": "devices", "devices": devs}))
+                    from .wincapture import capture_devices
+                    devs = [{"index": d["id"], "name": d["name"]} for d in capture_devices()]
+                    await ws.send(json.dumps({"type": "devices", "devices": devs,
+                                              "system_aec": bool(self.listener and self.listener.system_aec)}))
                 elif t == "list_models":
                     try:
                         ids = await self.brain.llm.models()
