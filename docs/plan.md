@@ -88,7 +88,7 @@ Diseño y estado en [herramientas.md](herramientas.md).
   - de tipo `http`, `script` (ps1, bat, py, js) y `routine`;
   - con parámetros, ejemplos, `say` y riesgo;
   - con su esquema, para que el editor avise de los errores.
-- **Secretos** cifrados con DPAPI, que el modelo nunca ve.
+- ~~**Secretos**~~ (hecho: `vault.py`, DPAPI; el token de K-Desktop es el primero). Falta su página en Ajustes cuando haya herramientas propias que los usen.
 - **Servidores MCP**:
   - por comando o por dirección;
   - con importación desde la configuración de Claude Desktop o mcpo;
@@ -99,6 +99,7 @@ Diseño y estado en [herramientas.md](herramientas.md).
 
 **Respuestas largas**
 
+- Urgente desde el 6-dic: el código ya no se lee en voz alta (los bloques ``` se saltan), pero tampoco se ve. La hoja lo resolvería.
 - Si pides algo extenso (una explicación, una lista, un texto), dice un resumen y enseña el texto entero en una hoja de lectura en la pantalla, con su estilo.
 - Desde la hoja: copiar, guardar como nota o que te la lea entera.
 - Los cuentos se leen enteros, como ahora.
@@ -129,5 +130,9 @@ Diseño y estado en [herramientas.md](herramientas.md).
 ## Pendiente, transversal
 
 - Turnos con herramientas más rápidos: hoy son 3,5–5 s hasta la respuesta, y «un momento…» suena antes.
-- Parakeet entiende mal algunas palabras del usuario, sobre todo con erre («cierres» por «siete»).
-- Pequeños cortes en su forma de hablar: investigarlos con la voz.
+- **Parakeet** entiende mal al usuario, sobre todo con erre y con nombres («Cron» por Chrome, «Ain» por AIMP, «damas» por ramas). Plan propuesto:
+  1. medir con su voz: guardar el audio de cada frase con lo entendido y corregir 50–100 en Ajustes (necesita su permiso para grabar);
+  2. corregir nombres conocidos por cómo suenan (su nombre, programas, comandos de K-Desktop, reproductores);
+  3. según la medida: Whisper large-v3-turbo (admite una lista de palabras esperadas) o Canary, solo o detrás de Parakeet cuando dude; o afinar Parakeet con su voz.
+- ~~Cortes en su forma de hablar~~ (hecho el 5-dic: se recorta el silencio de Libra y la pausa sale de la puntuación). Falta su opinión.
+- El modelo a veces escribe en vez de llamar a la herramienta aunque se le obligue: se reintenta y se guarda en `data/tool_text.jsonl`. Mirar ese archivo para ver por qué.
