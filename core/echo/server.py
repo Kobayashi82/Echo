@@ -349,6 +349,21 @@ class Core:
             else:
                 self.ducker.restore()
 
+    async def free_models(self):
+        """Stops whatever she was doing and frees the GPU (her model, Libra). Talking to her loads them again."""
+        if self.turn and not self.turn.done():
+            await self.interrupt()
+            await self.set_state("idle")
+        await self.set_attention(0)
+        self.turn_t = 0.0                        # not «in a conversation» any more: nothing keeps them warm
+        if self.brain:
+            await self.brain.llm.unload()
+        if self.voice and self.voice.loaded:
+            await asyncio.get_running_loop().run_in_executor(self.tts_pool, self.voice.unload)
+        await self.send({"type": "note", "key": "freed"})
+        await asyncio.sleep(3)
+        await self.send({"type": "note", "key": None})
+
     async def _keep_warm(self):
         """While you are talking with her (the last turn less than llm.keep_minutes ago) her model and her voice stay
         loaded, so a pause doesn't cost a reload. Past that, both leave the GPU. Only talking to her loads them."""
@@ -847,6 +862,8 @@ class Core:
                         self.displays = m["displays"]
                         await self.send({"type": "displays", "displays": self.displays})
                     await self.announce_screens()
+                elif t == "free_models":       # the HUD button: her model and her voice leave the GPU now
+                    asyncio.create_task(self.free_models())
                 elif t == "take_voice":        # «sound here» on a screen
                     if ws in self.screens:
                         self.voice_claim = ws

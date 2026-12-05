@@ -31,7 +31,7 @@ El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mis
 | `user_start` | — | has empezado a hablar |
 | `user_energy` | `value` 0..1 | tu volumen mientras escucha (anima la cara) |
 | `user_text` | `text`, `stt_ms`? | lo que has dicho (o escrito) |
-| `utterance` | `id`, `turn`, `emotion`, `text`, `sample_rate`, `pcm16` (base64, mono), `visemes` | una frase para reproducir |
+| `utterance` | `id`, `turn`, `emotion`, `text`, `sample_rate`, `pcm16` (base64, mono), `visemes`, `pause_ms` | una frase para reproducir; `pause_ms`: la pausa antes de la siguiente, según su puntuación |
 | `stop` | — | cortar el audio (te ha dejado hablar) |
 | `muted` | `value` | micrófono silenciado o no (también está en `config.mic.muted`) |
 | `latency` | tiempos | medidas del turno (depuración) |
@@ -55,6 +55,7 @@ El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mis
 | `playback_ended` | `id` | terminó de sonar |
 | `text` | `text` | mensaje escrito |
 | `interrupt` | — | cortarla |
+| `free_models` | — | liberar la gráfica: la corta si estaba hablando y descarga su modelo y Libra (responde `note` `freed`) |
 | `mute` | `on`, `save`? | silenciar el micrófono; se guarda salvo con `save: false` (las pruebas) |
 | `screen` | `app` (`electron` \| `browser`), `displays`? | esta página muestra su cara |
 | `take_voice` | — | que su voz suene en esta pantalla |

@@ -20,7 +20,10 @@ export class Speaker {
     this.lastShape = { aa: 0.6, ih: 0.2, ou: 0, ee: 0.2, oh: 0 };
   }
 
-  setAudible(on) { this.out.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.03); }
+  // silent on the screens that don't have her voice; at voice.volume on the one that does
+  setAudible(on) { this.audible = on; this._gain(); }
+  setVolume(v) { this.volume = Math.max(0, Math.min(1, v)); this._gain(); }
+  _gain() { this.out.gain.setTargetAtTime((this.audible ?? true) ? (this.volume ?? 1) : 0, this.ctx.currentTime, 0.03); }
 
   stop() {
     for (const u of this.queue ?? []) { try { u.src.stop(); } catch {} }

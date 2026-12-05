@@ -39,7 +39,8 @@ DEFAULTS = {
     },
     "avatar": DEFAULT_AVATAR,
     # the active voice; «preset» is the saved voice it came from (see «voices»)
-    "voice": {"preset": "echo", "language": "en", "name": "nina", "effect": True, "pitch": 1.35, "formant": 1.12, "pace": "normal"},
+    "voice": {"preset": "echo", "language": "en", "name": "nina", "effect": True, "pitch": 1.35, "formant": 1.12, "pace": "normal",
+              "volume": 1.0},          # volume: of her voice, on the screen that plays it (the HUD's speaker)
     "voices": [
         {"id": "echo", "label": "Echo", "language": "en", "name": "nina", "effect": True, "pitch": 1.35, "formant": 1.12, "pace": "normal"},
         {"id": "echo-es", "label": "Echo en español", "language": "es", "name": "nina", "effect": True, "pitch": 1.35, "formant": 1.12, "pace": "normal"},
