@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Nina</title>
+<style>
+  :root { color-scheme: dark; --hue: 190; --c: hsl(var(--hue) 95% 62%); --cd: hsl(var(--hue) 90% 55% / .35);
+    font-family: "Segoe UI", "Bahnschrift", system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; color: #dff6ff; overflow: hidden; user-select: none; }
+  body.screen { background: #04070d; }
+  body.desktop { background: transparent; }
+  #bg { position: fixed; inset: 0; transition: opacity .8s;
+    background:
+      radial-gradient(70% 60% at 50% 45%, hsl(var(--hue) 70% 14% / .55), transparent 70%),
+      linear-gradient(hsl(var(--hue) 80% 60% / .045) 1px, transparent 1px) 0 0 / 48px 48px,
+      linear-gradient(90deg, hsl(var(--hue) 80% 60% / .045) 1px, transparent 1px) 0 0 / 48px 48px,
+      #04070d; }
+  #face { position: fixed; inset: 0; }
+  #face canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .fx { position: fixed; inset: 0; pointer-events: none; }
+  .vignette { background: radial-gradient(90% 80% at 50% 50%, transparent 55%, #000a 100%); }
+  .scan { opacity: .08; background: repeating-linear-gradient(0deg, #fff 0 1px, transparent 1px 3px); mix-blend-mode: overlay; }
+  .corner { position: fixed; width: 60px; height: 60px; border: 2px solid var(--c); opacity: .55; filter: drop-shadow(0 0 6px var(--c)); }
+  .tl { top: 28px; left: 28px; border-right: 0; border-bottom: 0; } .tr { top: 28px; right: 28px; border-left: 0; border-bottom: 0; }
+  .bl { bottom: 28px; left: 28px; border-right: 0; border-top: 0; } .br { bottom: 28px; right: 28px; border-left: 0; border-top: 0; }
+  #name { position: fixed; top: 44px; left: 104px; letter-spacing: .5em; font-weight: 600; font-size: 18px; color: var(--c); text-shadow: 0 0 12px var(--c); }
+  #status { position: fixed; top: 72px; left: 104px; font-size: 13px; letter-spacing: .3em; opacity: .75; text-transform: uppercase; display: flex; gap: 10px; align-items: center; }
+  #status i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); animation: pulse 1.6s infinite; }
+  #status.muted i { background: #f55; box-shadow: 0 0 10px #f55; animation: none; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  #clock { position: fixed; top: 44px; right: 104px; text-align: right; font-size: 30px; font-weight: 300; letter-spacing: .08em; color: var(--c); text-shadow: 0 0 12px var(--cd); }
+  #date { position: fixed; top: 84px; right: 104px; font-size: 13px; letter-spacing: .25em; opacity: .6; text-transform: uppercase; }
+  #you { position: fixed; left: 12%; right: 12%; top: 14%; text-align: center; font-size: clamp(14px, 1.3vw, 22px); opacity: 0; transition: opacity .6s; color: #9fb6c8; font-style: italic; }
+  #you.on { opacity: .85; }
+  #subs { position: fixed; left: 10%; right: 10%; bottom: 9%; text-align: center; font-size: clamp(18px, 2.1vw, 34px); line-height: 1.35;
+    text-shadow: 0 0 18px #000, 0 0 4px #000; min-height: 2.7em; transition: opacity .6s; }
+  #subs .said { color: #fff; } #subs .todo { color: #fff3; }
+  .ticks { position: fixed; left: 50%; bottom: 5.5%; transform: translateX(-50%); width: 38%; height: 10px;
+    background: repeating-linear-gradient(90deg, var(--c) 0 2px, transparent 2px 14px); opacity: .3; }
+  #err { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); color: #ff8a8a; font-size: 15px; text-shadow: 0 0 8px #000; }
+  #input { position: fixed; left: 50%; bottom: 3%; transform: translateX(-50%); width: min(720px, 80%); display: none; }
+  #input input { width: 100%; padding: 12px 16px; border-radius: 10px; border: 1px solid var(--c); background: #050b14ee; color: #fff; font: inherit; font-size: 18px; outline: none; box-shadow: 0 0 18px var(--cd); }
+  /* desktop mode: no HUD, compact captions */
+  body.desktop .hud { display: none; }
+  body.desktop #subs { bottom: 2%; left: 4%; right: 4%; font-size: 15px; min-height: 0; background: #050b14cc; border-radius: 10px; padding: 6px 10px; }
+  body.desktop #subs:empty { display: none; }
+  body.desktop #you { top: 2%; font-size: 12px; }
+  body.desktop #err { top: 4%; font-size: 12px; }
+  body.grab { cursor: grab; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./node_modules/three/build/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="bg" class="hud"></div>
+<div id="face"></div>
+<div class="fx scan hud"></div><div class="fx vignette hud"></div>
+<div class="hud corner tl"></div><div class="hud corner tr"></div><div class="hud corner bl"></div><div class="hud corner br"></div>
+<div id="name" class="hud">NINA</div>
+<div id="status" class="hud"><i></i><span id="st">conectando…</span></div>
+<div id="clock" class="hud"></div><div id="date" class="hud"></div>
+<div id="you"></div>
+<div id="err"></div>
+<div id="subs"></div>
+<div class="ticks hud"></div>
+<div id="input"><input id="msg" placeholder="Escribe a Nina y pulsa Enter (Esc para cerrar)"></div>
+<script type="module">
+import { Speaker } from "./lipsync.js";
+const $ = id => document.getElementById(id);
+const shell = window.shell;                     // Electron preload (absent in a plain browser)
+const qs = new URLSearchParams(location.search);
+const mode = qs.get("mode") || "screen";
+document.body.classList.add(mode);
+const speaker = new Speaker();
+const FACES = {
+  screen: async () => new (await import("./faces/screenface.js")).ScreenFace($("face"), speaker),
+  orb: async () => new (await import("./faces/orbface.js")).OrbFace($("face"), speaker),
+};
+let face = null, faceId = null, state = "loading", cfg = null, ws = null, muted = false;
+
+async function useFace(id) {
+  if (!FACES[id] || faceId === id) return;
+  face?.destroy(); faceId = id; face = await FACES[id]();
+  if (mode === "desktop") face.scale = 1.6;
+  face.setState(state === "loading" ? "idle" : state); face.resize();
+}
+const ST = { loading: "cargando", idle: "en reposo", listening: "escuchando", thinking: "pensando", speaking: "hablando" };
+function showState() {
+  $("st").textContent = muted ? "micro silenciado" : ST[state] || state;
+  $("status").classList.toggle("muted", muted);
+  $("bg").style.opacity = state === "idle" ? 0.55 : 1;
+}
+
+// ---- connection to the core
+function connect() {
+  ws = new WebSocket("ws://127.0.0.1:8770");
+  ws.onopen = () => { $("err").textContent = ""; };
+  ws.onclose = () => { $("st").textContent = "conectando con el núcleo…"; setTimeout(connect, 1500); };
+  ws.onmessage = ev => onMsg(JSON.parse(ev.data));
+}
+const send = m => ws?.readyState === 1 && ws.send(JSON.stringify(m));
+let youTimer;
+async function onMsg(m) {
+  switch (m.type) {
+    case "hello": cfg = m.config; await useFace(cfg.display.face); state = m.state; face?.setState(state); showState(); break;
+    case "config": cfg = m.config; await useFace(cfg.display.face); shell?.config?.(cfg); break;
+    case "status": if (state === "loading") $("st").textContent = m.text; break;
+    case "state": state = m.value; face?.setState(state); showState(); break;
+    case "user_energy": face?.setUserEnergy?.(m.value); break;
+    case "user_text":
+      $("you").textContent = "«" + m.text + "»"; $("you").classList.add("on");
+      clearTimeout(youTimer); youTimer = setTimeout(() => $("you").classList.remove("on"), 6000); break;
+    case "utterance": speaker.enqueue(m); break;
+    case "stop": speaker.stop(); $("subs").innerHTML = ""; break;
+    case "muted": muted = m.value; showState(); break;
+    case "error": $("err").textContent = m.text; setTimeout(() => $("err").textContent = "", 8000); break;
+  }
+}
+speaker.onstart = u => { face?.setEmotion(u.emotion); cur = u; send({ type: "playback_started", id: u.id, text: u.text }); };
+speaker.onfinish = u => { send({ type: "playback_ended", id: u.id }); if (cur === u) setTimeout(() => { if (!speaker.speaking) $("subs").innerHTML = ""; }, 2500); };
+
+// ---- captions: words lit as they are spoken
+let cur = null;
+function subs() {
+  if (!cur || !speaker.speaking || speaker.clip !== cur) return;
+  const t = speaker.ctx.currentTime - cur.start, d = cur.end - cur.start;
+  const words = cur.text.split(/\s+/), k = Math.round(words.length * Math.min(1, t / (d * 0.92)));
+  $("subs").innerHTML = `<span class="said">${esc(words.slice(0, k).join(" "))}</span> <span class="todo">${esc(words.slice(k).join(" "))}</span>`;
+}
+const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+// ---- typing to her (T or Enter opens the box)
+addEventListener("keydown", e => {
+  const box = $("input");
+  if (box.style.display === "block") {
+    if (e.key === "Escape") box.style.display = "none";
+    if (e.key === "Enter" && $("msg").value.trim()) { send({ type: "text", text: $("msg").value.trim() }); $("msg").value = ""; box.style.display = "none"; }
+    return;
+  }
+  if (e.key === "t" || e.key === "T" || e.key === "Enter") { box.style.display = "block"; $("msg").focus(); e.preventDefault(); }
+  if (e.key === "m" || e.key === "M") send({ type: "mute", on: !muted });
+  if (e.key === " ") send({ type: "interrupt" });
+  if (e.key === "Escape") shell?.hide?.();
+});
+
+function clock() {
+  const d = new Date();
+  $("clock").textContent = d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  $("date").textContent = d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
+}
+clock(); setInterval(clock, 5000);
+addEventListener("resize", () => face?.resize());
+
+// ---- desktop mode: click-through outside the face, drag to move, wheel to resize
+let over = false, cursor = { x: -1, y: -1 }, dragging = null;
+if (mode === "desktop" && shell) {
+  shell.on("cursor", c => cursor = c);
+  addEventListener("mousedown", async e => { if (e.button === 0 && over) { const b = await shell.bounds(); dragging = { sx: e.screenX, sy: e.screenY, bx: b.x, by: b.y }; } });
+  addEventListener("mousemove", e => { if (dragging) shell.moveTo(dragging.bx + e.screenX - dragging.sx, dragging.by + e.screenY - dragging.sy); });
+  addEventListener("mouseup", () => { if (dragging) { dragging = null; shell.dragEnd(); } });
+  addEventListener("wheel", e => { if (over) shell.scale(e.deltaY < 0 ? 1.08 : 1 / 1.08); });
+}
+function hitTest() {
+  if (mode !== "desktop" || !shell || dragging || !face) return;
+  const c = face.canvas, d = devicePixelRatio;
+  let a = 0;
+  if (cursor.x >= 0 && cursor.y >= 0 && cursor.x < innerWidth && cursor.y < innerHeight) {
+    // the face canvas is 2D: sample a small area around the cursor (faces are thin lines)
+    const ctx = c.getContext("2d"), r = 14 * d;
+    const img = ctx.getImageData(Math.max(0, cursor.x * d - r), Math.max(0, cursor.y * d - r), 2 * r, 2 * r).data;
+    for (let i = 3; i < img.length; i += 16) if (img[i] > 30) { a = 1; break; }
+    if (!a) { const sb = $("subs").getBoundingClientRect(); a = $("subs").innerHTML && cursor.x >= sb.left && cursor.x <= sb.right && cursor.y >= sb.top && cursor.y <= sb.bottom ? 1 : 0; }
+  }
+  const now = a > 0;
+  if (now !== over) { over = now; shell.hit(over); document.body.classList.toggle("grab", over); }
+}
+
+// commands from the tray menu
+shell?.on?.("cmd", c => {
+  if (c.type === "set_config") send({ type: "set_config", patch: c.patch });
+  if (c.type === "toggle_mute") send({ type: "mute", on: !muted });
+  if (c.type === "open_input") { $("input").style.display = "block"; $("msg").focus(); }
+});
+
+connect();
+let last = performance.now();
+(function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  speaker.update(dt);
+  if (face) {
+    face.update(dt);
+    document.documentElement.style.setProperty("--hue", (face.f?.s.hue ?? 190).toFixed(0));
+  }
+  subs(); hitTest();
+  requestAnimationFrame(loop);
+})(last);
+</script>
+</body>
+</html>

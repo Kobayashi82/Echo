@@ -1,116 +1,169 @@
-// K-Avatar desktop shell: transparent, frameless, always-on-top window that shows one avatar.
-// Click-through everywhere except over the character's pixels (decided in the renderer).
+// K-Avatar app: Nina's screen. Full screen on a chosen monitor, or floating over the desktop.
+// Starts the core (Python) if it isn't running, and stops it on exit.
 const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, protocol, net } = require("electron");
 const path = require("path");
 const fs = require("fs");
+const netMod = require("net");
+const { spawn, execFile } = require("child_process");
 const { pathToFileURL } = require("url");
 
-const ROOT = path.resolve(__dirname, "..", "lab"); // shared renderer code + assets (for now)
+const ROOT = path.resolve(__dirname, "..");
+const WEB = path.join(ROOT, "lab");                  // pages + assets
+const CORE = path.join(ROOT, "core");
+const CONFIG = path.join(ROOT, "config", "config.json");
 const STATE_FILE = path.join(app.getPath("userData"), "window.json");
 
 protocol.registerSchemesAsPrivileged([
   { scheme: "kavatar", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
 ]);
+if (!app.requestSingleInstanceLock()) app.quit();
 
-const AVATARS = [
-  { id: "avatar-sample-b", label: "3D · VRoid B" },
-  { id: "avatar-sample-a", label: "3D · VRoid A" },
-  { id: "Hiyori", label: "Live2D · Hiyori" },
-  { id: "Mao", label: "Live2D · Mao" },
-];
-const EMOTIONS = ["neutral", "happy", "excited", "sad", "angry", "surprised", "thinking", "doubtful", "teasing", "tender"];
-const STATES = ["idle", "listening", "thinking", "speaking"];
-const pageUrl = () => `kavatar://app/desktop.html?avatar=${encodeURIComponent(state.avatar || "avatar-sample-b")}&frame=${state.frame || "bust"}`;
+let win, settingsWin, tray, core, display, state, quitting = false;
 
-let win, tray, state;
-
-function loadState() {
-  try { return JSON.parse(fs.readFileSync(STATE_FILE, "utf8")); } catch { return {}; }
-}
+const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return d; } };
+const DISPLAY_DEFAULT = { face: "screen", mode: "screen", monitor: 1, desktop_size: 520 };
+function loadDisplay() { return { ...DISPLAY_DEFAULT, ...(readJson(CONFIG, {}).display || {}) }; }
 function saveState() {
-  if (!win) return;
-  state.bounds = win.getBounds();
+  if (win && !win.isDestroyed() && display.mode === "desktop") state.desktopBounds = win.getBounds();
   fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
   fs.writeFileSync(STATE_FILE, JSON.stringify(state));
 }
 
-function createWindow() {
-  const wa = screen.getPrimaryDisplay().workArea;
-  const b = state.bounds || { width: 420, height: 640, x: wa.x + wa.width - 460, y: wa.y + wa.height - 640 };
-  win = new BrowserWindow({
-    ...b,
-    transparent: true, frame: false, resizable: false, hasShadow: false,
-    alwaysOnTop: true, skipTaskbar: true, focusable: true,
-    backgroundColor: "#00000000",
-    webPreferences: { preload: path.join(__dirname, "preload.js"), backgroundThrottling: false, autoplayPolicy: "no-user-gesture-required" },
+// ---------- core process ----------
+function portOpen(port) {
+  return new Promise(res => { const s = netMod.connect(port, "127.0.0.1", () => { s.end(); res(true); }); s.on("error", () => res(false)); });
+}
+async function startCore() {
+  if (await portOpen(8770)) return;                      // already running (started by hand)
+  fs.mkdirSync(path.join(ROOT, "logs"), { recursive: true });
+  const out = fs.openSync(path.join(ROOT, "logs", "core.out"), "a");
+  core = spawn("uv", ["run", "python", "-m", "k_avatar.server"], {
+    cwd: CORE, windowsHide: true, stdio: ["ignore", out, out], env: { ...process.env, PYTHONIOENCODING: "utf-8" },
   });
-  win.webContents.on("console-message", e => { if (e.level !== "debug" && e.level !== "info") console.log(`[renderer ${e.level}] ${e.message}`); });
-  win.setAlwaysOnTop(true, "screen-saver");
-  win.setIgnoreMouseEvents(true, { forward: true });
-  win.loadURL(pageUrl());
-  win.on("moved", saveState);
-  // global cursor for gaze (the window only gets mouse events over itself)
-  setInterval(() => {
-    if (!win || win.isDestroyed()) return;
-    const p = screen.getCursorScreenPoint(), wb = win.getBounds();
-    win.webContents.send("cursor", { x: p.x - wb.x, y: p.y - wb.y, w: wb.width, h: wb.height });
-  }, 33);
+  core.on("exit", code => { core = null; if (!quitting) console.log("core exited", code); });
+}
+function stopCore() {
+  if (core?.pid) execFile("taskkill", ["/PID", String(core.pid), "/T", "/F"]);
+  core = null;
 }
 
-function buildTray() {
-  const size = 16, buf = Buffer.alloc(size * size * 4);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const d = Math.hypot(x - 7.5, y - 7.5), i = (y * size + x) * 4;
-    if (d < 7.5) { buf[i] = 0xfe; buf[i + 1] = 0x5a; buf[i + 2] = 0x3d; buf[i + 3] = 255; } // BGRA
+// ---------- windows ----------
+function pageUrl() { return `kavatar://app/screen.html?mode=${display.mode}`; }
+const webPrefs = { preload: path.join(__dirname, "preload.js"), backgroundThrottling: false, autoplayPolicy: "no-user-gesture-required" };
+
+function createWindow() {
+  if (win && !win.isDestroyed()) { win.removeAllListeners("closed"); win.destroy(); }
+  const displays = screen.getAllDisplays();
+  if (display.mode === "screen") {
+    const d = displays[Math.min(display.monitor, displays.length - 1)] || screen.getPrimaryDisplay();
+    win = new BrowserWindow({ ...d.bounds, frame: false, backgroundColor: "#04070d", title: "Nina", autoHideMenuBar: true, webPreferences: webPrefs });
+    win.setBounds(d.bounds);
+    win.setFullScreen(true);
+  } else {
+    const wa = screen.getPrimaryDisplay().workArea, size = display.desktop_size;
+    const b = state.desktopBounds || { width: size, height: size, x: wa.x + wa.width - size - 40, y: wa.y + wa.height - size };
+    win = new BrowserWindow({
+      ...b, transparent: true, frame: false, resizable: false, hasShadow: false, alwaysOnTop: true, skipTaskbar: true,
+      backgroundColor: "#00000000", title: "Nina", webPreferences: webPrefs,
+    });
+    win.setAlwaysOnTop(true, "screen-saver");
+    win.setIgnoreMouseEvents(true, { forward: true });
+    win.on("moved", saveState);
   }
-  tray = new Tray(nativeImage.createFromBitmap(buf, { width: size, height: size }));
-  tray.setToolTip("K-Avatar");
+  win.loadURL(pageUrl());
+  win.webContents.on("console-message", e => { if (e.level === "error") console.log("[page]", e.message); });
+  win.on("closed", () => { win = null; });
+}
+
+function openSettings() {
+  if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.focus(); return; }
+  settingsWin = new BrowserWindow({
+    width: 820, height: 720, title: "Nina · Ajustes", autoHideMenuBar: true, backgroundColor: "#0e121a",
+    webPreferences: { preload: path.join(__dirname, "preload.js") },
+  });
+  settingsWin.loadURL("kavatar://app/settings.html");
+}
+
+function applyDisplay(patch) {
+  const before = { ...display };
+  display = { ...display, ...(patch || {}) };
+  if (display.mode === "desktop" && before.desktop_size !== display.desktop_size && state.desktopBounds) {
+    state.desktopBounds = { ...state.desktopBounds, width: display.desktop_size, height: display.desktop_size };
+  }
+  const rebuild = before.mode !== display.mode || before.monitor !== display.monitor ||
+    (display.mode === "desktop" && before.desktop_size !== display.desktop_size);
+  if (rebuild) createWindow();
   refreshTray();
 }
 
+// ---------- tray ----------
+function trayIcon() {
+  const n = 16, buf = Buffer.alloc(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const d = Math.hypot(x - 7.5, y - 7.5), i = (y * n + x) * 4;
+    if ((d < 7.5 && d > 4.5) || d < 2.2) { buf[i] = 0xff; buf[i + 1] = 0xe0; buf[i + 2] = 0x46; buf[i + 3] = 255; } // BGRA cyan
+  }
+  return nativeImage.createFromBitmap(buf, { width: n, height: n });
+}
+function toggleWin() { if (!win) createWindow(); else if (win.isVisible()) win.hide(); else { win.show(); win.focus(); } }
+function sendPage(cmd) { win?.webContents.send("cmd", cmd); }
+function setCfg(patch) { sendPage({ type: "set_config", patch }); if (patch.display) applyDisplay(patch.display); }
 function refreshTray() {
-  const send = (...a) => win?.webContents.send(...a);
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: "Avatar", submenu: AVATARS.map(a => ({
-      label: a.label, type: "radio", checked: (state.avatar || "avatar-sample-b") === a.id,
-      click: () => { state.avatar = a.id; saveState(); win.loadURL(pageUrl()); },
-    })) },
-    { label: "Encuadre", submenu: [["bust", "Busto"], ["full", "Cuerpo entero"]].map(([id, label]) => ({
-      label, type: "radio", checked: (state.frame || "bust") === id,
-      click: () => { state.frame = id; saveState(); win.loadURL(pageUrl()); },
-    })) },
-    { label: "Animación (3D)", submenu: ["idle", "walk", "dance"].map(a => ({ label: a, click: () => send("anim", a) })) },
-    { label: "Estado", submenu: STATES.map(s => ({ label: s, click: () => send("state", s) })) },
-    { label: "Hablar", submenu: [1, 2, 3, 4].map(n => ({ label: `Frase ${n}`, click: () => send("say", n - 1) })) },
-    { label: "Emoción", submenu: EMOTIONS.map(e => ({ label: e, click: () => send("emotion", e) })) },
+  tray?.setContextMenu(Menu.buildFromTemplate([
+    { label: "Mostrar / ocultar", click: toggleWin },
+    { label: "Escribirle…", click: () => { win?.show(); win?.focus(); sendPage({ type: "open_input" }); } },
     { type: "separator" },
-    { label: "Tamaño normal", click: () => { const b = win.getBounds(); win.setBounds({ ...b, width: 420, height: 640 }); saveState(); } },
-    { label: "Herramientas de desarrollo", click: () => win.webContents.openDevTools({ mode: "detach" }) },
+    { label: "Pantalla completa", type: "radio", checked: display.mode === "screen", click: () => setCfg({ display: { mode: "screen" } }) },
+    { label: "Sobre el escritorio", type: "radio", checked: display.mode === "desktop", click: () => setCfg({ display: { mode: "desktop" } }) },
+    { type: "separator" },
+    { label: "Cara 1 · pantalla", type: "radio", checked: display.face === "screen", click: () => setCfg({ display: { face: "screen" } }) },
+    { label: "Cara 2 · núcleo", type: "radio", checked: display.face === "orb", click: () => setCfg({ display: { face: "orb" } }) },
+    { type: "separator" },
+    { label: "Silenciar / activar micro", click: () => sendPage({ type: "toggle_mute" }) },
+    { label: "Ajustes…", click: openSettings },
+    { label: "Reiniciar núcleo", click: () => { stopCore(); setTimeout(startCore, 1500); } },
     { type: "separator" },
     { label: "Salir", click: () => app.quit() },
   ]));
 }
 
-ipcMain.on("hit", (_e, over) => win?.setIgnoreMouseEvents(!over, { forward: true }));
+// ---------- IPC from the pages ----------
+ipcMain.on("hit", (_e, over) => { if (display.mode === "desktop") win?.setIgnoreMouseEvents(!over, { forward: true }); });
 ipcMain.on("move-to", (_e, { x, y }) => { const b = win.getBounds(); win.setBounds({ ...b, x: Math.round(x), y: Math.round(y) }); });
 ipcMain.handle("bounds", () => win.getBounds());
 ipcMain.on("scale", (_e, k) => {
-  const b = win.getBounds();
-  const w = Math.round(Math.max(200, Math.min(1200, b.width * k))), h = Math.round(w * 640 / 420);
-  win.setBounds({ x: Math.round(b.x + (b.width - w) / 2), y: b.y + b.height - h, width: w, height: h }); // keep feet in place
+  const b = win.getBounds(), w = Math.round(Math.max(220, Math.min(1000, b.width * k)));
+  win.setBounds({ x: Math.round(b.x + (b.width - w) / 2), y: b.y + b.height - w, width: w, height: w });
   saveState();
 });
 ipcMain.on("drag-end", saveState);
+ipcMain.on("hide", () => win?.hide());
+ipcMain.handle("displays", () => screen.getAllDisplays().map(d => ({ width: d.bounds.width, height: d.bounds.height, primary: d.id === screen.getPrimaryDisplay().id })));
+ipcMain.on("apply-display", (_e, patch) => applyDisplay(patch));
+ipcMain.on("config", (_e, cfg) => { if (cfg?.display) { display = { ...display, face: cfg.display.face }; refreshTray(); } });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   protocol.handle("kavatar", req => {
     const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, "");
-    const file = path.join(ROOT, rel);
-    if (!file.startsWith(ROOT)) return new Response("forbidden", { status: 403 });
+    const file = path.join(WEB, rel);
+    if (!file.startsWith(WEB)) return new Response("forbidden", { status: 403 });
     return net.fetch(pathToFileURL(file).toString());
   });
-  state = loadState();
+  state = readJson(STATE_FILE, {});
+  display = loadDisplay();
+  await startCore();
   createWindow();
-  buildTray();
+  tray = new Tray(trayIcon());
+  tray.setToolTip("Nina");
+  tray.on("click", toggleWin);
+  refreshTray();
+  // global cursor for the desktop mode's click-through
+  setInterval(() => {
+    if (!win || win.isDestroyed() || display.mode !== "desktop") return;
+    const p = screen.getCursorScreenPoint(), b = win.getBounds();
+    win.webContents.send("cursor", { x: p.x - b.x, y: p.y - b.y, w: b.width, h: b.height });
+  }, 33);
 });
-app.on("window-all-closed", () => app.quit());
+app.on("second-instance", () => { win?.show(); win?.focus(); });
+app.on("window-all-closed", () => {});           // lives in the tray
+app.on("before-quit", () => { quitting = true; saveState(); stopCore(); });

@@ -1,5 +1,5 @@
 // Face 2: an energy core. The voice ripples around its rim; inside, faint eyes and a mouth line.
-import { FaceState, hsl } from "./common.js";
+import { FaceState, Smooth, hsl } from "./common.js";
 import { noise } from "../lipsync.js";
 
 export class OrbFace {
@@ -11,6 +11,8 @@ export class OrbFace {
     this.f = new FaceState();
     this.hist = new Float32Array(96);   // recent voice energy, drawn around the rim
     this.spin = 0;
+    this.userE = new Smooth(0); this.userTarget = 0;
+    this.scale = 1;
     this.resize();
   }
   resize() {
@@ -20,18 +22,20 @@ export class OrbFace {
   }
   setEmotion(e) { this.f.setEmotion(e); }
   setState(s) { this.f.setState(s); }
+  setUserEnergy(e) { this.userTarget = e; }
   destroy() { this.canvas.remove(); }
 
   update(dt) {
     const sp = this.speaker, f = this.f;
     f.update(dt, sp.speaking);
     const s = f.s, c = this.ctx, W = this.w, H = this.h, t = f.time, wake = f.wake.v;
-    const en = sp.speaking ? sp.energy : 0;
+    this.userE.to(f.st === "listening" ? this.userTarget : 0, dt, 0.08);
+    const en = sp.speaking ? sp.energy : this.userE.v * 0.7;   // her voice, or yours while she listens
     this.hist.copyWithin(1, 0); this.hist[0] = en;
     const thinking = f.st === "thinking";
     this.spin += dt * (0.15 + (thinking ? 1.6 : 0) + en * 0.8) * s.energy;
     c.clearRect(0, 0, W, H);
-    const cx = W / 2, cy = H * 0.46, R = Math.min(W, H) * 0.28 * (0.85 + 0.15 * wake) * (1 + en * 0.06);
+    const cx = W / 2, cy = H * 0.46, R = Math.min(W, H) * 0.28 * this.scale * (0.85 + 0.15 * wake) * (1 + en * 0.06);
 
     // body: layered radial glow
     const g = c.createRadialGradient(cx, cy, R * 0.1, cx, cy, R * 1.25);
@@ -71,7 +75,7 @@ export class OrbFace {
       const k = s.size * (1 + s.asym * (side > 0 ? 0.12 : -0.05));
       const lid = Math.min(1, s.lid + f.blink.v);
       c.lineWidth = R * 0.05;
-      if (s.arc > 0.5) {
+      if (s.arc + (side < 0 ? s.wink : 0) > 0.5) {
         c.beginPath(); c.arc(ex, ey + R * 0.03, R * 0.09 * k, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
       } else {
         const eh = R * 0.2 * k * (1 - lid), ew = R * 0.1 * k;

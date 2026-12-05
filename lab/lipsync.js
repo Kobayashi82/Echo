@@ -49,8 +49,45 @@ export class Speaker {
 
   stop() {
     if (this.src) { try { this.src.stop(); } catch {} this.src = null; }
+    for (const u of this.queue ?? []) { try { u.src.stop(); } catch {} }
+    this.queue = [];
     this.clip = null;
     this.speaking = false;
+  }
+
+  // --- streaming: utterances from the core, played back to back on the AudioContext clock
+  // u = { id, text, emotion, sample_rate, visemes, pcm16 (base64) }
+  async enqueue(u) {
+    await this.ctx.resume();
+    this.queue ??= [];
+    const bin = atob(u.pcm16), n = bin.length >> 1, f = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v > 32767) v -= 65536; f[i] = v / 32768; }
+    const buf = this.ctx.createBuffer(1, n, u.sample_rate);
+    buf.copyToChannel(f, 0);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf; src.connect(this.ctx.destination);
+    const last = this.queue[this.queue.length - 1];
+    const start = Math.max(this.ctx.currentTime + 0.05, last ? last.end + 0.12 : 0);
+    src.start(start);
+    const item = { ...u, src, start, end: start + buf.duration, env: envelope(buf), started: false };
+    this.queue.push(item);
+  }
+
+  // which queued utterance is sounding now; fires onstart/onfinish once each
+  _tickQueue() {
+    if (!this.queue?.length) return;
+    const now = this.ctx.currentTime;
+    for (const u of this.queue) {
+      if (!u.started && now >= u.start) { u.started = true; this.onstart?.(u); }
+    }
+    while (this.queue.length && now >= this.queue[0].end) { const u = this.queue.shift(); this.onfinish?.(u); }
+    const cur = this.queue.find(u => now >= u.start && now < u.end);
+    if (cur) {
+      if (this.clip !== cur) { this.clip = cur; this.env = cur.env; this.idx = 0; this.t0 = cur.start; }
+      this.speaking = true;
+    } else if (!this.src) {
+      this.speaking = false; this.clip = null;
+    }
   }
 
   // Target weights at time t (ms) from the viseme track.
@@ -75,6 +112,7 @@ export class Speaker {
 
   // Mouth = how open (from the audio's own loudness: always in sync) x which vowel (from the text's phonemes).
   update(dt) {
+    this._tickQueue();
     const t = this.speaking ? (this.ctx.currentTime - this.t0) * 1000 + this.leadMs : -1;
     let open = 0;
     if (t >= 0 && this.env) {

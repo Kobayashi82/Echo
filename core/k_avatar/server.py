@@ -328,15 +328,40 @@ class Core:
                 elif t == "get_config":
                     await ws.send(json.dumps({"type": "config", "config": self.cfg}))
                 elif t == "set_config":
+                    old_dev = self.cfg["mic"].get("device")
                     self.cfg = cfgmod.update(self.cfg, m.get("patch", {}))
                     if self.listener:
                         self.listener.cfg = self.cfg["mic"]
+                        if self.cfg["mic"].get("device") != old_dev:     # another microphone: reopen
+                            self.listener.stop()
+                            from .listen import Listener
+                            self.listener = Listener(self.cfg["mic"], self._on_start, self._on_energy, self._on_end, echo=self.echo)
+                            self.listener.start()
                     if self.voice:
                         v = self.cfg["voice"]
                         self.voice.voice, self.voice.pitch, self.voice.formant, self.voice.effect = v["name"], v["pitch"], v["formant"], v["effect"]
                     await self.send({"type": "config", "config": self.cfg})
                 elif t == "clear_history":
                     self.history.clear()
+                elif t == "list_devices":
+                    import sounddevice as sd
+                    devs = [{"index": i, "name": d["name"]} for i, d in enumerate(sd.query_devices())
+                            if d["max_input_channels"] > 0 and d["hostapi"] == sd.default.hostapi]
+                    await ws.send(json.dumps({"type": "devices", "devices": devs}))
+                elif t == "list_models":
+                    try:
+                        async with httpx.AsyncClient(timeout=3) as cli:
+                            r = await cli.get(self.cfg["llm"]["url"].rstrip("/") + "/models")
+                            ids = [x["id"] for x in r.json().get("data", [])]
+                    except Exception as e:
+                        ids = []
+                    await ws.send(json.dumps({"type": "models", "models": ids}))
+                elif t == "say":
+                    await self.interrupt()
+                    self.turn_id += 1
+                    q: asyncio.Queue = asyncio.Queue()
+                    await q.put((m.get("emotion", "happy"), m["text"])); await q.put(None)
+                    self.turn = asyncio.create_task(self._speak_worker(q, self.turn_id, time.perf_counter(), {}))
         finally:
             self.clients.discard(ws)
 

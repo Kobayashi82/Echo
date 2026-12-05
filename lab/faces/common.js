@@ -9,14 +9,14 @@ export const EMOTIONS = ["neutral", "happy", "excited", "sad", "angry", "surpris
 export const SHAPES = {
   neutral:   { lid: 0.05, tilt: 0,    arc: 0,   size: 1,    mouth: 0.15, hue: 190, energy: 1 },
   happy:     { lid: 0,    tilt: 0,    arc: 1,   size: 1,    mouth: 0.8,  hue: 175, energy: 1.2 },
-  excited:   { lid: 0,    tilt: 0,    arc: 0.4, size: 1.2,  mouth: 0.9,  hue: 160, energy: 1.8 },
+  excited:   { lid: 0,    tilt: 0,    arc: 0,   size: 1.2,  mouth: 0.9,  hue: 160, energy: 1.8 },
   sad:       { lid: 0.18, tilt: -0.35, arc: 0,   size: 0.9,  mouth: -0.6, hue: 220, energy: 0.6 },
   angry:     { lid: 0.3,  tilt: 0.8,  arc: 0,   size: 0.95, mouth: -0.5, hue: 0,   energy: 1.4 },
-  surprised: { lid: 0,    tilt: 0,    arc: 0,   size: 1.35, mouth: 0,    hue: 195, energy: 1.5 },
+  surprised: { lid: 0,    tilt: 0,    arc: 0,   size: 1.35, mouth: 0,    hue: 195, energy: 1.5, mouthOpen: 0.7 },
   thinking:  { lid: 0.2,  tilt: 0.15, arc: 0,   size: 0.95, mouth: -0.1, hue: 260, energy: 0.8, lookUp: 1 },
   doubtful:  { lid: 0.25, tilt: 0.3,  arc: 0,   size: 0.95, mouth: -0.2, hue: 210, energy: 0.9, asym: 1 },
-  teasing:   { lid: 0.3,  tilt: 0,    arc: 0.5, size: 1,    mouth: 0.6,  hue: 300, energy: 1.1, asym: 1 },
-  tender:    { lid: 0.1,  tilt: -0.2, arc: 0.8, size: 1,    mouth: 0.6,  hue: 330, energy: 0.8, blush: 1 },
+  teasing:   { lid: 0.3,  tilt: 0,    arc: 0,   size: 1,    mouth: 0.6,  hue: 300, energy: 1.1, wink: 1 },
+  tender:    { lid: 0.1,  tilt: -0.2, arc: 1,   size: 1,    mouth: 0.6,  hue: 330, energy: 0.8, blush: 1 },
 };
 
 export class Smooth {
@@ -28,7 +28,7 @@ export class Smooth {
 export class FaceState {
   constructor() {
     this.emotion = "neutral"; this.state = "idle";
-    this.s = { ...SHAPES.neutral, lookUp: 0, asym: 0, blush: 0 };
+    this.s = { ...SHAPES.neutral, lookUp: 0, asym: 0, blush: 0, wink: 0, mouthOpen: 0 };
     this.blink = { next: 2, t: -1, v: 0 };
     this.gaze = { x: new Smooth(), y: new Smooth(), tx: 0, ty: 0, next: 0 };
     this.wake = new Smooth(0);   // 0 asleep/dim .. 1 fully present
@@ -39,7 +39,7 @@ export class FaceState {
   update(dt, speaking) {
     this.time += dt;
     if (this.emotion !== "neutral" && this.time - this.since > 9) this.emotion = "neutral";
-    const target = { lookUp: 0, asym: 0, blush: 0, ...SHAPES[this.emotion] };
+    const target = { lookUp: 0, asym: 0, blush: 0, wink: 0, mouthOpen: 0, ...SHAPES[this.emotion] };
     for (const k in target) {
       if (k === "hue") { let d = ((target.hue - this.s.hue + 540) % 360) - 180; this.s.hue += d * (1 - Math.exp(-dt / 0.4)); }
       else this.s[k] += (target[k] - (this.s[k] ?? 0)) * (1 - Math.exp(-dt / 0.18));
