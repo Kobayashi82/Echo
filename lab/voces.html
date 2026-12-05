@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>K-Avatar · Audición de voces</title>
+<style>
+  :root { color-scheme: dark; font-family: "Segoe UI", system-ui, sans-serif; }
+  body { margin: 0 auto; max-width: 980px; padding: 24px; background: #0d0f14; color: #e6e8ee; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 28px 0 4px; }
+  p.sub { opacity: .7; margin: 0 0 8px; font-size: 14px; }
+  blockquote { margin: 10px 0 0; padding: 10px 14px; background: #161922; border-left: 3px solid #3d5afe; border-radius: 4px; font-style: italic; }
+  .row { display: grid; grid-template-columns: 1fr 300px 150px; gap: 12px; align-items: center; padding: 8px 10px; border-bottom: 1px solid #222736; font-size: 14px; }
+  .row:hover { background: #151923; }
+  .meta { opacity: .65; font-size: 12px; text-align: right; }
+  audio { width: 300px; height: 32px; }
+</style>
+</head>
+<body>
+<h1>Audición de voces</h1>
+<p class="sub">La misma frase con cada voz. Escucha con el personaje en mente: tono, velocidad, entonación.</p>
+<blockquote id="text"></blockquote>
+
+<h2>A · Paradee ajustada (CPU, ~8 MB)</h2>
+<p class="sub">Misma voz, más rápida y con el tono subido dentro del modelo. Genera en ~0,25 s, sin GPU.</p>
+<div id="A"></div>
+
+<h2>C · Libra (GPU, ~2,4 GB)</h2>
+<p class="sub">Voces y estilos expresivos (los estilos podrían salir de las etiquetas de emoción del LLM). Primera frase corta en ~0,36 s.</p>
+<div id="C"></div>
+
+<script>
+async function section(id) {
+  const d = await (await fetch(`audio/voces/${id}/list.json`)).json();
+  document.getElementById("text").textContent = d.text;
+  const box = document.getElementById(id);
+  for (const it of d.items) {
+    const row = document.createElement("div"); row.className = "row";
+    const extra = it.first_phrase_ms ? ` · 1ª frase ${it.first_phrase_ms} ms` : "";
+    row.innerHTML = `<div>${it.label}</div><audio controls preload="none" src="audio/voces/${it.file}"></audio>
+      <div class="meta">${it.audio_s}s en ${(it.gen_ms / 1000).toFixed(2)}s${extra}</div>`;
+    box.append(row);
+  }
+}
+// only one plays at a time
+document.addEventListener("play", e => document.querySelectorAll("audio").forEach(a => a !== e.target && a.pause()), true);
+section("A"); section("C");
+</script>
+</body>
+</html>

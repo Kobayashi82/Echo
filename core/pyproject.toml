@@ -3,6 +3,7 @@ name = "k-avatar-core"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+    "onnx>=1.23.2",
     "paradee",
     "soundfile>=0.14.0",
 ]

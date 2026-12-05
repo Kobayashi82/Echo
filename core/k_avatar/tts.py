@@ -43,18 +43,57 @@ _V = {
 _SILENT = set(" .,!?;:—…\"'()-")
 
 
+F0_TENSOR = "/F0_proj/Conv_output_0"  # predicted pitch curve (Hz), feeds both the decoder and the harmonic head
+
+
+def _patched_model(path: str) -> bytes:
+    """Paradee graph with two changes: a `pitch` input that scales the predicted F0 curve
+    (a natural pitch shift: the harmonics are generated from it), and the per-token durations as an output."""
+    import onnx
+    from onnx import TensorProto, helper
+
+    m = onnx.load(path)
+    g = m.graph
+    g.input.append(helper.make_tensor_value_info("pitch", TensorProto.FLOAT, [1]))
+    scaled = F0_TENSOR + "_scaled"
+    for n in g.node:
+        for i, name in enumerate(n.input):
+            if name == F0_TENSOR:
+                n.input[i] = scaled
+    idx = next(i for i, n in enumerate(g.node) if F0_TENSOR in n.output)
+    g.node.insert(idx + 1, helper.make_node("Mul", [F0_TENSOR, "pitch"], [scaled], name="/pitch_shift"))
+    g.output.append(helper.make_tensor_value_info("/Clip_output_0", TensorProto.FLOAT, None))
+    return m.SerializeToString()
+
+
 class TTS:
-    def __init__(self, voice: str = "af_heart", speed: float = 1.0, threads: int = 2):
-        self.voice, self.speed = voice, speed
+    def __init__(self, voice: str = "af_heart", speed: float = 1.0, pitch: float = 1.0, threads: int = 2):
+        import onnxruntime as ort
+        from huggingface_hub import hf_hub_download
+
+        self.voice, self.speed, self.pitch = voice, speed, pitch
         self.model = Paradee(threads=threads)
         self.model.check_voice(voice)
+        so = ort.SessionOptions()
+        so.intra_op_num_threads, so.inter_op_num_threads = threads, 1
+        path = hf_hub_download("sahilmahendrakar/Paradee-8M-v1.3", "onnx/paradee_int8.onnx", revision="v1.3")
+        self.session = ort.InferenceSession(_patched_model(path), so, providers=["CPUExecutionProvider"])
         self.sample_rate = SAMPLE_RATE
+        self.synthesize("Hi.")  # warm up misaki / spacy so the first real sentence is fast
+
+    def _run(self, phonemes):
+        m = self.model
+        ids = [0] + [m.vocab[c] for c in phonemes if c in m.vocab][:510] + [0]
+        feed = {"input_ids": np.array([ids], np.int64), "speed": np.array([self.speed], np.float32),
+                "voice": np.array([m.voices.index(self.voice)], np.int64), "pitch": np.array([self.pitch], np.float32)}
+        wav, dur = self.session.run(None, feed)
+        return wav[0], np.rint(dur.reshape(-1)).astype(np.int64)
 
     def synthesize(self, text: str):
         m = self.model
         parts, phonemes, offset_ms = [], [], 0.0
         for chunk in m._chunks(text, self.voice):
-            audio, frames = m._run(chunk, self.speed, self.voice)
+            audio, frames = self._run(chunk)
             chars = [c for c in chunk if c in m.vocab][: len(frames) - 2]
             t = offset_ms + frames[0] * FRAME_MS  # skip leading pad
             for c, f in zip(chars, frames[1:]):
