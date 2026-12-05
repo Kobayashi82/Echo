@@ -12,6 +12,7 @@
   "type": "commonjs",
   "dependencies": {
     "@pixiv/three-vrm": "^3.6.1",
+    "@pixiv/three-vrm-animation": "^3.6.1",
     "pixi-live2d-display": "^0.4.0",
     "pixi.js": "^6.5.10",
     "three": "^0.170.0"

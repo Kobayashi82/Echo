@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+import { VRMAnimationLoaderPlugin, createVRMAnimationClip } from "@pixiv/three-vrm-animation";
 import { VISEMES, noise } from "./lipsync.js";
 
 const EMOTIONS = ["happy", "angry", "sad", "relaxed", "surprised"];
@@ -55,11 +56,47 @@ export class VrmAvatar {
     return vrm;
   }
 
+  // --- motion-capture animations (.vrma), cross-faded; the face layer stays procedural on top
+  async loadAnimation(name, url) {
+    const loader = new GLTFLoader();
+    loader.register(p => new VRMAnimationLoaderPlugin(p));
+    const gltf = await loader.loadAsync(url);
+    const clip = createVRMAnimationClip(gltf.userData.vrmAnimations[0], this.vrm);
+    // keep the face ours: drop expression and look-at tracks from the clip
+    clip.tracks = clip.tracks.filter(t => !/expression|lookAt/i.test(t.name));
+    // in place: keep the hips' vertical bob, drop forward/sideways travel (the app moves the avatar itself)
+    for (const tr of clip.tracks) {
+      if (tr.name.endsWith(".position") && tr.values.length) {
+        const x0 = tr.values[0], z0 = tr.values[2];
+        for (let i = 0; i < tr.values.length; i += 3) { tr.values[i] = x0; tr.values[i + 2] = z0; }
+      }
+    }
+    this.mixer ??= new THREE.AnimationMixer(this.vrm.scene);
+    (this.actions ??= {})[name] = this.mixer.clipAction(clip);
+    return clip;
+  }
+
+  play(name, fade = 0.5) {
+    const next = this.actions?.[name]; if (!next || next === this.current) return;
+    next.reset().setEffectiveWeight(1).fadeIn(fade).play();
+    if (this.current) this.current.fadeOut(fade);
+    this.current = next;
+    this.animName = name;
+  }
+
   resize() {
     const r = this.canvas.parentElement.getBoundingClientRect();
     this.renderer.setSize(r.width, r.height, false);
     this.camera.aspect = r.width / r.height;
     this.camera.updateProjectionMatrix();
+  }
+
+  setState(s) { this.state = s; }
+
+  frame(mode) { // "bust" | "full"
+    const h = this.headY;
+    if (mode === "full") { this.camera.position.set(0, h * 0.55, 4.2); this.camera.lookAt(0, h * 0.52, 0); }
+    else { this.camera.position.set(0, h - 0.05, 2.6); this.camera.lookAt(0, h - 0.28, 0); }
   }
 
   setMouse(nx, ny) { // normalized -1..1 over the panel
@@ -78,6 +115,31 @@ export class VrmAvatar {
     this.time += dt;
     const t = this.time, em = vrm.expressionManager, sp = this.speaker;
 
+    if (this.mixer && this.current) {
+      this.mixer.update(dt);
+      this._layerOnTop(dt);
+    } else {
+      this._proceduralBody(t);
+    }
+
+    this._face(dt);
+  }
+
+  // head nods/turns while talking, added on top of whatever the animation does
+  _layerOnTop(dt) {
+    const t = this.time, sp = this.speaker, talk = sp.speaking ? sp.energy : 0;
+    const head = this.bone("head"), neck = this.bone("neck");
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(
+      talk * 0.06 * Math.sin(t * 7) + (this.emotion.name === "sad" ? 0.25 * this.emotion.value : 0),
+      noise(t * 0.3, 11) * 0.05,
+      (this.emotion.name === "relaxed" ? 0.08 * this.emotion.value : 0) + noise(t * 0.27, 12) * 0.03));
+    head.quaternion.multiply(q);
+    // look toward the viewer while talking: damp the animation's head yaw
+    if (sp.speaking && neck) neck.quaternion.slerp(new THREE.Quaternion(), 0.4);
+  }
+
+  _proceduralBody(t) {
+    const sp = this.speaker;
     // --- rest pose: arms down, slight elbow bend
     this.bone("leftUpperArm").rotation.set(0.05, 0, -1.22 + noise(t * 0.3, 1) * 0.02);
     this.bone("rightUpperArm").rotation.set(0.05, 0, 1.22 - noise(t * 0.3, 2) * 0.02);
@@ -114,6 +176,10 @@ export class VrmAvatar {
       noise(t * 0.27, 12) * 0.04 + (this.emotion.name === "relaxed" ? 0.06 * this.emotion.value : 0));
     neck.rotation.set(noise(t * 0.2, 13) * 0.02, 0, 0);
 
+  }
+
+  _face(dt) {
+    const vrm = this.vrm, t = this.time, em = vrm.expressionManager, sp = this.speaker;
     // --- gaze: follow cursor when it moved recently, else wander; plus micro-saccades
     this.saccade.next -= dt;
     if (this.saccade.next <= 0) {
@@ -124,7 +190,8 @@ export class VrmAvatar {
     const follow = t - this.mouse.lastMove < 3;
     const gx = (follow ? this.mouse.x * 0.8 : noise(t * 0.15, 20) * 0.3) + this.saccade.x;
     const gy = (follow ? this.mouse.y * 0.5 : noise(t * 0.13, 21) * 0.1) + this.saccade.y;
-    this.lookTarget.position.set(gx, this.headY + gy, 1.6);
+    if (sp.speaking || this.state === "listening") this.lookTarget.position.copy(this.camera.position).add(new THREE.Vector3(this.saccade.x * 0.3, this.saccade.y * 0.3, 0));
+    else this.lookTarget.position.set(gx, this.headY + gy, 1.6);
 
     // --- blink: random 2–6 s, sometimes double
     const b = this.blink;

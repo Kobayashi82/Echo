@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>K-Avatar · VRM 3D</title>
+<style>
+  :root { color-scheme: dark; font-family: "Segoe UI", system-ui, sans-serif; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 1fr 300px; background: #0d0f14; color: #e6e8ee; }
+  #stage { position: relative; background: radial-gradient(120% 90% at 20% 10%, #3a5a8c 0%, #1f2b46 45%, #121722 100%); }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  aside { padding: 14px; overflow: auto; border-left: 1px solid #262b38; background: #161922; font-size: 13px; }
+  h3 { margin: 14px 0 6px; font-size: 13px; opacity: .8; }
+  .grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { background: #252b3a; color: inherit; border: 1px solid #343c52; border-radius: 6px; padding: 5px 9px; font: inherit; cursor: pointer; }
+  button.on { background: #3d5afe; border-color: #3d5afe; }
+  #log { margin-top: 12px; opacity: .7; font-size: 12px; white-space: pre-wrap; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./node_modules/three/build/three.module.js",
+  "three/addons/": "./node_modules/three/examples/jsm/",
+  "@pixiv/three-vrm": "./node_modules/@pixiv/three-vrm/lib/three-vrm.module.js",
+  "@pixiv/three-vrm-animation": "./node_modules/@pixiv/three-vrm-animation/lib/three-vrm-animation.module.js"
+} }
+</script>
+</head>
+<body>
+<div id="stage"><canvas id="c"></canvas></div>
+<aside>
+  <h3>Modelo</h3><div class="grid" id="models"></div>
+  <h3>Animación (captura de movimiento)</h3><div class="grid" id="anims"></div>
+  <h3>Hablar</h3><div class="grid" id="clips"></div>
+  <h3>Emoción</h3><div class="grid" id="emotions"></div>
+  <h3>Encuadre</h3><div class="grid" id="frames"></div>
+  <div id="log"></div>
+</aside>
+<script type="module">
+import { Speaker } from "./lipsync.js";
+import { VrmAvatar, EMOTIONS } from "./vrm-avatar.js";
+const $ = id => document.getElementById(id);
+const qs = new URLSearchParams(location.search);
+const model = qs.get("model") || "avatar-sample-b";
+const speaker = new Speaker();
+const av = new VrmAvatar($("c"), speaker);
+window.__av = av;
+await av.load(`assets/vrm/${model}.vrm`);
+for (const a of ["idle", "walk", "dance"]) await av.loadAnimation(a, `assets/vrma/${a}.vrma`);
+av.play("idle", 0);
+
+const btn = (parent, label, fn, on) => { const b = document.createElement("button"); b.textContent = label; if (on) b.classList.add("on");
+  b.onclick = () => { [...$(parent).children].forEach(c => c.classList.toggle("on", c === b)); fn(); }; $(parent).append(b); };
+for (const [id, label] of [["avatar-sample-a", "VRoid A"], ["avatar-sample-b", "VRoid B"], ["sample", "Muestra anterior"]])
+  btn("models", label, () => location.search = `?model=${id}`, id === model);
+for (const a of ["idle", "walk", "dance"]) btn("anims", a, () => av.play(a), a === "idle");
+btn("anims", "sin animación", () => { av.current?.fadeOut(0.3); av.current = null; });
+const clips = await (await fetch("audio/clips.json")).json();
+const EMO = { cheerful: "happy", wry: "relaxed", calm: null, excited: "surprised" };
+clips.forEach((c, i) => btn("clips", `${i + 1} · ${c.style}`, () => { av.setEmotion(EMO[c.style] ?? null, 0.8); speaker.play(c); $("log").textContent = c.text; }));
+for (const e of [null, ...EMOTIONS]) btn("emotions", e ?? "neutral", () => av.setEmotion(e, 1), !e);
+let frame = "bust";
+btn("frames", "Busto", () => { frame = "bust"; av.frame(frame); }, true);
+btn("frames", "Cuerpo entero", () => { frame = "full"; av.frame(frame); });
+$("log").textContent = `${av.meta.name ?? av.meta.title} · ${(av.meta.authors || [av.meta.author]).join(", ")}`;
+addEventListener("resize", () => { av.resize(); av.frame(frame); });
+addEventListener("mousemove", ev => { const r = $("stage").getBoundingClientRect(); av.setMouse(((ev.clientX - r.left) / r.width) * 2 - 1, -(((ev.clientY - r.top) / r.height) * 2 - 1)); });
+let last = performance.now();
+(function loop(now) { const dt = Math.min(0.1, (now - last) / 1000); last = now; speaker.update(dt); av.update(dt); requestAnimationFrame(loop); })(last);
+window.__ready = true;
+</script>
+</body>
+</html>
