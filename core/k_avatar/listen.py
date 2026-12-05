@@ -54,6 +54,13 @@ class Listener:
         with self._lock:
             return np.concatenate(self._seg) if self._seg else np.zeros(0, np.float32)
 
+    def peek_ref(self, n: int):
+        """What the PC played over the last n samples (+-0.5 s), or None without echo reference."""
+        if self.echo is None or not self.echo.active:
+            return None
+        from .echo import now_tick
+        return self.echo.ref.read(now_tick() - n - self.echo.delay - SR // 2, n + SR)
+
     def _loop(self):
         import torch
 

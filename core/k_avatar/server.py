@@ -119,23 +119,29 @@ class Core:
         if mode == "off":
             return
         if mode == "smart":
-            await asyncio.sleep(0.45)
+            await asyncio.sleep(0.5)
             if not self.user_speaking or self.state not in ("speaking", "thinking"):
                 return
-            text = await self._transcribe(self.listener.peek())
+            pcm = self.listener.peek()
+            text = await self._transcribe(pcm)
             if not self._is_user(text):
-                LOG.info("barge-in ignored (echo?): %r", text)
+                LOG.info("barge-in ignored (her own words): %r", text)
                 return
+            ref = self.listener.peek_ref(len(pcm))
+            if ref is not None:
+                played = await self._transcribe(ref)
+                if self._similar(text, played) >= self.cfg["mic"].get("echo_text_sim", 0.6):
+                    LOG.info("barge-in ignored (same words as the PC): %r ~ %r", text, played)
+                    return
         LOG.info("barge-in%s", f": {text!r}" if mode == "smart" else "")
         await self.interrupt()
 
     def _is_user(self, text: str) -> bool:
-        words = re.findall(r"\w+", text.lower())
-        if len(words) < 1:
+        """False when the words are hers: what she is saying now or said earlier in this reply."""
+        if not re.findall(r"\w+", text):
             return False
-        said = " ".join(re.findall(r"\w+", self.current_text.lower()))
-        ratio = difflib.SequenceMatcher(None, " ".join(words), said).ratio() if said else 0
-        return ratio < 0.6
+        said = " ".join(self.spoken + [self.current_text])
+        return self._similar(text, said) < 0.6 if said.strip() else True
 
     async def _transcribe(self, pcm) -> str:
         if pcm is None or len(pcm) < 1600:
