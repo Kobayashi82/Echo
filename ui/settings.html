@@ -3,142 +3,112 @@
 <head>
 <meta charset="utf-8">
 <title>Echo · Ajustes</title>
-<style>
-  :root { color-scheme: dark; font-family: "Segoe UI", system-ui, sans-serif; --a: #3d8bff; }
-  body { margin: 0; background: #0e121a; color: #e4e9f2; font-size: 14px; }
-  header { padding: 18px 24px 8px; } header h1 { margin: 0; font-size: 20px; font-weight: 600; }
-  header p { margin: 4px 0 0; opacity: .6; font-size: 13px; }
-  nav { display: flex; gap: 4px; padding: 0 20px; border-bottom: 1px solid #222a38; }
-  nav button { background: none; border: 0; border-bottom: 2px solid transparent; color: #aab4c4; padding: 10px 12px; font: inherit; cursor: pointer; }
-  nav button.on { color: #fff; border-color: var(--a); }
-  section { display: none; padding: 18px 24px; max-width: 760px; } section.on { display: block; }
-  .row { display: grid; grid-template-columns: 220px 1fr; gap: 14px; align-items: center; margin: 12px 0; }
-  .row label { opacity: .85; } .row small { grid-column: 2; opacity: .55; margin-top: -8px; }
-  input[type=text], select, textarea { width: 100%; background: #161c28; color: inherit; border: 1px solid #2a3446; border-radius: 7px; padding: 8px 10px; font: inherit; }
-  textarea { min-height: 220px; resize: vertical; font-family: Consolas, monospace; font-size: 13px; }
-  input[type=range] { width: 100%; }
-  .inline { display: flex; gap: 8px; align-items: center; } .inline output { min-width: 48px; text-align: right; opacity: .8; }
-  footer { position: sticky; bottom: 0; display: flex; gap: 10px; justify-content: flex-end; padding: 14px 24px; background: #0e121af2; border-top: 1px solid #222a38; }
-  button.btn { background: #1d2534; color: inherit; border: 1px solid #2f3a50; border-radius: 7px; padding: 8px 16px; font: inherit; cursor: pointer; }
-  button.primary { background: var(--a); border-color: var(--a); color: #fff; }
-  #msg { margin-right: auto; align-self: center; opacity: .7; }
-</style>
+<link rel="stylesheet" href="settings.css">
 </head>
 <body>
-<header><h1>Ajustes</h1><p id="conn">Conectando con el núcleo…</p></header>
-<nav id="tabs"></nav>
+<div id="titlebar"><span class="brand"><i></i>ECHO</span><span class="sep"></span><span>AJUSTES</span></div>
 
-<section data-tab="Pantalla">
-  <div class="row"><label>Cara</label><select id="display.face"><option value="screen">1 · Cara de pantalla</option><option value="orb">2 · Núcleo con cara</option></select></div>
-  <div class="row"><label>Dónde aparece</label><select id="display.mode"><option value="screen">Pantalla completa en un monitor</option><option value="desktop">Sobre el escritorio (flotante)</option></select></div>
-  <div class="row"><label>Monitor (pantalla completa)</label><select id="display.monitor"></select></div>
-  <div class="row"><label>Tamaño en el escritorio</label><div class="inline"><input type="range" id="display.desktop_size" min="260" max="900" step="10"><output></output></div></div>
+<nav id="nav"></nav>
+
+<main id="pages">
+
+<section data-page="avatar" data-title="Avatar" data-icon="avatar">
+  <h1>Avatar</h1>
+  <p class="lead">Quién es. Se escribe en inglés: siempre contesta en inglés, aunque le hables en español.</p>
+  <div class="card">
+    <label class="field"><span>Nombre</span><input type="text" data-key="avatar.name" spellcheck="false">
+      <small>También es la palabra con la que la llamas.</small></label>
+    <label class="field"><span>Historia</span><textarea data-key="avatar.backstory" rows="4"></textarea></label>
+    <label class="field"><span>Personalidad</span><textarea data-key="avatar.personality" rows="4"></textarea></label>
+  </div>
+  <p class="note">Cómo habla (respuestas cortas en una charla, largas si se lo pides, las etiquetas de emoción que mueven la cara y la voz) lo pone Echo por su cuenta.</p>
 </section>
 
-<section data-tab="Voz">
-  <div class="row"><label>Voz (Libra)</label><select id="voice.name">
-    <option>nina</option><option>sofia</option><option>aliya</option><option>maya</option><option>omar</option><option>jon</option><option>bob</option><option>sam</option></select></div>
-  <div class="row"><label>Efecto anime</label><select id="voice.effect"><option value="true">Activado</option><option value="false">Desactivado</option></select></div>
-  <div class="row"><label>Tono</label><div class="inline"><input type="range" id="voice.pitch" min="0.8" max="1.6" step="0.01"><output></output></div></div>
-  <div class="row"><label>Timbre</label><div class="inline"><input type="range" id="voice.formant" min="0.9" max="1.25" step="0.01"><output></output></div></div>
-  <div class="row"><label></label><button class="btn" id="test">▶ Probar voz</button></div>
+<section data-page="display" data-title="Pantalla" data-icon="display">
+  <h1>Pantalla</h1>
+  <p class="lead">Dónde aparece y qué cara pone.</p>
+  <div class="card">
+    <div class="field"><span>Cara</span>
+      <div class="choices" data-key="display.face">
+        <button data-value="screen"><b>Cara de pantalla</b><em>Ojos y boca de luz</em></button>
+        <button data-value="orb"><b>Núcleo</b><em>Una esfera de energía con cara</em></button>
+      </div></div>
+    <div class="field"><span>Dónde aparece</span>
+      <div class="choices" data-key="display.mode">
+        <button data-value="screen"><b>Pantalla completa</b><em>En el monitor que elijas</em></button>
+        <button data-value="desktop"><b>Sobre el escritorio</b><em>Flotando encima de todo</em></button>
+      </div></div>
+    <label class="field" data-when="display.mode=screen"><span>Monitor</span><select data-key="display.monitor" data-type="number"></select></label>
+    <label class="field" data-when="display.mode=desktop"><span>Tamaño en el escritorio</span>
+      <div class="range"><input type="range" data-key="display.desktop_size" min="260" max="900" step="10"><output></output></div>
+      <small>También con la rueda del ratón sobre ella.</small></label>
+  </div>
 </section>
 
-<section data-tab="Escucha">
-  <div class="row"><label>Micrófono</label><select id="mic.device"></select></div>
-  <div class="row"><label>Escuchar</label><select id="mic.enabled"><option value="true">Sí</option><option value="false">No (solo texto)</option></select></div>
-  <div class="row"><label>Cómo la llamas</label><select id="mic.mode">
-    <option value="hybrid">Híbrido: por su nombre, y después charla unos segundos</option>
-    <option value="wake">Solo por su nombre</option>
-    <option value="open">Charla continua (todo lo que digas es para ella)</option></select></div>
-  <small class="row" style="display:block;opacity:.55">Su nombre al empezar («Echo, …», «Oye Echo, …») o al final tras una coma («…, Echo?»). Decirlo mientras habla la interrumpe.</small>
-  <div class="row"><label>Charla tras responder (s)</label><div class="inline"><input type="range" id="mic.follow_up_s" min="3" max="30" step="1"><output></output></div></div>
-  <div class="row"><label>Sensibilidad</label><div class="inline"><input type="range" id="mic.vad_threshold" min="0.2" max="0.9" step="0.05"><output></output></div></div>
-  <small class="row" style="display:block;opacity:.55">Más alto = hace falta hablar más claro para que te oiga.</small>
-  <div class="row"><label>Pausa que cierra tu turno (ms)</label><div class="inline"><input type="range" id="mic.min_silence_ms" min="300" max="1500" step="50"><output></output></div></div>
-  <div class="row"><label>Interrumpirla hablando</label><select id="mic.barge_in">
-    <option value="smart">Sí, ignorando su propio eco</option><option value="always">Sí, siempre</option><option value="off">No</option></select></div>
+<section data-page="voice" data-title="Voz" data-icon="voice">
+  <h1>Voz</h1>
+  <p class="lead">Cómo suena. El estilo cambia solo con la emoción de cada frase.</p>
+  <div class="card">
+    <label class="field"><span>Voz</span><select data-key="voice.name">
+      <option value="nina">Nina</option><option value="sofia">Sofia</option><option value="aliya">Aliya</option><option value="maya">Maya</option>
+      <option value="omar">Omar</option><option value="jon">Jon</option><option value="bob">Bob</option><option value="sam">Sam</option></select></label>
+    <div class="field row"><span>Efecto anime<small>Tono y timbre más agudos, con WORLD.</small></span><button class="toggle" data-key="voice.effect"></button></div>
+    <label class="field" data-when="voice.effect=true"><span>Tono</span><div class="range"><input type="range" data-key="voice.pitch" min="0.8" max="1.6" step="0.01"><output data-format="x"></output></div></label>
+    <label class="field" data-when="voice.effect=true"><span>Timbre</span><div class="range"><input type="range" data-key="voice.formant" min="0.9" max="1.25" step="0.01"><output data-format="x"></output></div></label>
+    <div class="actions"><button class="btn" id="test-voice">Escuchar cómo suena</button></div>
+  </div>
 </section>
 
-<section data-tab="Cerebro">
-  <div class="row"><label>Servidor (OpenAI compatible)</label><input type="text" id="llm.url"></div>
-  <div class="row"><label>Modelo</label><select id="llm.model"></select></div>
-  <div class="row"><label>Creatividad (temperatura)</label><div class="inline"><input type="range" id="llm.temperature" min="0" max="1.5" step="0.05"><output></output></div></div>
-  <div class="row"><label>Turnos que recuerda</label><div class="inline"><input type="range" id="llm.history_turns" min="2" max="40" step="1"><output></output></div></div>
-  <div class="row"><label>Arrancar el servidor con</label><input type="text" id="llm.start_command"></div>
-  <div class="row"><label></label><button class="btn" id="forget">Olvidar la conversación</button></div>
+<section data-page="listen" data-title="Escucha" data-icon="listen">
+  <h1>Escucha</h1>
+  <p class="lead">Cuándo te hace caso. No se oye a sí misma ni a lo que suena en el PC.</p>
+  <div class="card">
+    <div class="field row"><span>Escuchar el micrófono<small>Apagado, solo le escribes (T).</small></span><button class="toggle" data-key="mic.enabled"></button></div>
+    <label class="field"><span>Micrófono</span><select data-key="mic.device" data-type="device"></select></label>
+  </div>
+  <div class="card">
+    <div class="field"><span>Cómo la llamas</span>
+      <div class="choices three" data-key="mic.mode">
+        <button data-value="hybrid"><b>Híbrido</b><em>Por su nombre, y después charla unos segundos sin repetirlo</em></button>
+        <button data-value="wake"><b>Por su nombre</b><em>Solo cuando empiezas con su nombre</em></button>
+        <button data-value="open"><b>Charla continua</b><em>Todo lo que digas es para ella</em></button>
+      </div>
+      <small>«<span class="avatar-name">Echo</span>, …», «Oye <span class="avatar-name">Echo</span>, …» o «…, <span class="avatar-name">Echo</span>?». Decir su nombre mientras habla la interrumpe; «para» o «calla» la cortan.</small></div>
+    <label class="field" data-when="mic.mode=hybrid"><span>Charla después de responder</span>
+      <div class="range"><input type="range" data-key="mic.follow_up_s" min="3" max="30" step="1"><output data-format="s"></output></div></label>
+    <label class="field" data-when="mic.mode=open"><span>Interrumpirla hablando</span><select data-key="mic.barge_in">
+      <option value="smart">Sí, sin confundirla con su propia voz</option><option value="always">Sí, con cualquier voz</option><option value="off">No</option></select></label>
+  </div>
+  <div class="card">
+    <h2>Afinar</h2>
+    <label class="field"><span>Sensibilidad de la voz</span><div class="range"><input type="range" data-key="mic.vad_threshold" min="0.2" max="0.9" step="0.05"><output></output></div>
+      <small>Más alto: hace falta hablar más claro para que empiece a escuchar.</small></label>
+    <label class="field"><span>Pausa que cierra tu frase</span><div class="range"><input type="range" data-key="mic.min_silence_ms" min="300" max="1500" step="50"><output data-format="ms"></output></div></label>
+  </div>
 </section>
 
-<section data-tab="Avatar">
-  <div class="row"><label>Nombre</label><input type="text" id="avatar.name"></div>
-  <div class="row"><label>Historia</label><textarea id="avatar.backstory" style="min-height:110px"></textarea></div>
-  <div class="row"><label>Personalidad</label><textarea id="avatar.personality" style="min-height:110px"></textarea></div>
-  <p style="opacity:.6;font-size:12px">Se escribe en inglés (ella siempre contesta en inglés). Las reglas de cómo habla (respuestas cortas, etiquetas de emoción) las pone el programa.</p>
+<section data-page="brain" data-title="Cerebro" data-icon="brain">
+  <h1>Cerebro</h1>
+  <p class="lead">El modelo con el que piensa, en un servidor compatible con OpenAI (Llama-Swap, llama.cpp…).</p>
+  <div class="card">
+    <label class="field"><span>Servidor</span><input type="text" data-key="llm.url" spellcheck="false"></label>
+    <label class="field"><span>Modelo</span><select data-key="llm.model" id="models"></select></label>
+    <label class="field"><span>Si no responde, arrancarlo con</span><input type="text" data-key="llm.start_command" spellcheck="false"></label>
+  </div>
+  <div class="card">
+    <label class="field"><span>Creatividad</span><div class="range"><input type="range" data-key="llm.temperature" min="0" max="1.5" step="0.05"><output></output></div></label>
+    <label class="field"><span>Respuesta más larga</span><div class="range"><input type="range" data-key="llm.max_tokens" min="200" max="4000" step="100"><output data-format="tok"></output></div>
+      <small>Lo máximo que puede escribir de una vez (un cuento largo son unos 1.500).</small></label>
+    <label class="field"><span>Turnos que recuerda de la conversación</span><div class="range"><input type="range" data-key="llm.history_turns" min="2" max="60" step="1"><output></output></div></label>
+    <div class="actions"><button class="btn" id="forget">Olvidar la conversación</button></div>
+  </div>
 </section>
 
-<footer><span id="msg"></span><button class="btn" id="close">Cerrar</button><button class="btn primary" id="save">Guardar</button></footer>
-<script>
-const $ = id => document.getElementById(id);
-const shell = window.shell;
-let cfg = null, ws;
-// tabs
-const secs = [...document.querySelectorAll("section")];
-secs.forEach((s, i) => { const b = document.createElement("button"); b.textContent = s.dataset.tab; b.onclick = () => show(i); $("tabs").append(b); });
-function show(i) { secs.forEach((s, k) => s.classList.toggle("on", k === i)); [...$("tabs").children].forEach((b, k) => b.classList.toggle("on", k === i)); }
-show(0);
-// range outputs
-document.querySelectorAll("input[type=range]").forEach(r => { const o = r.parentElement.querySelector("output"); const upd = () => o.textContent = r.value; r.oninput = upd; r._upd = upd; });
+</main>
 
-const get = (o, path) => path.split(".").reduce((a, k) => a?.[k], o);
-function fill() {
-  document.querySelectorAll("[id*='.']").forEach(el => {
-    const v = get(cfg, el.id); if (v === undefined) return;
-    if (el.tagName === "SELECT" && ![...el.options].some(o => o.value === String(v))) { const o = new Option(String(v), String(v)); el.add(o); }
-    el.value = v === null ? "" : String(v); el._upd?.();
-  });
-}
-function collect() {
-  const patch = {};
-  document.querySelectorAll("[id*='.']").forEach(el => {
-    let v = el.value;
-    if (el.type === "range") v = Number(v);
-    else if (v === "true" || v === "false") v = v === "true";
-    else if (el.id === "mic.device") v = v === "" ? null : Number(v);
-    else if (el.id === "display.monitor") v = Number(v);
-    const ks = el.id.split("."); let o = patch;
-    ks.slice(0, -1).forEach(k => o = o[k] ??= {}); o[ks[ks.length - 1]] = v;
-  });
-  return patch;
-}
-function connect() {
-  ws = new WebSocket("ws://127.0.0.1:8770");
-  ws.onopen = () => { $("conn").textContent = "Conectado"; ws.send(JSON.stringify({ type: "list_devices" })); ws.send(JSON.stringify({ type: "list_models" })); };
-  ws.onclose = () => { $("conn").textContent = "Sin conexión con el núcleo (¿está arrancando?)"; setTimeout(connect, 2000); };
-  ws.onmessage = ev => {
-    const m = JSON.parse(ev.data);
-    if (m.type === "hello" || m.type === "config") { cfg = m.config; fill(); }
-    if (m.type === "devices") { const s = $("mic.device"); s.innerHTML = '<option value="">Predeterminado de Windows</option>'; m.devices.forEach(d => s.add(new Option(d.name, d.index))); if (cfg) fill(); }
-    if (m.type === "models") { const s = $("llm.model"); s.innerHTML = ""; m.models.forEach(id => s.add(new Option(id, id))); if (cfg) fill(); }
-  };
-}
-(async () => {
-  const mons = await shell?.displays?.() ?? [];
-  mons.forEach((d, i) => $("display.monitor").add(new Option(`${i + 1}: ${d.width}×${d.height}${d.primary ? " (principal)" : ""}`, i)));
-  connect();
-})();
-$("save").onclick = () => {
-  const patch = collect();
-  ws.send(JSON.stringify({ type: "set_config", patch }));
-  shell?.applyDisplay?.(patch.display);
-  $("msg").textContent = "Guardado"; setTimeout(() => $("msg").textContent = "", 2500);
-};
-$("test").onclick = () => {
-  const p = collect();
-  ws.send(JSON.stringify({ type: "set_config", patch: { voice: p.voice } }));
-  ws.send(JSON.stringify({ type: "say", emotion: "happy", text: "Hi! This is how I sound now. Do you like it?" }));
-};
-$("forget").onclick = () => { ws.send(JSON.stringify({ type: "clear_history" })); $("msg").textContent = "Conversación olvidada"; };
-$("close").onclick = () => window.close();
-</script>
+<div id="toast"></div>
+<div id="offline">Conectando con el núcleo…</div>
+
+<script type="module" src="settings.js"></script>
 </body>
 </html>

@@ -78,7 +78,8 @@ function createWindow() {
 function openSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.focus(); return; }
   settingsWin = new BrowserWindow({
-    width: 820, height: 720, title: "Echo · Ajustes", autoHideMenuBar: true, backgroundColor: "#0e121a",
+    width: 980, height: 760, minWidth: 820, minHeight: 560, title: "Echo · Ajustes", autoHideMenuBar: true, backgroundColor: "#04070d",
+    titleBarStyle: "hidden", titleBarOverlay: { color: "#04070d", symbolColor: "#7fdcff", height: 40 },
     webPreferences: { preload: path.join(__dirname, "preload.js") },
   });
   settingsWin.loadURL("echo://app/settings.html");
