@@ -2,6 +2,7 @@
 import { t, setLang, getLang, applyI18n, languageName, locale } from "./i18n.js";
 
 const shell = window.shell ?? null;            // Electron bridge (absent in a plain browser)
+if (!shell) document.body.classList.add("browser");
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -37,7 +38,7 @@ function relabel() {
   $$("#nav button").forEach(b => b.querySelector("span").textContent = t(b.dataset.title));
   $$("#ui-lang button").forEach(b => b.classList.toggle("on", b.dataset.lang === getLang()));
   document.title = `Echo · ${t("set.title").toLowerCase().replace(/^./, c => c.toUpperCase())}`;
-  fillMonitors(); fillVoiceLists();
+  fillMonitors(); fillVoiceLists(); renderWeb();
   if (cfg) { fill(); renderPresets(); renderMemories(); renderNotes(); renderTools(); renderActivity(activityItems); }
 }
 $$("#ui-lang button").forEach(b => b.onclick = () => {
@@ -112,8 +113,7 @@ function save(path, value, notify = true) {
   if (!cfg) return;
   setLocal(path, value);
   const patch = patchFor(path, value);
-  send({ type: "set_config", patch });
-  if (patch.display) shell?.applyDisplay?.(patch.display);
+  send({ type: "set_config", patch });       // the app's window follows the config the core sends back
   if (notify) toast(t("set.saved"));
 }
 function setLocal(path, value) {
@@ -194,6 +194,38 @@ function fillMonitors() {
   monitors.forEach((d, i) => sel.add(new Option(t("display.monitor.n", { n: i + 1, w: d.width, h: d.height }) + (d.primary ? t("display.monitor.primary") : ""), i)));
   if (v !== "") sel.value = v;
 }
+
+// ---------- browser: the addresses where Echo opens ----------
+let web = null;
+function renderWeb() {
+  if (!web) return;
+  $("#web-local").textContent = web.local;
+  $("#web-lan").textContent = web.lan ?? t("web.lan.none");
+  $("#web-lan").classList.toggle("none", !web.lan);
+  $('[data-copy="web-lan"]').disabled = !web.lan;
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch {                                       // http from another device: no clipboard API, the old way
+    const ta = Object.assign(document.createElement("textarea"), { value: text });
+    document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove();
+  }
+  toast(t("web.copied"));
+}
+$$("[data-copy]").forEach(b => b.onclick = () => copy($("#" + b.dataset.copy).textContent));
+$("#web-open").onclick = () => shell?.openUrl ? shell.openUrl(web.local) : window.open(web.local, "_blank");
+let keyArmed;
+$("#web-newkey").onclick = () => {
+  const b = $("#web-newkey");
+  if (!b.classList.contains("confirm")) {
+    b.classList.add("confirm"); b.textContent = t("web.newkey.confirm");
+    keyArmed = setTimeout(() => { b.classList.remove("confirm"); b.textContent = t("web.newkey"); }, 3000);
+    return;
+  }
+  clearTimeout(keyArmed); b.classList.remove("confirm"); b.textContent = t("web.newkey");
+  const key = [...crypto.getRandomValues(new Uint8Array(12))].map(x => x.toString(36).padStart(2, "0")).join("");
+  save("web.key", key, false); toast(t("web.newkey.done"));
+};
 
 // ---------- voice: the active voice and the saved ones ----------
 function fillVoiceLists() {
@@ -451,16 +483,21 @@ const refreshLists = () => { send({ type: "memory_list" }); send({ type: "notes_
 
 // ---------- connection to the core ----------
 function connect() {
-  ws = new WebSocket("ws://127.0.0.1:8770");
+  // the app's pages come from echo://; in a browser, from the core itself (same address)
+  ws = new WebSocket(location.protocol.startsWith("http") ? `ws://${location.host}` : "ws://127.0.0.1:8770");
   ws.onopen = () => {
     $("#offline").hidden = true;
-    send({ type: "list_devices" }); send({ type: "list_models" }); send({ type: "tools_list" });
+    send({ type: "list_devices" }); send({ type: "list_models" }); send({ type: "tools_list" }); send({ type: "web_info" });
     refreshLists();
   };
   ws.onclose = () => { $("#offline").hidden = false; setTimeout(connect, 2000); };
   ws.onmessage = ev => {
     const m = JSON.parse(ev.data);
-    if (m.type === "config") send({ type: "list_devices" });       // the canceller may have changed
+    // the canceller may have changed; a tool's risk may have been changed from another window
+    if (m.type === "config") { send({ type: "list_devices" }); send({ type: "tools_list" }); }
+    // the monitors: the app knows them; a browser gets them from the core (the app's screen sent them)
+    if (!shell && (m.type === "hello" || m.type === "displays") && m.displays?.length) { monitors = m.displays; fillMonitors(); if (cfg) fill(); }
+    if (m.type === "web_info") { web = m; renderWeb(); }
     if (m.type === "hello" || m.type === "config") {
       cfg = m.config;
       if (setLang(cfg.ui?.language ?? "es")) relabel(); else applyI18n(document, { name: avatarName() });

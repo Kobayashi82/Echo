@@ -6,6 +6,9 @@ export const VISEMES = ["aa", "ih", "ou", "ee", "oh"];
 export class Speaker {
   constructor() {
     this.ctx = new AudioContext();
+    // her voice sounds on one screen only; the others move the mouth in silence (setAudible)
+    this.out = this.ctx.createGain();
+    this.out.connect(this.ctx.destination);
     this.clip = null;
     this.t0 = 0;
     this.leadMs = 45;     // mouth moves slightly before the sound
@@ -16,6 +19,8 @@ export class Speaker {
     this.speaking = false;
     this.lastShape = { aa: 0.6, ih: 0.2, ou: 0, ee: 0.2, oh: 0 };
   }
+
+  setAudible(on) { this.out.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.03); }
 
   stop() {
     for (const u of this.queue ?? []) { try { u.src.stop(); } catch {} }
@@ -34,7 +39,7 @@ export class Speaker {
     const buf = this.ctx.createBuffer(1, n, u.sample_rate);
     buf.copyToChannel(f, 0);
     const src = this.ctx.createBufferSource();
-    src.buffer = buf; src.connect(this.ctx.destination);
+    src.buffer = buf; src.connect(this.out);
     const last = this.queue[this.queue.length - 1];
     const start = Math.max(this.ctx.currentTime + 0.05, last ? last.end + 0.12 : 0);
     src.start(start);

@@ -18,13 +18,24 @@ async def connect():
 
 async def main(texts):
     async with await connect() as ws:
+        muted = False
         while True:
             m = json.loads(await ws.recv())
-            if m["type"] == "hello" and m["state"] != "loading":
+            if m["type"] == "hello":
+                muted = m["config"]["mic"].get("muted", False)
+                if m["state"] != "loading":
+                    break
+            if m["type"] == "status" and m.get("key") == "ready":
                 break
-            if m["type"] == "status" and m["text"] == "lista":
-                break
-        await ws.send(json.dumps({"type": "mute", "on": True}))
+        # the mic off while testing, without saving it (the user's own mute button is kept as it was)
+        await ws.send(json.dumps({"type": "mute", "on": True, "save": False}))
+        try:
+            await talk(ws, texts)
+        finally:
+            await ws.send(json.dumps({"type": "mute", "on": muted, "save": False}))
+
+
+async def talk(ws, texts):
         for text in texts:
             t0 = time.perf_counter()
             await ws.send(json.dumps({"type": "text", "text": text}))

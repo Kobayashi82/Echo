@@ -115,7 +115,10 @@ Diseño y estado en [herramientas.md](herramientas.md).
   - después Parakeet confirma.
   - Es más rápido y fiable que esperar a la transcripción.
 - **Bajar el volumen de lo demás** mientras te escucha y mientras habla. Se restaura siempre, aunque algo falle.
-- **Servidor web en el propio programa**: ver a Echo y hablarle desde el navegador o el móvil.
+- ~~**Servidor web en el propio programa**~~ (hecho): la pantalla y los ajustes en el navegador, en este PC o en la red con clave. La voz suena en una sola pantalla.
+- **App de Android**: hablarle con el micro del móvil y que suene en el móvil, como la app de K-Desktop.
+  - Ya preparado en el núcleo: entra por la red con la clave (`?key=` en la dirección del WebSocket), se anuncia como pantalla (`screen`) y puede quedarse con la voz (`take_voice`).
+  - Falta: mandar el audio del micro al núcleo (otra fuente para listen.py, sin la cancelación de eco de Windows) y la app en sí.
 
 ## Fase 6 · Avatares
 

@@ -48,6 +48,7 @@ DEFAULTS = {
         "device": None,            # Windows endpoint id; None = the default communications microphone
         "capture": "windows",      # windows: Windows' own echo canceller (falls back to Echo's own if not offered) | echo
         "enabled": True,
+        "muted": False,            # the mute button: kept across restarts
         "mode": "hybrid",          # wake (only her name) | hybrid (name, then a few seconds of conversation) | open
         "follow_up_s": 8,          # hybrid: how long she keeps listening after answering
         "vad_threshold": 0.5,
@@ -61,6 +62,8 @@ DEFAULTS = {
     # disabled: tools turned off; risk: «when it asks» per tool (safe | once | always); approved: «yes, don't ask again»
     "tools": {"enabled": True, "location": "", "disabled": [], "risk": {}, "approved": []},
     "display": {"face": "screen", "mode": "screen", "monitor": 1, "desktop_size": 520},
+    # the browser (web.py): always from this PC; lan lets other devices in the network connect, with the key
+    "web": {"lan": False, "key": ""},
 }
 
 

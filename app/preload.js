@@ -8,12 +8,12 @@ contextBridge.exposeInMainWorld("shell", {
   scale: k => ipcRenderer.send("scale", k),
   hide: () => ipcRenderer.send("hide"),
   displays: () => ipcRenderer.invoke("displays"),
-  applyDisplay: patch => ipcRenderer.send("apply-display", patch),
   config: cfg => ipcRenderer.send("config", cfg),
   menu: () => ipcRenderer.send("menu"),
   settings: () => ipcRenderer.send("settings"),
   toggleMode: () => ipcRenderer.send("toggle-mode"),
   speaking: () => ipcRenderer.send("speaking"),
   hotkeysPause: on => ipcRenderer.send("hotkeys-pause", on),
+  openUrl: url => ipcRenderer.send("open-url", url),
   on: (ch, fn) => ipcRenderer.on(ch, (_e, data) => fn(data)),
 });

@@ -2,13 +2,25 @@
 
 WebSocket JSON en `ws://127.0.0.1:8770`. El núcleo (Python) hace todo el audio y la IA; la interfaz solo pinta, reproduce el audio y avisa de lo que ha sonado.
 
+El mismo puerto sirve `ui/` por HTTP (`core/echo/web.py`): `http://localhost:8770/` es la pantalla y `/settings.html` los ajustes.
+
+- Desde este PC entra cualquiera que use `localhost` o una IP como dirección (otro dominio no: así una web no puede apuntar el suyo a 127.0.0.1). El WebSocket solo se acepta desde las páginas de Echo (`echo://app` o la misma dirección) o sin página (scripts, la app).
+- Desde otro dispositivo, solo con `web.lan` activado y la clave `web.key`: `?key=…` en la dirección (las páginas la guardan en una cookie). Activarlo hace escuchar en `0.0.0.0`; el servidor se reinicia y las páginas se reconectan.
+
+## Pantallas y voz
+
+Las páginas que muestran su cara se anuncian con `screen`. Todas reciben las frases y mueven la boca, pero solo una suena: la que la pidió con `take_voice`, si no la de la app, si no la primera del navegador. Las demás la reproducen en silencio y el núcleo ignora sus `playback_started` / `playback_ended`. Los clientes que no se anuncian (como `chat_test.py`) sí cuentan.
+
 El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mismo reloj (`AudioContext.currentTime`).
 
 ## Núcleo → interfaz
 
 | type | campos | qué es |
 |---|---|---|
-| `hello` | `state`, `config` | al conectar |
+| `hello` | `state`, `config`, `displays` | al conectar (`displays`: los monitores de la app, si ya se conectó) |
+| `displays` | `displays` [{width, height, primary}] | los monitores de la app (para los ajustes abiertos en un navegador) |
+| `voice_here` | `value`, `screens` | a cada pantalla: si su voz suena en ella, y cuántas hay abiertas |
+| `web_info` | `local`, `port`, `lan` (o `null`) | las direcciones para el navegador (`lan` lleva la clave) |
 | `config` | `config` | la configuración cambió |
 | `status` | `key` (`loading_voice`, `ready`, `starting_llm`) | mensaje mientras carga; la interfaz lo traduce |
 | `note` | `key` (`waking`) o `null` | aviso pasajero: el modelo se está cargando |
@@ -19,7 +31,7 @@ El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mis
 | `user_text` | `text`, `stt_ms`? | lo que has dicho (o escrito) |
 | `utterance` | `id`, `turn`, `emotion`, `text`, `sample_rate`, `pcm16` (base64, mono), `visemes` | una frase para reproducir |
 | `stop` | — | cortar el audio (te ha dejado hablar) |
-| `muted` | `value` | micrófono silenciado o no |
+| `muted` | `value` | micrófono silenciado o no (también está en `config.mic.muted`) |
 | `latency` | tiempos | medidas del turno (depuración) |
 | `devices` | `devices` [{index, name}] | micrófonos |
 | `models` | `models` [id] | modelos del servidor LLM |
@@ -41,7 +53,10 @@ El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mis
 | `playback_ended` | `id` | terminó de sonar |
 | `text` | `text` | mensaje escrito |
 | `interrupt` | — | cortarla |
-| `mute` | `on` | silenciar el micrófono |
+| `mute` | `on`, `save`? | silenciar el micrófono; se guarda salvo con `save: false` (las pruebas) |
+| `screen` | `app` (`electron` \| `browser`), `displays`? | esta página muestra su cara |
+| `take_voice` | — | que su voz suene en esta pantalla |
+| `web_info` | — | pedir las direcciones (responde `web_info`) |
 | `say` | `text`, `emotion` | decir un texto tal cual |
 | `voice_test` | — | una frase de prueba en el idioma de la voz activa |
 | `shutdown` | — | la app se cierra: el núcleo restaura el volumen de los demás programas y sale |

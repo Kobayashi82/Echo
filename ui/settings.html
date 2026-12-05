@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Echo</title>
+<link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="settings.css">
 </head>
 <body>
@@ -31,6 +32,17 @@
     <div class="field row"><span><span data-i18n="general.key.talk"></span><small data-i18n="general.key.talk.hint"></small></span>
       <button class="hotkey" data-key="app.hotkey_talk"></button></div>
     <small class="hint" data-i18n="general.keys.hint"></small>
+  </div>
+  <div class="card">
+    <h2 data-i18n="web.title"></h2>
+    <div class="field"><span data-i18n="web.local"></span>
+      <div class="url"><code id="web-local"></code><button class="btn ghost" data-copy="web-local" data-i18n="web.copy"></button><button class="btn" id="web-open" data-i18n="web.open"></button></div>
+      <small data-i18n="web.local.hint"></small></div>
+    <div class="field row"><span><span data-i18n="web.lan"></span><small data-i18n="web.lan.hint"></small></span><button class="toggle" data-key="web.lan"></button></div>
+    <div class="field" data-when="web.lan=true"><span data-i18n="web.lan.url"></span>
+      <div class="url"><code id="web-lan"></code><button class="btn ghost" data-copy="web-lan" data-i18n="web.copy"></button><button class="btn ghost" id="web-newkey" data-i18n="web.newkey"></button></div>
+      <small data-i18n="web.newkey.hint"></small></div>
+    <small class="hint" data-i18n="web.voice"></small>
   </div>
 </section>
 

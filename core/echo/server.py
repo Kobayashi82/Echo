@@ -232,6 +232,12 @@ class Core:
         self.no_follow_up = False          # the user said goodbye: no listening without her name after her answer
         self.toolbox = self.timers = self.notes = None
         self.loop: asyncio.AbstractEventLoop | None = None
+        self.server = None                 # the WebSocket + web server (restarted when web.lan changes)
+        # screens: the pages that show her face (the app's window, browsers), in the order they connected.
+        # All of them animate her; only one plays her voice and reports what played (see voice_screen).
+        self.screens: dict = {}            # ws -> "app" | "browser"
+        self.voice_claim = None            # a screen that asked for her voice («sound here»)
+        self.displays: list = []           # the app's monitors, for the settings opened in a browser
 
     # ---------- plumbing ----------
     async def send(self, msg: dict):
@@ -284,6 +290,7 @@ class Core:
         except Exception as e:
             LOG.warning("echo cancellation unavailable: %s", e)
         self.listener = Listener(self.cfg["mic"], self._on_start, self._on_energy, self._on_end, echo=self.echo)
+        self.listener.muted = bool(self.cfg["mic"].get("muted"))
         self.listener.start()
         await self.set_state("idle")
         await self.send({"type": "status", "key": "ready"})
@@ -724,10 +731,34 @@ class Core:
         for text in PREFACES.get(lang, PREFACES["en"]):
             self._utterance(text, "calm")
 
+    # ---------- screens: which one speaks ----------
+    def voice_screen(self):
+        """The screen that plays her voice: the one that asked for it, else the app's window, else the first browser."""
+        if self.voice_claim in self.screens:
+            return self.voice_claim
+        for ws, kind in self.screens.items():
+            if kind == "app":
+                return ws
+        return next(iter(self.screens), None)
+
+    async def announce_screens(self):
+        voice = self.voice_screen()
+        for ws in list(self.screens):
+            try:
+                await ws.send(json.dumps({"type": "voice_here", "value": ws is voice, "screens": len(self.screens)}))
+            except Exception:
+                pass
+
+    def web_info(self) -> dict:
+        from .web import lan_address
+        ip = lan_address() if self.cfg["web"].get("lan") else None
+        return {"type": "web_info", "local": f"http://localhost:{PORT}/", "port": PORT,
+                "lan": f"http://{ip}:{PORT}/?key={self.cfg['web']['key']}" if ip else None}
+
     # ---------- app messages ----------
     async def handle(self, ws):
         self.clients.add(ws)
-        await ws.send(json.dumps({"type": "hello", "state": self.state, "config": self.cfg}))
+        await ws.send(json.dumps({"type": "hello", "state": self.state, "config": self.cfg, "displays": self.displays}))
         if self.timers:
             await ws.send(json.dumps({"type": "timers", "items": self.timers.pending()}))
         if self.unplayed:          # a new window while she talks: go on from the sentence she was saying
@@ -738,7 +769,21 @@ class Core:
             async for raw in ws:
                 m = json.loads(raw)
                 t = m.get("type")
-                if t == "playback_started":
+                if t in ("playback_started", "playback_ended") and ws in self.screens and ws is not self.voice_screen():
+                    continue                   # a silent screen (another one plays her voice)
+                if t == "screen":              # a page that shows her: the app's window or a browser
+                    self.screens[ws] = "app" if m.get("app") == "electron" else "browser"
+                    if m.get("displays"):
+                        self.displays = m["displays"]
+                        await self.send({"type": "displays", "displays": self.displays})
+                    await self.announce_screens()
+                elif t == "take_voice":        # «sound here» on a screen
+                    if ws in self.screens:
+                        self.voice_claim = ws
+                        await self.announce_screens()
+                elif t == "web_info":
+                    await ws.send(json.dumps(self.web_info()))
+                elif t == "playback_started":
                     self.utt_started = time.perf_counter()
                     self.turn_heard = True
                     u_text = m.get("text")
@@ -761,17 +806,23 @@ class Core:
                     await self.shutdown()
                 elif t == "interrupt":
                     await self.interrupt(); await self.set_state("idle")
-                elif t == "mute":
+                elif t == "mute":              # kept in the config: still muted after a restart
+                    on = bool(m.get("on"))
                     if self.listener:
-                        self.listener.muted = bool(m.get("on"))
-                    await self.send({"type": "muted", "value": bool(m.get("on"))})
+                        self.listener.muted = on
+                    if m.get("save", True) and on != bool(self.cfg["mic"].get("muted")):
+                        self.cfg = cfgmod.update(self.cfg, {"mic": {"muted": on}})
+                        await self.send({"type": "config", "config": self.cfg})
+                    await self.send({"type": "muted", "value": on})
                 elif t == "get_config":
                     await ws.send(json.dumps({"type": "config", "config": self.cfg}))
                 elif t == "set_config":
                     old_dev = (self.cfg["mic"].get("device"), self.cfg["mic"].get("capture"))
+                    old_web = dict(self.cfg["web"])
                     self.cfg = cfgmod.update(self.cfg, m.get("patch", {}))
                     if self.listener:
                         self.listener.cfg = self.cfg["mic"]
+                        self.listener.muted = bool(self.cfg["mic"].get("muted"))
                         if (self.cfg["mic"].get("device"), self.cfg["mic"].get("capture")) != old_dev:     # another mic or canceller: reopen
                             self.listener.stop()
                             from .listen import Listener
@@ -781,6 +832,10 @@ class Core:
                         self.voice.configure(self.cfg["voice"])
                         asyncio.get_running_loop().run_in_executor(self.tts_pool, self._prepare_acks)
                     await self.send({"type": "config", "config": self.cfg})
+                    if self.cfg["web"] != old_web:
+                        await self.send(self.web_info())
+                        if bool(self.cfg["web"].get("lan")) != bool(old_web.get("lan")) or old_web.get("lan"):
+                            asyncio.create_task(self.serve())     # other address, or a new key: the connections start again
                 elif t == "clear_history":
                     self.brain.forget_conversation()
                 elif t.startswith("memory_"):
@@ -850,6 +905,10 @@ class Core:
                     self.turn = asyncio.create_task(self._speak_worker(q, self.turn_id, time.perf_counter(), {}))
         finally:
             self.clients.discard(ws)
+            if self.screens.pop(ws, None):
+                if self.voice_claim is ws:
+                    self.voice_claim = None
+                await self.announce_screens()
 
     async def acknowledge(self):
         """«Yes?» when you only say her name: you know she heard you. Pre-made, so it sounds at once."""
@@ -971,12 +1030,25 @@ class Core:
         else:
             await self.send({"type": "memories_changed"})
 
+    async def serve(self):
+        """WebSocket and web pages on one port: this PC only, or the whole network with web.lan (web.py)."""
+        from .web import process_request
+        if self.server:
+            self.server.close()
+            await self.server.wait_closed()
+        host = "0.0.0.0" if self.cfg["web"].get("lan") else HOST
+        self.server = await websockets.serve(self.handle, host, PORT, max_size=32 * 1024 * 1024,
+                                             process_request=process_request(self))
+        LOG.info("listening on ws://%s:%d (pages on http://localhost:%d/)", host, PORT, PORT)
+
     async def main(self):
         self.loop = asyncio.get_running_loop()
-        async with websockets.serve(self.handle, HOST, PORT, max_size=32 * 1024 * 1024):
-            LOG.info("listening on ws://%s:%d", HOST, PORT)
-            await self.load()
-            await asyncio.Future()
+        if not self.cfg["web"].get("key"):
+            from .web import new_key
+            self.cfg = cfgmod.update(self.cfg, {"web": {"key": new_key()}})
+        await self.serve()
+        await self.load()
+        await asyncio.Future()
 
 
 def run():

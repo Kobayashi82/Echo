@@ -47,7 +47,7 @@ Todo funciona en local: el reconocimiento de voz, la voz y el LLM (a través de 
 
 - **`core/`** (Python 3.12, gestionado con `uv`) hace todo el audio y la IA. Ver [docs/protocol.md](docs/protocol.md).
 - **`app/`** (Electron) abre la ventana, arranca el núcleo, la bandeja y los ajustes.
-- **`ui/`** (HTML + JavaScript, sin compilación) contiene la pantalla y las caras. Es una página web normal: más adelante se podrá servir también desde el núcleo para verla en el navegador.
+- **`ui/`** (HTML + JavaScript, sin compilación) contiene la pantalla y las caras. Es una página web normal: el núcleo la sirve también en `http://localhost:8770/` para verla en el navegador.
 
 ## Requisitos
 
@@ -78,6 +78,14 @@ Los modelos van en `models/` (no están en el repo):
   - **Esc**: ocultar.
 - El resto está en el icono de la bandeja: modo, cara, ajustes, reiniciar el núcleo y salir.
 
+### En el navegador
+
+Con Echo abierto, **`http://localhost:8770/`** muestra la misma pantalla y **`/settings.html`** los mismos ajustes. Todo va por el núcleo: lo que cambias en el navegador o en la app se ve al momento en el otro y queda guardado (también el micro silenciado).
+
+- Su voz suena en **una sola pantalla**: en la de la app si está abierta. Las demás mueven la boca en silencio. Con más de una abierta aparece el botón del altavoz: pulsándolo, la voz pasa a sonar en esa.
+- La primera vez, el navegador pide un clic para dejar sonar el audio.
+- **Otros dispositivos de tu red** (móvil, tablet): actívalo en Ajustes › General › Navegador y abre la dirección que aparece allí. Lleva una clave; el navegador la recuerda. Sin la clave, nadie más de la red entra.
+
 La configuración se guarda en `config/config.json`, solo con lo que cambias respecto a los valores por defecto. Lo que aprende y hace va a `data/`: memoria, conversación, actividad y la caché de significados. Los registros van a `logs/core.log`.
 
 ## Estructura
@@ -86,7 +94,7 @@ La configuración se guarda en `config/config.json`, solo con lo que cambias res
 Echo.vbs            lanzador sin consola
 app/                Electron: ventanas, bandeja, arranque del núcleo
 ui/                 index.html (pantalla), settings.html, lipsync.js, faces/
-core/echo/          server.py (turnos, WebSocket), listen.py (micrófono + VAD), aec.py (cancelación de eco),
+core/echo/          server.py (turnos, WebSocket), web.py (páginas en el navegador y quién puede entrar), listen.py (micrófono + VAD), aec.py (cancelación de eco),
                     voice.py (Libra + efecto + visemas), voicefx.py, align.py, tts.py (Paradee: fonemas y duraciones),
                     config.py (ajustes y avatar)
 core/bin/           speexdsp.dll
@@ -100,4 +108,4 @@ docs/               protocolo
 - Bajar el volumen de lo demás mientras escucha y habla.
 - Palabra de activación con detector propio (grabando tu voz, como K-Desktop), más rápida que esperar a la transcripción.
 - Varios avatares personalizables (nombre, historia, voz, cara).
-- Servidor web en el propio programa para verla desde el navegador.
+- App de Android para hablarle con el micro del móvil y oírla allí (como la de K-Desktop).

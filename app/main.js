@@ -1,6 +1,6 @@
 // Echo app: the avatar's screen. Full screen on a chosen monitor, or floating over the desktop.
 // Starts the core (Python) if it isn't running, and stops it on exit.
-const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, protocol, net, globalShortcut } = require("electron");
+const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, protocol, net, globalShortcut, shell: desktop } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const netMod = require("net");
@@ -159,7 +159,8 @@ function trayIcon() {
 }
 function toggleWin() { if (!win) createWindow(); else if (win.isVisible()) win.hide(); else { win.show(); win.focus(); } }
 function sendPage(cmd) { win?.webContents.send("cmd", cmd); }
-function setCfg(patch) { sendPage({ type: "set_config", patch }); if (patch.display) applyDisplay(patch.display); }
+// the change goes to the core, which saves it and tells every page (this one too): the window follows from there
+function setCfg(patch) { sendPage({ type: "set_config", patch }); }
 // tray / right-click menu, in the interface's language (config ui.language)
 const MENU = {
   es: { show: "Mostrar / ocultar", write: "Escribirle…", screen: "Pantalla completa", window: "Ventana", desktop: "Sobre el escritorio",
@@ -206,13 +207,13 @@ ipcMain.on("scale", (_e, k) => {
 ipcMain.on("drag-end", saveState);
 ipcMain.on("hide", () => win?.hide());
 ipcMain.handle("displays", () => screen.getAllDisplays().map(d => ({ width: d.bounds.width, height: d.bounds.height, primary: d.id === screen.getPrimaryDisplay().id })));
-ipcMain.on("apply-display", (_e, patch) => applyDisplay(patch));
 ipcMain.on("menu", () => Menu.buildFromTemplate(menuTemplate()).popup({ window: win }));
 ipcMain.on("settings", openSettings);
 // F and the HUD button: full screen <-> window (from the floating mode, back to the window)
 ipcMain.on("toggle-mode", () => setCfg({ display: { mode: display.mode === "screen" ? "window" : "screen" } }));
+// the core's settings, as the screen page receives them: from the app, the settings or a browser
 ipcMain.on("config", (_e, cfg) => {
-  if (cfg?.display) display = { ...display, face: cfg.display.face };
+  if (cfg?.display) applyDisplay(cfg.display);
   if (cfg?.ui?.language) uiLang = cfg.ui.language;
   const next = { ...APP_DEFAULT, ...(cfg?.app || {}) };
   if (JSON.stringify(next) !== JSON.stringify(appCfg)) { appCfg = next; applyAppSettings(); }
@@ -220,6 +221,8 @@ ipcMain.on("config", (_e, cfg) => {
 });
 // she starts talking while hidden: show her (without taking the focus from what you are doing)
 ipcMain.on("speaking", () => { if (appCfg.show_on_speak && win && !win.isDestroyed() && !win.isVisible()) win.showInactive(); });
+// «open in the browser» (Ajustes › General): only Echo's own page on this PC
+ipcMain.on("open-url", (_e, url) => { if (/^http:\/\/localhost:\d+\/$/.test(url)) desktop.openExternal(url); });
 ipcMain.on("hotkeys-pause", (_e, on) => { if (on) globalShortcut.unregisterAll(); else applyAppSettings(); });
 
 app.whenReady().then(async () => {
