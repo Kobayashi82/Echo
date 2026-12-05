@@ -17,6 +17,7 @@ const STR = {
     "ctl.exitfull": "Salir de pantalla completa", "ctl.voice.here": "Su voz suena aquí", "ctl.voice.take": "Que su voz suene aquí",
     "start.title": "Echo en el navegador", "start.go": "Haz clic para empezar",
     "start.why": "El navegador necesita un clic antes de dejar sonar su voz.",
+    "err.webgl": "Este navegador no puede dibujar su cara (necesita WebGL 2).",
 
     // settings: frame
     "set.title": "AJUSTES", "set.saved": "Guardado", "set.offline": "Conectando con el núcleo…",
@@ -168,6 +169,7 @@ const STR = {
     "ctl.exitfull": "Exit full screen", "ctl.voice.here": "Her voice plays here", "ctl.voice.take": "Play her voice here",
     "start.title": "Echo in the browser", "start.go": "Click to start",
     "start.why": "The browser needs a click before it lets her voice play.",
+    "err.webgl": "This browser can't draw her face (it needs WebGL 2).",
 
     "set.title": "SETTINGS", "set.saved": "Saved", "set.offline": "Connecting to the core…",
     "nav.avatar": "Avatar", "nav.display": "Display", "nav.voice": "Voice", "nav.listen": "Listening", "nav.brain": "Brain",

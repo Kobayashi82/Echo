@@ -1,60 +1,159 @@
 // Face 1: a screen face made of light (two eyes + a mouth), very expressive with few elements.
-import { FaceState, Smooth, hsl, canvasScale } from "./common.js";
+// The motion is worked out here (FaceState, lids, gaze, visemes); the look is a shader (faces/gl.js): neon eyes
+// with a lit rim and two glints, a mouth that opens onto a dark inside, glow worked out from the distance.
+import { FaceState, Smooth } from "./common.js";
+import { GLFace } from "./gl.js";
 
-export class ScreenFace {
+const FRAG = `
+uniform vec2 uRes, uCenter; uniform float uU, uPx, uTime, uWake, uHue, uBg, uUser, uTalk, uSleep;
+uniform vec4 uE0, uE1;     // eye: centre x, y, half width, half height (face units, y down)
+uniform vec4 uL0, uL1;     // lid: top (from the eye's centre), slope, curve, how much of the eye shows (0..1)
+uniform vec4 uA0, uA1;     // happy arc: centre x, y, radius, how much it shows
+uniform vec2 uGlint;       // glints: offset with the gaze
+uniform float uShine;
+uniform vec2 uMA, uMC, uMB1, uMB2; uniform float uMW, uMOpen;   // mouth: corners, upper and lower control points
+uniform vec4 uD0, uD1, uD2;           // thinking dots: x, y, r, alpha
+uniform vec4 uBl0, uBl1; uniform float uBlush;
+out vec4 o;
+
+// an eye: its distance (lid cut included) and the inside shading
+float eyeD(vec2 p, vec4 E, vec4 L) {
+  vec2 q = p - E.xy;
+  float d = sdEllipse(q, E.zw);
+  float lid = L.x + L.y * q.x + L.z * q.x * q.x - q.y;            // > 0 above the lid: cut away
+  return max(d, lid / sqrt(1. + L.y * L.y));
+}
+vec3 eyeFill(vec2 p, vec4 E, vec4 L, float d, vec3 base) {
+  vec2 q = (p - E.xy) / E.zw;
+  float top = max(-.4, L.x / E.w + .36);                              // the big glint stays under the lid
+  float depth = clamp(-d / (E.z * .55), 0., 1.);
+  vec3 c = base * (1.05 + .45 * q.y) ;                                 // lighter towards the bottom
+  c += base * 1.6 * pow(1. - depth, 6.);                               // a lit rim
+  // two glints, upper left big and lower right small, moving a little with the gaze
+  vec2 g = q - vec2(-.32, top) - uGlint;
+  float s1 = smoothstep(.27, .2, length(g * vec2(1., .8)));
+  float s2 = smoothstep(.12, .07, length(q - vec2(.36, .38) - uGlint * .6));
+  c += vec3(1.6) * (s1 + .8 * s2) * uShine * smoothstep(0., .06, -d);
+  return c;
+}
+vec3 glow(float d, vec3 col, float k) {
+  d = max(d, 0.);
+  return col * k * (.55 * exp(-d * 7.) + .22 * exp(-d * 2.2) + .06 * exp(-d * .7));
+}
+
+void main() {
+  vec2 fc = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+  vec2 p = (fc - uCenter) / uU;
+  float px = uPx * 1.2;
+  vec3 base = hsl2rgb(uHue, .95, .58) * uWake;
+  vec3 base2 = hsl2rgb(uHue + 25., .95, .62) * uWake;
+  vec3 col = vec3(0.);
+
+  // the screen behind: a soft light around the face, rings while you talk to her, a few motes drifting up
+  if (uBg > .5) {
+    float r = length(p * vec2(.8, 1.));
+    col += base * .09 * exp(-r * r * .06) * (.6 + .4 * uTalk);
+    for (int k = 0; k < 3; k++) {
+      float ph = fract(uTime * .35 + float(k) / 3.);
+      col += base * uUser * .25 * (1. - ph) * exp(-abs(r - 1.5 - ph * 5.) * 9.);
+    }
+    for (int l = 0; l < 2; l++) {
+      float sc = l == 0 ? 1.1 : .6;
+      vec2 m = p * sc + vec2(0., uTime * (.05 + .04 * float(l)));
+      vec2 id = floor(m), f = fract(m) - .5;
+      float h = hash(id + float(l) * 7.);
+      vec2 at = vec2(hash(id + 3.1), hash(id + 5.7)) - .5;
+      float tw = .5 + .5 * sin(uTime * (.6 + h) + h * 20.);
+      if (h > .72) col += base2 * .18 * tw * exp(-length(f - at * .7) * (55. - 20. * float(l)));
+    }
+  }
+
+  // eyes, or their happy arcs
+  vec3 face = vec3(0.); float dAll = 1e3;
+  for (int i = 0; i < 2; i++) {
+    vec4 E = i == 0 ? uE0 : uE1, L = i == 0 ? uL0 : uL1, A = i == 0 ? uA0 : uA1;
+    if (L.w > .01) {
+      float d = eyeD(p, E, L);
+      float a = smoothstep(px, -px, d) * L.w;
+      face += eyeFill(p, E, L, d, base) * a;
+      face += glow(d, base, L.w);
+      dAll = min(dAll, d);
+    }
+    if (A.w > .01) {
+      float d = sdArc(p, A.xy, A.z, -PI * .88, -PI * .12) - .15;
+      face += base * 1.3 * smoothstep(px, -px, d) * A.w + glow(d, base, A.w);
+      dAll = min(dAll, d);
+    }
+  }
+
+  // mouth: a line, or open (between two curves) with a dark inside and the tongue below
+  {
+    vec2 A = uMA, C = uMC;
+    float dl = sdBezier(p, A, (uMB1 + uMB2) * .5, C) - uMW * .5;
+    float du = sdBezier(p, A, uMB1, C), dd = sdBezier(p, A, uMB2, C);
+    float t = (p.x - A.x) / (C.x - A.x);
+    float yu = mix(mix(A.y, uMB1.y, t), mix(uMB1.y, C.y, t), t), yd = mix(mix(A.y, uMB2.y, t), mix(uMB2.y, C.y, t), t);
+    bool inside = t > 0. && t < 1. && p.y > min(yu, yd) && p.y < max(yu, yd);
+    float df = inside ? -min(du, dd) : min(du, dd);
+    // as it opens the line gives way to the open shape (its ends would show past the corners)
+    float d = min(dl + smoothstep(.0, .12, uMOpen) * uMW, uMOpen > .001 ? df - uMW * .2 : 1e3);
+    float a = smoothstep(px, -px, d);
+    vec3 m = base * 1.25;
+    if (uMOpen > .001) {
+      float deep = smoothstep(.04, .16, -df) * smoothstep(.0, .25, uMOpen);
+      vec3 in_ = base * .12;
+      // the tongue: a soft lighter shape at the bottom of the opening
+      float ty = mix(yu, yd, .5) + (max(yu, yd) - min(yu, yd)) * .42;
+      float tongue = smoothstep(.0, -.08, sdEllipse(p - vec2((A.x + C.x) * .5, ty), vec2(abs(C.x - A.x) * .24, max(.02, abs(yd - yu) * .3))));
+      in_ += hsl2rgb(uHue - 20., .9, .6) * uWake * .55 * tongue;
+      m = mix(m, in_, deep);
+    }
+    face += m * a + glow(d, base, 1.);
+    dAll = min(dAll, d);
+  }
+
+  // thinking: three dots drifting above, to the side she looks at
+  for (int i = 0; i < 3; i++) {
+    vec4 D = i == 0 ? uD0 : i == 1 ? uD1 : uD2;
+    if (D.w > .001) { float d = sdCircle(p - D.xy, D.z); face += (base2 * 1.2 * smoothstep(px, -px, d) + glow(d, base2, .8)) * D.w; }
+  }
+  // blush
+  if (uBlush > .01) for (int i = 0; i < 2; i++) {
+    vec4 B = i == 0 ? uBl0 : uBl1;
+    float d = sdEllipse(p - B.xy, B.zw);
+    face += hsl2rgb(345., .9, .62) * uWake * uBlush * (.45 * smoothstep(.15, -.25, d) + .2 * exp(-max(d, 0.) * 3.));
+  }
+
+  // the screen's own lines across the face, faint, and a slow shimmer
+  float lines = .88 + .12 * sin(fc.y * 1.9);
+  face *= lines * (.96 + .04 * sin(uTime * 2.3 + p.y * 1.5));
+  col += face;
+
+  col = tonemap(col * 1.15);
+  float a = clamp(max(col.r, max(col.g, col.b)), 0., 1.);
+  o = vec4(col, a);
+}`;
+
+export class ScreenFace extends GLFace {
   constructor(host, speaker) {
+    super(host, FRAG);
     this.speaker = speaker;
-    this.canvas = document.createElement("canvas");
-    host.append(this.canvas);
-    this.ctx = this.canvas.getContext("2d");
     this.f = new FaceState();
     this.userE = new Smooth(0);      // your voice, while she listens
     this.userTarget = 0;
     this.sleepy = new Smooth(0);
+    this.talk = new Smooth(0);
     this.scale = 1;                  // desktop mode draws smaller
+    this.bg = 1;                     // the soft light and motes behind (not on the desktop)
     this.resize();
-  }
-  resize() {
-    const r = this.canvas.parentElement.getBoundingClientRect(), d = this.d = canvasScale(r.width, r.height);
-    this.canvas.width = r.width * d; this.canvas.height = r.height * d;
-    this.w = r.width; this.h = r.height; this.ctx.setTransform(d, 0, 0, d, 0, 0);
   }
   setEmotion(e) { this.f.setEmotion(e); }
   setState(s, since) { this.f.setState(s, since); }
   setUserEnergy(e) { this.userTarget = e; }
-  destroy() { this.canvas.remove(); }
-
-  // Each eye is shaped on its own small canvas (lid cut included) and then drawn with the glow,
-  // so the glow follows the final shape (no halo where the lid cut it).
-  _eye(c, x, y, w, h, s, side, U) {
-    const k = this.f, lidCut = Math.min(0.85, s.lid + s.asym * (side > 0 ? 0.25 : -0.1) + this.sleepy.v * 0.45);
-    const blinkSquash = 1 - 0.9 * k.blink.v;
-    const arc = Math.min(1, s.arc + (side < 0 ? s.wink : 0)), open = 1 - arc;   // wink: the left eye closes in an arc
-    if (open > 0.02) {
-      const pad = U, cw = Math.ceil(w + 2 * pad), ch = Math.ceil(h + 2 * pad), d = this.d;
-      const o = this._off ??= document.createElement("canvas");
-      if (o.width !== cw * d || o.height !== ch * d) { o.width = cw * d; o.height = ch * d; }
-      const g = o.getContext("2d");
-      g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, cw, ch);
-      const ox = cw / 2, oy = ch / 2, hh = Math.max(U * 0.12, h * blinkSquash);
-      g.fillStyle = c.fillStyle;
-      g.beginPath(); g.ellipse(ox, oy, w / 2, hh / 2, 0, 0, Math.PI * 2); g.fill();
-      g.globalCompositeOperation = "destination-out";
-      const top = oy - hh / 2 + hh * lidCut, slope = s.tilt * hh * 0.45 * -side;
-      g.beginPath();
-      g.moveTo(0, top - slope * (ox / (w / 2)) - ch); g.lineTo(cw, top + slope * (ox / (w / 2)) - ch);
-      g.lineTo(cw, top + slope * (ox / (w / 2))); g.lineTo(0, top - slope * (ox / (w / 2))); g.closePath(); g.fill();
-      g.globalCompositeOperation = "source-over";
-      c.save(); c.globalAlpha *= open;
-      c.drawImage(o, x - ox, y - oy, cw, ch);
-      c.restore();
-    }
-    // happy arc ^ ^
-    if (arc > 0.02) {
-      c.save(); c.globalAlpha *= arc; c.lineWidth = U * 0.3;
-      c.beginPath(); c.arc(x, y + h * 0.18, w * 0.55, Math.PI * 1.12, Math.PI * 1.88); c.stroke();
-      c.restore();
-    }
+  // desktop mode: is (x, y) (CSS pixels) on her?
+  hit(x, y) {
+    const b = this.box; if (!b) return false;
+    return x > b[0] && x < b[2] && y > b[1] && y < b[3];
   }
 
   update(dt) {
@@ -63,55 +162,54 @@ export class ScreenFace {
     this.userE.to(f.st === "listening" ? this.userTarget : 0, dt, 0.08);
     const idleFor = f.st === "idle" ? f.time - f.stateSince : 0;      // the same on every screen
     this.sleepy.to(idleFor > 45 ? 1 : 0, dt, 1.5);
-    const s = f.s, c = this.ctx, W = this.w, H = this.h, t = f.time, ue = this.userE.v;
-    c.clearRect(0, 0, W, H);
+    this.talk.to(sp.speaking ? sp.energy : 0, dt, 0.12);
+    const s = f.s, W = this.w, H = this.h, t = f.time, ue = this.userE.v, d = this.d;
     const U = Math.min(W, H) / 10 * this.scale;
-    const bob = Math.sin(t * 1.3) * U * 0.04 * s.energy + ue * U * 0.12 * Math.sin(t * 9);
-    const cx = W / 2, cy = H * 0.45 + bob;
-    const wake = f.wake.v, col = hsl(s.hue, 95, 62, wake), glow = hsl(s.hue, 100, 60, 0.9 * wake);
-    c.save();
-    c.shadowColor = glow; c.shadowBlur = U * 0.6 * this.d;
-    c.fillStyle = col; c.strokeStyle = col; c.lineCap = "round"; c.lineJoin = "round";
-
-    // eyes (a little wider while you talk to her)
-    const gx = f.gaze.x.v * U * 0.6, gy = -f.gaze.y.v * U * 0.4;
+    // breathing: a slow rise and fall, a bounce while you talk to her, a nod with her own voice
+    const bob = Math.sin(t * 1.3) * 0.04 * s.energy + ue * 0.12 * Math.sin(t * 9) + this.talk.v * 0.06;
+    const cx = W / 2, cy = H * 0.45;
+    const gx = f.gaze.x.v * 0.6, gy = -f.gaze.y.v * 0.4 + bob;
+    const sleepy = this.sleepy.v;
+    const u = {
+      uRes: [this.canvas.width, this.canvas.height], uCenter: [cx * d, cy * d], uU: U * d, uPx: 1 / (U * d),
+      uTime: t % 3600, uWake: f.wake.v, uHue: s.hue, uBg: this.bg, uUser: ue, uTalk: this.talk.v, uSleep: sleepy,
+      uGlint: [f.gaze.x.v * 0.08, -f.gaze.y.v * 0.06], uShine: 0.55 + 0.35 * Math.min(1, s.size - 0.9) + 0.25 * s.blush,
+    };
+    // eyes (a little wider while you talk to her); the lid comes down with the blink, sleep and the emotion
     for (const side of [-1, 1]) {
+      const i = side < 0 ? 0 : 1;
       const size = s.size * (1 + s.asym * (side > 0 ? 0.12 : -0.05)) * (1 + ue * 0.12);
-      this._eye(c, cx + side * U * 1.9 + gx, cy - U * 0.6 + gy, U * 1.05 * size, U * 1.45 * size, s, side, U);
-      if (s.blush > 0.05) {
-        c.save(); c.shadowBlur = U * 0.5 * this.d; c.fillStyle = hsl(345, 90, 65, 0.35 * s.blush * wake);
-        c.beginPath(); c.ellipse(cx + side * U * 2.2 + gx, cy + U * 0.45 + gy, U * 0.55, U * 0.22, 0, 0, Math.PI * 2); c.fill(); c.restore();
-      }
+      const w = 1.05 * size, h = 1.45 * size;
+      const hh = Math.max(0.12, h * (1 - 0.92 * f.blink.v));
+      const lidCut = Math.min(0.85, s.lid + s.asym * (side > 0 ? 0.25 : -0.1) + sleepy * 0.45);
+      const arc = Math.min(1, s.arc + (side < 0 ? s.wink : 0)), open = 1 - arc;
+      const ex = side * 1.9 + gx, ey = -0.6 + gy;
+      u["uE" + i] = [ex, ey + (h - hh) * 0.08, w / 2, hh / 2];
+      const slope = s.tilt * hh * 0.45 * -side / (w / 2);
+      u["uL" + i] = [-hh / 2 + hh * lidCut, slope, lidCut > 0.08 ? 0.25 : 0, open];
+      u["uA" + i] = [ex, ey + h * 0.18, w * 0.55, arc];
+      u["uBl" + i] = [side * 2.2 + gx, 0.45 + gy, 0.55, 0.22];
     }
-
+    u.uBlush = s.blush;
     // mouth: width/height from the vowel being spoken, curve from the emotion
-    const w = sp.weights, open = sp.speaking ? sp.energy : 0;
+    const wv = sp.weights, open = sp.speaking ? sp.energy : 0;
     const ro = s.mouthOpen * (1 - Math.min(1, open * 2));        // "o" of surprise, while not talking
-    const mw = U * (1.5 + w.ee * 0.9 + w.ih * 0.6 - w.ou * 0.7 - w.oh * 0.3 - ro * 0.75);
-    const mh = U * (0.08 + open * 1.1 * (0.6 + w.aa * 0.6 + w.oh * 0.5 + w.ou * 0.3) + ro * 0.75);
-    const my = cy + U * 1.55, curve = s.mouth * U * 0.45;
-    c.lineWidth = U * 0.2;
-    c.beginPath();
-    if (mh < U * 0.14) {
-      c.moveTo(cx - mw / 2, my - curve * 0.5);
-      c.quadraticCurveTo(cx, my + curve, cx + mw / 2, my - curve * 0.5);
-      c.stroke();
-    } else {
-      c.moveTo(cx - mw / 2, my - curve * 0.3);
-      c.quadraticCurveTo(cx, my - mh * 0.55 + curve * 0.4, cx + mw / 2, my - curve * 0.3);
-      c.quadraticCurveTo(cx, my + mh + curve, cx - mw / 2, my - curve * 0.3);
-      c.globalAlpha = 0.9; c.fill(); c.globalAlpha = 1;
-    }
-
+    const mw = 1.5 + wv.ee * 0.9 + wv.ih * 0.6 - wv.ou * 0.7 - wv.oh * 0.3 - ro * 0.75;
+    const mh = 0.08 + open * 1.1 * (0.6 + wv.aa * 0.6 + wv.oh * 0.5 + wv.ou * 0.3) + ro * 0.75;
+    const my = 1.55 + bob, curve = s.mouth * 0.45;
+    const corner = my - curve * 0.3 * Math.min(1, mh / 0.3) - curve * 0.5 * (1 - Math.min(1, mh / 0.3));
+    u.uMA = [gx * 0.3 - mw / 2, corner]; u.uMC = [gx * 0.3 + mw / 2, corner];
+    u.uMB1 = [gx * 0.3, my - mh * 0.55 * Math.min(1, mh / 0.3) + curve * (0.4 * Math.min(1, mh / 0.3) + (1 - Math.min(1, mh / 0.3)))];
+    u.uMB2 = [gx * 0.3, my + mh * Math.min(1, mh / 0.3) + curve];
+    u.uMW = 0.2; u.uMOpen = Math.max(0, mh - 0.12);
     // thinking: three dots drifting above, to the side she looks at
-    if (f.st === "thinking") {
-      for (let i = 0; i < 3; i++) {
-        const a = Math.max(0, Math.sin(t * 4 - i * 0.7));
-        c.globalAlpha = 0.25 + 0.75 * a;
-        c.beginPath(); c.arc(cx + U * (2.9 + i * 0.55), cy - U * (2.1 + i * 0.35) - a * U * 0.12, U * (0.1 + i * 0.03), 0, Math.PI * 2); c.fill();
-      }
-      c.globalAlpha = 1;
+    this.think = (this.think ?? 0) + ((f.st === "thinking" ? 1 : 0) - (this.think ?? 0)) * (1 - Math.exp(-dt / 0.15));
+    for (let i = 0; i < 3; i++) {
+      const a = Math.max(0, Math.sin(t * 4 - i * 0.7));
+      u["uD" + i] = [2.9 + i * 0.55, -(2.1 + i * 0.35) - a * 0.12 + bob, 0.1 + i * 0.03, (0.25 + 0.75 * a) * this.think];
     }
-    c.restore();
+    // the area she covers, for the desktop's click-through
+    this.box = [cx - 3.4 * U, cy - 2.6 * U, cx + 3.4 * U, cy + 2.8 * U];
+    this.draw(u);
   }
 }
