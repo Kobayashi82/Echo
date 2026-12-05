@@ -21,6 +21,22 @@
 <p class="sub">La misma frase con cada voz. Escucha con el personaje en mente: tono, velocidad, entonación.</p>
 <blockquote id="text"></blockquote>
 
+<h2>G · Tono ×1,35 · timbre ×1,12 con Rubber Band</h2>
+<p class="sub">Sin detectar el tono: la voz rasposa del final se desplaza igual que el resto. ~0,15 s por 9 s de audio.</p>
+<div id="G"></div>
+
+<h2>F · Tono ×1,35 · timbre ×1,12 con el final corregido</h2>
+<p class="sub">Los tramos de voz rasposa (vocal fry) se rehacen como voz normal con el tono suavizado. Escucha "build again" y el resto de la frase por si alguna consonante suena rara.</p>
+<div id="F"></div>
+
+<h2>E · Tono ×1,35 · timbre ×1,12: dos métodos</h2>
+<p class="sub">Escucha sobre todo los finales de frase. PSOLA recoloca trozos de la voz real (~60 ms por 10 s); WORLD corregido limpia el tono antes de resintetizar.</p>
+<div id="E"></div>
+
+<h2>D · Nina cheerful con efecto "anime"</h2>
+<p class="sub">Tono y timbre subidos por separado (vocoder WORLD, CPU). El timbre alto rejuvenece la voz; demasiado suena a dibujo animado.</p>
+<div id="D"></div>
+
 <h2>A · Paradee ajustada (CPU, ~8 MB)</h2>
 <p class="sub">Misma voz, más rápida y con el tono subido dentro del modelo. Genera en ~0,25 s, sin GPU.</p>
 <div id="A"></div>
@@ -32,7 +48,7 @@
 <script>
 async function section(id) {
   const d = await (await fetch(`audio/voces/${id}/list.json`)).json();
-  document.getElementById("text").textContent = d.text;
+  if (d.text) document.getElementById("text").textContent = d.text;
   const box = document.getElementById(id);
   for (const it of d.items) {
     const row = document.createElement("div"); row.className = "row";
@@ -44,7 +60,7 @@ async function section(id) {
 }
 // only one plays at a time
 document.addEventListener("play", e => document.querySelectorAll("audio").forEach(a => a !== e.target && a.pause()), true);
-section("A"); section("C");
+section("G"); section("F"); section("E"); section("D"); section("A"); section("C");
 </script>
 </body>
 </html>

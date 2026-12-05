@@ -1,12 +1,24 @@
 [project]
 name = "k-avatar-core"
 version = "0.1.0"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.13"
 dependencies = [
+    "libra-tts",
     "onnx>=1.23.2",
     "paradee",
+    "pyworld>=0.3.5",
+    "safetensors>=0.8.0",
     "soundfile>=0.14.0",
+    "tokenizers>=0.23.3",
+    "torch==2.14.1",
 ]
 
 [tool.uv.sources]
 paradee = { git = "https://github.com/sahilmahendrakar/paradee", rev = "2de547e45da92840a636c499eb0782e988be1e47" }
+torch = { index = "pytorch-cu130" }
+libra-tts = { url = "https://github.com/ekambrar100/Libra-TTS/archive/refs/heads/main.zip" }
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
