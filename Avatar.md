@@ -53,6 +53,7 @@ Prioridades, en este orden:
 - Captura del micrófono + **VAD** (Silero VAD) para detectar el principio y el final de la frase.
 - Alternativa configurable: pulsar para hablar con una tecla global.
 - Transcripción con **Parakeet**. Si permite streaming, usarlo; si no, transcribir al final del segmento.
+- **Idiomas**: yo hablo en español o en inglés (sin avisar), así que hace falta Parakeet **v3** (multilingüe). La IA responde **siempre en inglés**.
 - Mientras hablo, enviar la energía de mi voz a la app (para que el avatar "asienta" mientras escucha).
 
 ### 3.2 Pensar
@@ -61,12 +62,13 @@ Prioridades, en este orden:
   `[neutral] [feliz] [triste] [enfadado] [sorprendido] [pensativo] [dudando] [divertido]`.
 - El parser separa etiquetas y texto: las etiquetas van a la app, el texto limpio al TTS.
 - Respuestas cortas por defecto (es una conversación, no un ensayo).
+- Responder **siempre en inglés**, aunque yo hable en español.
 - Historial de conversación en memoria, con límite configurable.
 
 ### 3.3 Hablar
 - Trocear el texto en frases según llega del LLM y sintetizar **frase a frase** para empezar a hablar cuanto antes.
 - TTS principal: **Paradee** (Kokoro destilado, ~8 MB, CPU).
-  - **Primero, verificar** que tiene voz en español. Si no, avisarme antes de seguir.
+  - Voz: **`af_heart`** (inglés americano). Primero verificar que Paradee la tiene; si no, avisarme antes de seguir.
   - Obtener **los tiempos de cada fonema**: Paradee mantiene la arquitectura de Kokoro, así que su predictor de duraciones da los frames por fonema. Convertir a milisegundos.
 - **Interfaz de TTS intercambiable** (`synthesize(text) -> (pcm, sample_rate, [(phoneme, start_ms, end_ms)])`) con adaptadores:
   1. Paradee (por defecto).
@@ -160,7 +162,7 @@ Ventana transparente con click-through, carga del VRM, render de calidad y toda 
 
 ### Fase 2 — Boca sincronizada
 Core mínimo: texto fijo → Paradee → audio + fonemas → visemas → app. Coarticulación y sincronía.
-**Aceptación**: frases de prueba en español con la boca bien sincronizada a simple vista (p/b/m cierran la boca).
+**Aceptación**: frases de prueba en inglés con la boca bien sincronizada a simple vista (p/b/m cierran la boca).
 
 ### Fase 3 — Emociones y estados
 Expresiones, combinaciones propias, transiciones y los cuatro estados, probables desde el panel de depuración.
