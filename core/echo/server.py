@@ -99,6 +99,14 @@ PREFACES = {
     "de": ["Einen Moment."], "fr": ["Un instant."], "it": ["Un momento."], "pt": ["Um momento."],
 }
 
+# said at once when you talk to her and her model isn't loaded (it loads meanwhile: a few seconds)
+WAKING = {
+    "en": ["Give me a moment, I'm just waking up.", "Hold on, I'm waking up."],
+    "es": ["Dame un momento, que me estoy despertando.", "Espera, que me despierto."],
+    "de": ["Einen Moment, ich wache gerade auf."], "fr": ["Un instant, je me réveille."],
+    "it": ["Un attimo, mi sto svegliando."], "pt": ["Um momento, estou a acordar."],
+}
+
 # what she says to try a voice, in its language
 VOICE_SAMPLES = {
     "en": "Hi! This is how I sound now. Do you like it?",
@@ -650,8 +658,16 @@ class Core:
         lat = {"stt_ms": stt_ms}
         await self.set_state("thinking")
         self.turn_said = text
-        if not getattr(self, "waking", False) and await self.brain.llm.loaded() is False:
+        if await self.brain.llm.loaded() is False:
+            # her model isn't loaded (Echo starts without it, and closing frees it): it starts loading now and she
+            # says so at once, made ahead, instead of a silent wait of several seconds
             await self.send({"type": "note", "key": "waking"})
+            if not getattr(self, "waking", False):
+                asyncio.create_task(self._wake_brain())
+            if event is None:                   # a timer going off: no «I'm waking up» before it
+                options = WAKING.get(self.spoken_lang(), WAKING["en"])
+                self.waking_n = getattr(self, "waking_n", -1) + 1
+                await self._say_now("calm", options[self.waking_n % len(options)])
         try:
             await Turn(self, text, tid, t0, lat, self.turn_source, event).run()
         except asyncio.CancelledError:
@@ -717,7 +733,7 @@ class Core:
 
     @staticmethod
     def _ack_texts() -> set:
-        return {t for d in (ACKS, PREFACES) for opts in d.values() for t in opts}
+        return {t for d in (ACKS, PREFACES, WAKING) for opts in d.values() for t in opts}
 
     def spoken_lang(self) -> str:
         """The language she speaks: her voice's (Ajustes › Voz)."""
@@ -734,7 +750,7 @@ class Core:
         lang = self.spoken_lang()
         for text in ACKS.get(lang, ACKS["en"]):
             self._utterance(text, "cheerful")
-        for text in PREFACES.get(lang, PREFACES["en"]):
+        for text in PREFACES.get(lang, PREFACES["en"]) + WAKING.get(lang, WAKING["en"]):
             self._utterance(text, "calm")
 
     # ---------- screens: which one speaks ----------
