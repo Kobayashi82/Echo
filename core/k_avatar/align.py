@@ -80,9 +80,9 @@ class Aligner:
             if not _norm(w):
                 continue
             end = heard[i + 1][1] if i + 1 < len(heard) else dur_s
-            a, b = int(t / 0.01), min(n, int(end / 0.01) + 1)
-            # Parakeet stamps lag a little; allow the start to move back up to 60 ms onto sound
-            a = max(0, a - 6)
+            # Parakeet stamps lag ~100 ms (measured against the energy envelope): shift, then snap onto sound
+            a, b = int((t - 0.10) / 0.01), min(n, int((end - 0.10) / 0.01) + 1)
+            a = max(0, a - 3)
             idx = np.nonzero(loud[a:b])[0]
             if len(idx) == 0:
                 continue

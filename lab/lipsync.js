@@ -15,13 +15,17 @@ export class Speaker {
     this.energy = 0;      // 0..1 overall mouth openness (for simple avatars)
     this.speaking = false;
     this.buffers = new Map();
+    this.envs = new Map();      // clip id -> mouth-openness envelope (10 ms frames) from the audio itself
+    this.lastShape = { aa: 0.6, ih: 0.2, ou: 0, ee: 0.2, oh: 0 };
     this.onend = null;
   }
 
   async load(clip) {
     if (!this.buffers.has(clip.id)) {
       const data = await (await fetch(`audio/${clip.audio}`)).arrayBuffer();
-      this.buffers.set(clip.id, await this.ctx.decodeAudioData(data));
+      const buf = await this.ctx.decodeAudioData(data);
+      this.buffers.set(clip.id, buf);
+      this.envs.set(clip.id, envelope(buf));
     }
     return this.buffers.get(clip.id);
   }
@@ -38,6 +42,7 @@ export class Speaker {
     src.onended = () => { if (this.src === src) { this.speaking = false; this.clip = null; this.onend?.(); } };
     this.src = src;
     this.clip = clip;
+    this.env = this.envs.get(clip.id);
     this.idx = 0;
     this.speaking = true;
   }
@@ -68,18 +73,56 @@ export class Speaker {
     return tg;
   }
 
+  // Mouth = how open (from the audio's own loudness: always in sync) x which vowel (from the text's phonemes).
   update(dt) {
     const t = this.speaking ? (this.ctx.currentTime - this.t0) * 1000 + this.leadMs : -1;
+    let open = 0;
+    if (t >= 0 && this.env) {
+      const k = t / 10, i = Math.floor(k), f = k - i, e = this.env;
+      open = i + 1 < e.length ? e[i] * (1 - f) + e[i + 1] * f : 0;
+    }
+    // vowel shape around t from the viseme track (consonants keep the previous vowel's shape)
     const tg = this._targets(t);
+    let sum = 0;
+    for (const v of VISEMES) sum += tg[v];
+    if (sum > 0.15) {
+      for (const v of VISEMES) this.lastShape[v] = tg[v] / sum;
+    }
+    const closing = this.clip && this._current(t)?.v === "mm" ? 0.25 : 1;  // p/b/m: lips together
     let e = 0;
     for (const v of VISEMES) {
+      const target = Math.min(1, open * 1.15 * closing) * this.lastShape[v];
       const cur = this.weights[v];
-      const tau = tg[v] > cur ? this.attackMs : this.releaseMs;
-      this.weights[v] = cur + (tg[v] - cur) * (1 - Math.exp(-dt * 1000 / tau));
+      const tau = target > cur ? 25 : 45;
+      this.weights[v] = cur + (target - cur) * (1 - Math.exp(-dt * 1000 / tau));
       e = Math.max(e, this.weights[v]);
     }
-    this.energy = e;
+    this.energy = Math.min(1, open);
   }
+
+  _current(t) {
+    const vis = this.clip?.visemes; if (!vis || t < 0) return null;
+    const c = vis[this.idx];
+    return c && t >= c.start_ms && t <= c.end_ms ? c : null;
+  }
+}
+
+// Loudness envelope -> mouth openness, 10 ms frames: RMS, smoothed, normalized to the clip, gated and compressed.
+function envelope(buf) {
+  const x = buf.getChannelData(0), hop = Math.round(buf.sampleRate / 100), n = Math.floor(x.length / hop);
+  const env = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let s = 0; for (let j = i * hop; j < (i + 1) * hop; j++) s += x[j] * x[j];
+    env[i] = Math.sqrt(s / hop);
+  }
+  const sorted = Float32Array.from(env).sort(), ref = sorted[Math.floor(n * 0.95)] || 1;
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = (env[i - 1] ?? env[i]) * 0.25 + env[i] * 0.5 + (env[i + 1] ?? env[i]) * 0.25;
+    const v = Math.max(0, a / ref - 0.06) / 0.94;
+    out[i] = Math.min(1, Math.pow(v, 0.7));
+  }
+  return out;
 }
 
 // Smooth pseudo-noise (sum of sines with irrational ratios), cheap stand-in for simplex.

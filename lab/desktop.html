@@ -14,7 +14,8 @@
 { "imports": {
   "three": "./node_modules/three/build/three.module.js",
   "three/addons/": "./node_modules/three/examples/jsm/",
-  "@pixiv/three-vrm": "./node_modules/@pixiv/three-vrm/lib/three-vrm.module.js"
+  "@pixiv/three-vrm": "./node_modules/@pixiv/three-vrm/lib/three-vrm.module.js",
+  "@pixiv/three-vrm-animation": "./node_modules/@pixiv/three-vrm-animation/lib/three-vrm-animation.module.js"
 } }
 </script>
 <script src="assets/live2d/live2dcubismcore.min.js"></script>
@@ -28,16 +29,20 @@ import { Speaker } from "./lipsync.js";
 
 const shell = window.shell; // from the Electron preload
 const qs = new URLSearchParams(location.search);
-const which = qs.get("avatar") || "Hiyori";
+const which = qs.get("avatar") || "avatar-sample-b";
 const framing = qs.get("frame") || "bust";
 const canvas = document.getElementById("c");
 const speaker = new Speaker();
 
-let avatar, gl, isVrm = which === "vrm";
+let avatar, gl, isVrm = !["Hiyori", "Mao"].includes(which);
 if (isVrm) {
   const { VrmAvatar } = await import("./vrm-avatar.js");
   avatar = new VrmAvatar(canvas, speaker);
-  await avatar.load("assets/vrm/sample.vrm");
+  await avatar.load(`assets/vrm/${which === "vrm" ? "sample" : which}.vrm`);
+  for (const a of ["idle", "walk", "dance"]) await avatar.loadAnimation(a, `assets/vrma/${a}.vrma`);
+  avatar.play("idle", 0);
+  avatar.frame(framing);
+  avatar.resize = (orig => function () { orig.call(avatar); avatar.frame(framing); })(avatar.resize);
   gl = avatar.renderer.getContext();
 } else {
   const { Live2DAvatar } = await import("./live2d-avatar.js");
@@ -68,10 +73,12 @@ const EMO_FOR_STYLE = { cheerful: "happy", wry: "teasing", calm: "thinking", exc
 shell.on("say", i => {
   const c = clips[i]; if (!c) return;
   if (!isVrm) avatar.setEmotion(EMO_FOR_STYLE[c.style] || "neutral", 0.9);
+  else avatar.setEmotion({ cheerful: "happy", wry: "relaxed", excited: "surprised" }[c.style] ?? null, 0.8);
   speaker.play(c);
 });
 shell.on("emotion", e => avatar.setEmotion(e === "neutral" ? null : e, 1));
 shell.on("state", s => avatar.setState?.(s));
+shell.on("anim", a => avatar.play?.(a));
 
 // hit test: alpha of the pixel under the cursor, read right after rendering the frame
 const px = new Uint8Array(4);

@@ -13,13 +13,14 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 const AVATARS = [
+  { id: "avatar-sample-b", label: "3D · VRoid B" },
+  { id: "avatar-sample-a", label: "3D · VRoid A" },
   { id: "Hiyori", label: "Live2D · Hiyori" },
   { id: "Mao", label: "Live2D · Mao" },
-  { id: "vrm", label: "VRM 3D (muestra pixiv)" },
 ];
 const EMOTIONS = ["neutral", "happy", "excited", "sad", "angry", "surprised", "thinking", "doubtful", "teasing", "tender"];
 const STATES = ["idle", "listening", "thinking", "speaking"];
-const pageUrl = () => `kavatar://app/desktop.html?avatar=${encodeURIComponent(state.avatar || "Hiyori")}&frame=${state.frame || "bust"}`;
+const pageUrl = () => `kavatar://app/desktop.html?avatar=${encodeURIComponent(state.avatar || "avatar-sample-b")}&frame=${state.frame || "bust"}`;
 
 let win, tray, state;
 
@@ -71,13 +72,14 @@ function refreshTray() {
   const send = (...a) => win?.webContents.send(...a);
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: "Avatar", submenu: AVATARS.map(a => ({
-      label: a.label, type: "radio", checked: (state.avatar || "Hiyori") === a.id,
+      label: a.label, type: "radio", checked: (state.avatar || "avatar-sample-b") === a.id,
       click: () => { state.avatar = a.id; saveState(); win.loadURL(pageUrl()); },
     })) },
     { label: "Encuadre", submenu: [["bust", "Busto"], ["full", "Cuerpo entero"]].map(([id, label]) => ({
       label, type: "radio", checked: (state.frame || "bust") === id,
       click: () => { state.frame = id; saveState(); win.loadURL(pageUrl()); },
     })) },
+    { label: "Animación (3D)", submenu: ["idle", "walk", "dance"].map(a => ({ label: a, click: () => send("anim", a) })) },
     { label: "Estado", submenu: STATES.map(s => ({ label: s, click: () => send("state", s) })) },
     { label: "Hablar", submenu: [1, 2, 3, 4].map(n => ({ label: `Frase ${n}`, click: () => send("say", n - 1) })) },
     { label: "Emoción", submenu: EMOTIONS.map(e => ({ label: e, click: () => send("emotion", e) })) },
