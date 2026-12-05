@@ -168,9 +168,14 @@ class KDesktop:
         await self.core.send({"type": "kdesktop", **self.state, "url": self.url})
 
     # ---------- watching for changes ----------
-    def start(self):
-        if self._watch is None or self._watch.done():
-            self._watch = asyncio.create_task(self._watch_loop())
+    def start(self, again: bool = False):
+        """Starts watching; again: its settings changed, so the running watch stops and a new one reads at once
+        (a cancelled task isn't done until the loop gets to it: it can't be waited for here)."""
+        if again and self._watch and not self._watch.done():
+            self._watch.cancel()
+        elif self._watch and not self._watch.done():
+            return
+        self._watch = asyncio.create_task(self._watch_loop())
 
     async def _watch_loop(self):
         """K-Desktop's event stream: «catalog» when its commands or events change. Reconnects by itself."""

@@ -853,9 +853,7 @@ class Core:
                         asyncio.get_running_loop().run_in_executor(self.tts_pool, self._prepare_acks)
                     await self.send({"type": "config", "config": self.cfg})
                     if self.cfg["kdesktop"] != old_kd and self.kdesktop:     # another address, off, hidden ones: read again
-                        if self.kdesktop._watch:
-                            self.kdesktop._watch.cancel()
-                        self.kdesktop.start()
+                        self.kdesktop.start(again=True)
                     if self.cfg["web"] != old_web:
                         await self.send(self.web_info())
                         if bool(self.cfg["web"].get("lan")) != bool(old_web.get("lan")) or old_web.get("lan"):
