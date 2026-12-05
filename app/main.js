@@ -72,7 +72,7 @@ function refreshTray() {
       label: a.label, type: "radio", checked: (state.avatar || "vrm") === a.id,
       click: () => { state.avatar = a.id; saveState(); win.loadURL(`kavatar://app/desktop.html?avatar=${a.id}`); },
     })) },
-    { label: "Hablar", submenu: [1, 2, 3].map(n => ({ label: `Frase ${n}`, click: () => send("say", n - 1) })) },
+    { label: "Hablar", submenu: [1, 2, 3, 4].map(n => ({ label: `Frase ${n}`, click: () => send("say", n - 1) })) },
     { label: "Emoción", submenu: EMOTIONS.map(e => ({ label: e, click: () => send("emotion", e) })) },
     { type: "separator" },
     { label: "Tamaño normal", click: () => { const b = win.getBounds(); win.setBounds({ ...b, width: 420, height: 640 }); saveState(); } },

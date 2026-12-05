@@ -53,9 +53,13 @@ def _warp_envelope(sp: np.ndarray, k: float) -> np.ndarray:
 def anime(pcm: np.ndarray, sr: int, pitch: float = 1.35, formant: float = 1.12, frame_ms: float = 5.0) -> np.ndarray:
     x = pcm.astype(np.float64)
     f0, t = harvest_parallel(x, sr, frame_ms)
-    sp = pw.cheaptrick(x, f0, t, sr)
-    ap = pw.d4c(x, f0, t, sr)
+    # CheapTrick and D4C analyse each frame from the whole signal: split the frame list, same result
+    idx = np.array_split(np.arange(len(f0)), 8)
+    sp_parts = _POOL.map(lambda r: pw.cheaptrick(x, np.ascontiguousarray(f0[r]), np.ascontiguousarray(t[r]), sr), idx)
+    ap_parts = _POOL.map(lambda r: pw.d4c(x, np.ascontiguousarray(f0[r]), np.ascontiguousarray(t[r]), sr), idx)
+    sp, ap = np.vstack(list(sp_parts)), np.vstack(list(ap_parts))
     y = pw.synthesize(f0 * pitch, _warp_envelope(sp, formant), ap, sr, frame_period=frame_ms)[: len(x)]
     if len(y) < len(x):
         y = np.pad(y, (0, len(x) - len(y)))
     return (y * ((np.max(np.abs(x)) + 1e-9) / (np.max(np.abs(y)) + 1e-9))).astype(np.float32)
+
