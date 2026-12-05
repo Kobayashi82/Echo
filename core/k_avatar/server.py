@@ -100,6 +100,7 @@ class Core:
     # ---------- listening (called from the VAD thread) ----------
     def _on_start(self):
         self.user_speaking = True
+        self.user_start_t = time.perf_counter()
         self.send_threadsafe({"type": "user_start"})
         if self.state in ("speaking", "thinking"):
             asyncio.run_coroutine_threadsafe(self._maybe_barge_in(), self.loop)
@@ -127,6 +128,9 @@ class Core:
         if mode == "smart":
             await asyncio.sleep(0.5)
             if not self.user_speaking or self.state not in ("speaking", "thinking"):
+                return
+            if 0 <= self.user_start_t - getattr(self, "utt_started", -9) < 0.7:
+                LOG.info("barge-in ignored (heard as her sentence was starting)")
                 return
             frac = self.listener.person_fraction()
             if frac < 0.5:
@@ -349,6 +353,7 @@ class Core:
                 m = json.loads(raw)
                 t = m.get("type")
                 if t == "playback_started":
+                    self.utt_started = time.perf_counter()
                     for u_text in [m.get("text")]:
                         if u_text:
                             self.current_text = u_text

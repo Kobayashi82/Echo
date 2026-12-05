@@ -197,13 +197,20 @@ class EchoProcessor:
         clean = self.speex.cancel(mic, r)
         return clean, self.speex.suppressed
 
+    def _recent(self, arr) -> float:
+        idx = [(self._k - 1 - i) % len(arr) for i in range(10)]   # last 100 ms
+        return float(arr[idx].mean())
+
     def _recent_mic(self) -> float:
-        idx = [(self._k - 1 - i) % len(self.e_mic) for i in range(10)]   # last 100 ms
-        return float(self.e_mic[idx].mean())
+        return self._recent(self.e_mic)
+
+    def _ref_energy(self) -> float:
+        # the larger of: the last 100 ms (onsets) and the last 300 ms (the room's reverb tail after a word)
+        return max(self._recent(self.e_ref), float(self.e_ref.mean()))
 
     def learn_gain(self):
         """Called while nobody speaks: update how loud the PC's sound arrives at the mic."""
-        er = self.e_ref.mean()
+        er = self._ref_energy()
         if er < 1e-7:
             return
         g = self._recent_mic() / er
@@ -213,7 +220,7 @@ class EchoProcessor:
 
     def talk_ratio(self) -> float:
         """Mic energy over the echo expected from what plays (last 100 ms). ~1 = only echo; >> 1 = someone talks."""
-        er = self.e_ref.mean()      # what played over the last 300 ms (its echo is still in the room)
+        er = self._ref_energy()
         if er < 1e-7 or self.g2 is None:
             return float("inf")
         return float(self._recent_mic() / (self.g2 * er + 1e-9))
