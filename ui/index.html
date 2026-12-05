@@ -27,7 +27,6 @@
   #face canvas { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .8s ease; }
   .fx { position: fixed; inset: 0; pointer-events: none; }
   .vignette { background: radial-gradient(90% 80% at 50% 50%, transparent 55%, #000a 100%); }
-  .scan { opacity: .08; background: repeating-linear-gradient(0deg, #fff 0 1px, transparent 1px 3px); mix-blend-mode: overlay; }
   .corner { position: fixed; width: 60px; height: 60px; border: 2px solid var(--c); opacity: .55; filter: drop-shadow(0 0 6px var(--c)); }
   .tl { top: 28px; left: 28px; border-right: 0; border-bottom: 0; } .tr { top: 28px; right: 28px; border-left: 0; border-bottom: 0; }
   .bl { bottom: 28px; left: 28px; border-right: 0; border-top: 0; } .br { bottom: 28px; right: 28px; border-left: 0; border-top: 0; }
@@ -50,18 +49,17 @@
   #end-talk::after { content: attr(data-label); position: absolute; left: 30px; top: 50%; transform: translateY(-50%); white-space: nowrap;
     font-size: 10px; letter-spacing: .25em; text-transform: uppercase; color: var(--c); opacity: 0; transition: opacity .2s; pointer-events: none; }
   #end-talk:hover::after { opacity: .85; }
-  /* the state at a glance: four small bars. Asleep they breathe; listening they follow your voice, speaking hers
+  /* the state at a glance: four small bars. At rest they stay still (an endless animation would keep the page
+     redrawing); listening they follow your voice, speaking hers
      (--l0..--l3, set every frame); thinking they run as a loader; muted, red and still */
   #ind { display: flex; align-items: center; gap: 2px; height: 14px; width: 17px; }
   #ind b { flex: 1; height: calc(3px + var(--l, 0) * 11px); min-height: 3px; border-radius: 2px; background: var(--c); box-shadow: 0 0 8px var(--c);
-    transition: height .08s linear, background .4s; animation: breathe 3.2s ease-in-out infinite; }
-  #ind b:nth-child(1) { --l: var(--l0); } #ind b:nth-child(2) { --l: var(--l1); animation-delay: .2s; }
-  #ind b:nth-child(3) { --l: var(--l2); animation-delay: .4s; } #ind b:nth-child(4) { --l: var(--l3); animation-delay: .6s; }
-  #status.live #ind b { animation: none; }
+    transition: height .08s linear, background .4s; opacity: .7; }
+  #ind b:nth-child(1) { --l: var(--l0); } #ind b:nth-child(2) { --l: var(--l1); } #ind b:nth-child(3) { --l: var(--l2); } #ind b:nth-child(4) { --l: var(--l3); }
+  #status.live #ind b, #status.thinking #ind b { opacity: 1; }
   #status.thinking #ind b { animation: load .9s ease-in-out infinite; } #status.thinking #ind b:nth-child(2) { animation-delay: .12s; }
   #status.thinking #ind b:nth-child(3) { animation-delay: .24s; } #status.thinking #ind b:nth-child(4) { animation-delay: .36s; }
   #status.muted #ind b { background: #f55; box-shadow: 0 0 8px #f55; animation: none; height: 3px; }
-  @keyframes breathe { 50% { opacity: .35; } }
   @keyframes load { 0%, 100% { height: 3px; } 40% { height: 14px; } }
   @keyframes pulse { 50% { opacity: .25; } }
   #clock { position: fixed; top: 44px; right: 104px; text-align: right; font-size: 30px; font-weight: 300; letter-spacing: .08em; color: var(--c); text-shadow: 0 0 12px var(--cd); }
@@ -169,13 +167,14 @@
     #clock { top: 22px; right: 30px; font-size: 22px; } #date { top: 54px; right: 30px; font-size: 10px; letter-spacing: .15em; }
     #timers { top: 80px; right: 30px; } #controls { right: 30px; bottom: 26px; }
     #you { top: 18%; } #confirm { min-width: 0; max-width: 90%; }
+    #name::after, #clock::before { width: 36px; }
   }
 </style>
 </head>
 <body>
 <div id="bg" class="hud"></div>
 <div id="face"></div>
-<div class="fx scan hud"></div><div class="fx vignette hud"></div>
+<div class="fx vignette hud"></div>
 <div class="hud corner tl"></div><div class="hud corner tr"></div><div class="hud corner bl"></div><div class="hud corner br"></div>
 <div id="name" class="hud">ECHO</div>
 <div id="drag"></div>
@@ -336,11 +335,13 @@ function clearSubs() {
 }
 
 // ---- the status bars: your voice while she listens, hers while she speaks
-let barsLive = false;
+let barsLive = false, barsZero = false;
 function bars(t) {
   const st = face?.f?.st, e = muted ? 0 : speaker.speaking ? speaker.energy : st === "listening" ? (face.userE?.v ?? 0) : -1;
   const live = e >= 0;
   if (live !== barsLive) { barsLive = live; $("status").classList.toggle("live", live); }
+  if (!live && barsZero) return;                   // still: nothing to change
+  barsZero = !live;
   const ind = $("ind").style;
   for (let i = 0; i < 4; i++)
     ind.setProperty("--l" + i, live ? Math.min(1, e * (0.55 + 0.45 * Math.sin(t * (9 + i * 3.1) + i * 1.7))).toFixed(2) : 0);
@@ -542,7 +543,7 @@ window.__echo = {
 };
 
 connect();
-let last = performance.now(), skip = false;
+let last = performance.now(), lastHue = "";
 // frames that come late (the GPU busy with her model, a slow device): draw fewer pixels; back up when it is calm
 const pace = { avg: 1 / 60, late: 0, calm: 0, q: 1 };
 function governor(dt) {
@@ -555,16 +556,18 @@ function governor(dt) {
 }
 (function loop(now) {
   requestAnimationFrame(loop);
-  // after a while asleep, half the frames are enough (nothing moves fast then)
+  // at most ~60 frames a second (a 144 Hz monitor would draw more than the eye needs), ~30 long asleep
   const quiet = face?.f?.quiet?.() && !speaker.speaking;
-  if (quiet && (skip = !skip)) return;
-  const dt = Math.min(0.1, (now - last) / 1000); governor((now - last) / 1000); last = now;
+  if (now - last < (quiet ? 1000 / 30 : 1000 / 60) * 0.8) return;
+  const dt = Math.min(0.1, (now - last) / 1000); if (!quiet) governor((now - last) / 1000); last = now;   // asleep frames are slow on purpose
   speaker.update(dt);
   if (face) {
     face.quality !== pace.q && face.setQuality?.(pace.q);
     face.update(dt);
     for (const f of fading) f.update(dt);
-    document.documentElement.style.setProperty("--hue", (face.f?.s.hue ?? 190).toFixed(0));
+    // the HUD's colour follows hers; only when it changes (a change restyles the whole page)
+    const hue = (face.f?.s.hue ?? 190).toFixed(0);
+    if (hue !== lastHue) { lastHue = hue; document.documentElement.style.setProperty("--hue", hue); }
   }
   subs(); hitTest(); bars(now / 1000);
   window.__echo.frames++;

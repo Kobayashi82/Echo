@@ -116,14 +116,6 @@ void main() {
       float rs = 1. + uShock * .85, k = (1. - uShock) * (1. - uShock);
       col += c2 * w * k * (smoothstep(px, 0., abs(r - rs) - .006) * 1.3 + .35 * exp(-abs(r - rs) * 22.));
     }
-    // asleep: Zs drift up from her
-    if (uZ > .01) for (int i = 0; i < 2; i++) {
-      float ph = fract(uTime / 3.2 + float(i) * .5);
-      float d = sdZ(p - vec2(.85 + ph * .45, -.95 - ph * .55), .1 + .09 * ph) - .014;
-      vec3 zc = c1 * .8;
-      col += (zc * smoothstep(px, -px, d) * 1.4 + zc * .4 * exp(-max(d, 0.) * 30.)) * uZ * sin(ph * PI);
-    }
-
     // the face: two eyes (or happy arcs) and the mouth, white-hot in the plasma's colour
     if (r < 1.) {
       p = mat2(cos(uRot), -sin(uRot), sin(uRot), cos(uRot)) * p;     // the face leans a little
@@ -151,6 +143,13 @@ void main() {
         col += hsl2rgb(345., .9, .65) * w * uBlush * .5 * smoothstep(.04, -.04, d);
       }
     }
+  }
+  // asleep: Zs drift up from her
+  if (uZ > .01) for (int i = 0; i < 2; i++) {
+    float ph = fract(uTime / 3.2 + float(i) * .5);
+    float d = sdZ(p - vec2(.85 + ph * .45, -.95 - ph * .55), .08 + .07 * ph) - .012;
+    vec3 zc = c1 * .6;
+    col += (zc * smoothstep(px, -px, d) * 1.4 + zc * .4 * exp(-max(d, 0.) * 30.)) * uZ * sin(ph * PI);
   }
   col = tonemap(col * 1.1);
   o = vec4(col, clamp(max(max(col.r, max(col.g, col.b)), cov), 0., 1.));
@@ -193,7 +192,7 @@ export class OrbFace extends GLFace {
     this.flow += dt * (0.5 + th * 1.2 + en * 1.5) * s.energy;
     this.extra += dt * (1 - f.sweep) * 6;          // starting up: the rings spin into place
     const spin = t * 0.15 + this.extra;
-    const cx = W / 2, cy = H * (this.bg ? 0.46 : 0.5), R = Math.min(W, H) * 0.235 * this.scale * (0.9 + 0.1 * wake) * (1 + en * 0.05 + Math.sin(t * 1.3) * 0.006 + f.pop * 0.05);
+    const cx = W / 2, cy = H * (this.bg ? 0.46 : 0.5), R = Math.min(W * 0.3, H * 0.235) * this.scale * (0.9 + 0.1 * wake) * (1 + en * 0.05 + Math.sin(t * 1.3) * 0.006 + f.pop * 0.05);
     this.cx = cx; this.cy = cy; this.R = R;
     const u = {
       uRes: [this.canvas.width, this.canvas.height], uCenter: [cx * d, cy * d], uR: R * d, uPx: 1 / (R * d),

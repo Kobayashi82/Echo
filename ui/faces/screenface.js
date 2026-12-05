@@ -205,7 +205,7 @@ export class ScreenFace extends GLFace {
     this.sleepy.to(idleFor > 45 ? 1 : 0, dt, 1.5);
     this.talk.to(sp.speaking ? sp.energy : 0, dt, 0.12);
     const s = f.s, W = this.w, H = this.h, t = f.time, ue = this.userE.v, d = this.d;
-    const U = Math.min(W, H) / 10 * this.scale;
+    const U = Math.min(W / 8.5, H / 10) * this.scale;      // a tall screen (a phone): as wide as it fits
     // breathing: a slow rise and fall, a bounce while you talk to her, a nod with her own voice
     const bob = Math.sin(t * 1.3) * 0.04 * s.energy + ue * 0.12 * Math.sin(t * 9) + this.talk.v * 0.06;
     // angry: a small tremble
@@ -247,9 +247,10 @@ export class ScreenFace extends GLFace {
     u.uMW = 0.2; u.uMOpen = Math.max(0, mh - 0.12);
     // thinking: three dots drifting above, to the side she looks at
     this.think = (this.think ?? 0) + ((f.st === "thinking" ? 1 : 0) - (this.think ?? 0)) * (1 - Math.exp(-dt / 0.15));
+    const dx = Math.min(2.9, W / (2 * U) - 1.75);              // a narrow screen: closer, so they stay on it
     for (let i = 0; i < 3; i++) {
       const a = Math.max(0, Math.sin(t * 4 - i * 0.7));
-      u["uD" + i] = [2.9 + i * 0.55, -(2.1 + i * 0.35) - a * 0.12 + bob, 0.1 + i * 0.03, (0.25 + 0.75 * a) * this.think];
+      u["uD" + i] = [dx + i * 0.55, -(2.1 + i * 0.35) - a * 0.12 + bob, 0.1 + i * 0.03, (0.25 + 0.75 * a) * this.think];
     }
     // the head: a slow sway, more when doubtful or teasing; the bounce from the mood change
     const lean = { doubtful: 0.07, teasing: -0.06, thinking: 0.05, tender: -0.04, sad: 0.03 }[f.emotion] ?? 0;

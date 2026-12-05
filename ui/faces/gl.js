@@ -107,7 +107,7 @@ export class GLFace {
     const gl = this.gl; if (!gl) return;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     for (const k in u) {
-      const loc = this.loc[k] ??= gl.getUniformLocation(this.prog, k);
+      const loc = k in this.loc ? this.loc[k] : (this.loc[k] = gl.getUniformLocation(this.prog, k));   // null too: not asked again
       if (loc === null) continue;
       const v = u[k];
       if (typeof v === "number") gl.uniform1f(loc, v);
