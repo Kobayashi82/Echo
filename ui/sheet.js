@@ -10,6 +10,13 @@ function inline(s) {
     .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>");
 }
 
+// code has brackets, semicolons, «=» and indentation; prose has sentences
+function looksLikeCode(s) {
+  const lines = s.split("\n").filter(l => l.trim());
+  const codey = lines.filter(l => /[{};=<>]|^\s{2,}\S|\(\)|=>|^\s*(def|function|class|import|return|if|for|while|const|let|var|#include)\b/.test(l)).length;
+  return lines.length > 0 && codey / lines.length > 0.3;
+}
+
 export function render(md) {
   const out = [], lines = md.replace(/\r/g, "").split("\n");
   let para = [], list = null;
@@ -25,7 +32,11 @@ export function render(md) {
       const code = []; let j = i + 1;
       if (fence[2] && !fence[2].includes("```")) code.push(fence[2]);
       for (; j < lines.length && !/^\s*```/.test(lines[j]); j++) code.push(lines[j]);
-      out.push(`<div class="code">${fence[1] ? `<span class="lang">${esc(fence[1])}</span>` : ""}<button class="copy-code" data-i18n-title="sheet.copy">⧉</button><pre><code>${esc(code.join("\n"))}</code></pre></div>`);
+      // a block of text (a recipe, steps, a letter: «text», «md», or no language and no code in it) is shown as text
+      const lang = (fence[1] || "").toLowerCase(), body = code.join("\n");
+      const texty = ["text", "txt", "md", "markdown", "plain", "plaintext"].includes(lang) || (!lang && !looksLikeCode(body));
+      if (texty) out.push(`<div class="textblock">${render(body)}</div>`);
+      else out.push(`<div class="code">${lang ? `<span class="lang">${esc(lang)}</span>` : ""}<button class="copy-code" data-i18n-title="sheet.copy">⧉</button><pre><code>${esc(body)}</code></pre></div>`);
       i = j; continue;
     }
     const h = l.match(/^(#{1,4})\s+(.*)/);
