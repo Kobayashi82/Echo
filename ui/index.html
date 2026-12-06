@@ -109,17 +109,19 @@
     border-radius: 50%; border: 1.5px solid var(--c); background: #06101cdd; color: var(--c); cursor: pointer; touch-action: none;
     box-shadow: 0 0 18px var(--cd), inset 0 0 12px hsl(var(--hue) 90% 60% / .12); transition: background .25s, color .25s, transform .15s, opacity .3s;
     -webkit-tap-highlight-color: transparent; }
-  /* in a browser (a phone, a PC): a bar like a chat app's at the bottom, the box to write and the mic at its right
-     (the mic turns into «send» as soon as there is text); the controls in a small row under it */
-  body.bar #input { display: flex; bottom: calc(58px + env(safe-area-inset-bottom)); width: min(640px, calc(100% - 28px)); align-items: flex-end; }
+  /* in a browser (a phone, a PC): the mic at the bottom centre, the controls in a small row under it; the keyboard
+     button opens the box to write at the mic's left (the mic turns into «send» as soon as there is text) */
+  body.bar #input { display: flex; justify-content: center; bottom: calc(58px + env(safe-area-inset-bottom)); width: min(640px, calc(100% - 28px)); align-items: flex-end; }
+  body.bar #input:not(.on) textarea, body.bar #input:not(.on) #send { display: none; }
+  body.bar #input:not(.on) #talk { width: 62px; height: 62px; padding: 17px; }
   body.bar #input textarea { min-height: 50px; border-radius: 25px; padding: 13px 20px; font-size: 17px; border-color: var(--cd); background: #06101cdd; box-shadow: 0 0 14px hsl(var(--hue) 90% 55% / .15); }
   body.bar #input textarea::placeholder { font-size: 15px; letter-spacing: .01em; opacity: .6; }
   body.bar #input textarea:focus { border-color: var(--c); box-shadow: 0 0 18px var(--cd); }
   body.bar #input button { border-radius: 50%; }
   body.bar #talk { display: block; position: relative; left: auto; bottom: auto; margin: 0; width: 50px; height: 50px; padding: 13px; flex: none; }
-  body.bar #send { display: none; } body.bar #input.has-text #send { display: block; } body.bar #input.has-text #talk { display: none; }
+  body.bar #send { display: none; } body.bar #input.on.has-text #send { display: block; } body.bar #input.on.has-text #talk { display: none; }
   body.bar #controls { left: 0; right: 0; bottom: calc(8px + env(safe-area-inset-bottom)); justify-content: center; }
-  body.bar #controls [data-act="type"] { display: none; }
+  @media (hover: none) { #controls button::after { display: none; } }      /* a touch screen: the hover labels would stay stuck */
   body.bar #subs { bottom: 136px; } body.bar #confirm { bottom: 150px; }
   #talk svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   #talk::before { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--c); opacity: 0;
@@ -493,7 +495,7 @@ const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&g
 // ---- typing to her (T or Enter opens the box)
 addEventListener("keydown", e => {
   if (e.key === "Escape" && talker.state === "listening") { talker.stop(false); return; }
-  if (inputOpen() && (!bar || document.activeElement === $("msg"))) {
+  if (inputOpen()) {
     if (e.key === "Escape") closeInput();
     if (e.key === "Enter" && !e.shiftKey && document.activeElement === $("msg")) { e.preventDefault(); sendInput(); }   // Shift+Enter: new line
     return;
@@ -570,8 +572,8 @@ $("end-talk").onclick = () => {
 
 // ---- the text box: grows with what you write, Enter sends, Shift+Enter a new line
 const inputOpen = () => $("input").classList.contains("on");
-function openInput() { if (bar) { $("msg").focus(); return; } $("input").classList.add("on"); document.body.classList.add("typing"); $("msg").focus(); fitInput(); markType(); }
-function closeInput() { if (bar) { $("msg").blur(); return; } $("input").classList.remove("on"); document.body.classList.remove("typing"); $("msg").blur(); markType(); }
+function openInput() { $("input").classList.add("on"); document.body.classList.add("typing"); $("msg").focus(); fitInput(); markType(); }
+function closeInput() { $("input").classList.remove("on"); document.body.classList.remove("typing"); $("msg").blur(); markType(); }
 function markType() { document.querySelector('#controls [data-act="type"]').classList.toggle("open", inputOpen()); }
 function fitInput() { const m = $("msg"); m.style.height = "auto"; m.style.height = m.scrollHeight + 2 + "px"; $("send").disabled = !m.value.trim(); $("input").classList.toggle("has-text", !!m.value.trim()); }
 function sendInput() {
@@ -629,7 +631,6 @@ shell?.on?.("cmd", c => {
 const bar = !shell && mode !== "desktop";
 if (bar) {
   document.body.classList.add("bar");
-  $("input").classList.add("on");
   $("input").append($("talk"));
   $("msg").dataset.i18nPh = "input.ph.bar";
 }
