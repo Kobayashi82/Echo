@@ -633,6 +633,46 @@ class Core:
         await self.voice_to(None)                # the PC's mic: she answers on the PC
         await self.start_turn(text, t_user_end=t0, stt_ms=stt_ms)
 
+    # ---------- Ajustes › Lo que sabe ----------
+    async def _knowledge_message(self, ws, m: dict):
+        from . import knowledge as K
+        kn, t = self.knowledge, m["type"]
+        run = lambda fn, *a: asyncio.get_running_loop().run_in_executor(self.cpu_pool, fn, *a)
+        if t == "knowledge_state":
+            await ws.send(json.dumps(kn.info()))
+        elif t == "knowledge_rescan":
+            kn.rescan()
+        elif t == "knowledge_rebuild":           # «read everything again»
+            kn.rescan(force=True)
+        elif t == "knowledge_forget":
+            await run(kn.forget)
+            await self.send(kn.info())
+        elif t == "knowledge_check":             # can this folder or file be added? (a reason if not)
+            chosen = self.cfg.get("knowledge", {}).get("folders", [])
+            await ws.send(json.dumps({"type": "knowledge_check", "path": m.get("path", ""),
+                                      "problem": K.problem(m.get("path", ""), chosen, self.cfg.get("knowledge", {}).get("ocr", True))}))
+        elif t == "knowledge_files":
+            await ws.send(json.dumps(await run(kn.list_files, m.get("text", ""), m.get("filter", "all"))))
+        elif t == "knowledge_search":            # «try a question»: what she would find
+            found, mixed = await run(kn.search, m.get("query", ""), 6)
+            await ws.send(json.dumps({"type": "knowledge_found", "query": m.get("query", ""), "mixed": mixed,
+                                      "hits": [{**h, "text": h["text"][:400]} for h in found]}))
+        elif t == "knowledge_exclude":           # take a file out (or put it back)
+            ex = list(self.cfg.get("knowledge", {}).get("excluded", []))
+            path = m.get("path", "")
+            ex = [x for x in ex if x.lower() != path.lower()] + ([path] if m.get("on") else [])
+            self.cfg = cfgmod.update(self.cfg, {"knowledge": {"excluded": ex}})
+            if m.get("on"):
+                kn._drop(path.lower())
+            await self.send({"type": "config", "config": self.cfg})
+            kn.rescan()
+            await ws.send(json.dumps(await run(kn.list_files, m.get("text", ""), m.get("filter", "all"))))
+        elif t == "knowledge_open":              # a file of the list, opened with its program
+            from .tools.files import RUNS
+            path = m.get("path", "")
+            if path.lower() in {p.lower() for p in kn.files} and os.path.splitext(path)[1].lower() not in RUNS:
+                os.startfile(path)
+
     # ---------- Ajustes › Herramientas: her own (JSON), MCP servers, secrets ----------
     async def _tools_message(self, ws, m: dict):
         from . import vault
@@ -1065,7 +1105,7 @@ class Core:
                     old_web = dict(self.cfg["web"])
                     old_kd = dict(self.cfg["kdesktop"])
                     old_mcp = json.dumps(self.cfg.get("mcp"), sort_keys=True)
-                    old_docs = list(self.cfg.get("knowledge", {}).get("folders", []))
+                    old_docs = json.dumps(self.cfg.get("knowledge", {}), sort_keys=True)
                     self.cfg = cfgmod.update(self.cfg, m.get("patch", {}))
                     if self.listener:
                         self.listener.cfg = self.cfg["mic"]
@@ -1082,8 +1122,8 @@ class Core:
                     if self.mcp and json.dumps(self.cfg.get("mcp"), sort_keys=True) != old_mcp:     # servers added, changed, off
                         self.mcp.sync()
                         await ws.send(json.dumps({"type": "mcp", "servers": self.mcp.info()}))
-                    if self.knowledge and self.cfg.get("knowledge", {}).get("folders", []) != old_docs:
-                        self.knowledge.rescan()
+                    if self.knowledge and json.dumps(self.cfg.get("knowledge", {}), sort_keys=True) != old_docs:
+                        self.knowledge.rescan()            # folders, files taken out, OCR, speed, paused: it looks again
                         await self.send(self.knowledge.info())
                     if self.cfg["kdesktop"] != old_kd and self.kdesktop:     # another address, off, hidden ones: read again
                         self.kdesktop.start(again=True)
@@ -1115,11 +1155,8 @@ class Core:
                     undone = await self.toolbox.undo()
                     await self.send({"type": "memories_changed"})
                     await ws.send(json.dumps({"type": "undone", "text": undone}))
-                elif t == "knowledge_state":
-                    await ws.send(json.dumps(self.knowledge.info() if self.knowledge else {"type": "knowledge_state", "folders": []}))
-                elif t == "knowledge_rescan":
-                    if self.knowledge:
-                        self.knowledge.rescan()
+                elif t.startswith("knowledge_") and self.knowledge:
+                    await self._knowledge_message(ws, m)
                 elif t == "tools_list":
                     await ws.send(json.dumps({"type": "tools", "items": self._tools_info()}))
                 elif t == "tool_test":

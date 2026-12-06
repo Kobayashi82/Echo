@@ -262,18 +262,34 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height:
 /* opened in a browser: no window buttons on the right */
 body.browser .seg { margin-right: 22px; }
 
-/* «Lo que sabe»: the folders she reads, with the reading's progress */
-.docs-status { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
-.docs-status > span { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+/* «Lo que sabe»: the folders she reads, what she is doing, the files and a question to try */
+.docs-status { display: flex; align-items: center; gap: 12px; }
+.docs-status > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .docs-status b { font-weight: 500; font-size: 14px; }
-.docs-status small { color: var(--dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 520px; }
+.docs-status small { color: var(--dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #docs-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c-line); flex: none; }
 #docs-dot.ok { background: var(--c); box-shadow: 0 0 8px var(--c); }
 #docs-dot.busy { background: var(--c); box-shadow: 0 0 8px var(--c); animation: docs-pulse 1.2s ease-in-out infinite; }
+#docs-dot.wait { background: hsl(40 90% 60%); box-shadow: 0 0 8px hsl(40 90% 60% / .6); }
 @keyframes docs-pulse { 50% { opacity: .3; } }
-.mem-add.docs-add { grid-template-columns: 1fr auto auto; }
+.docs-bar { margin-top: 14px; height: 3px; border-radius: 2px; background: var(--c-line); overflow: hidden; }
+.docs-bar i { display: block; height: 100%; background: var(--c); box-shadow: 0 0 8px var(--c); transition: width .5s; }
+.mem-add.docs-add { grid-template-columns: 1fr auto auto auto; margin: 14px 0 0; }
+.docs-problem { display: block; color: hsl(355 90% 72%); font-size: 12px; margin-top: 8px; min-height: 1px; }
 .items .path { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.5px; word-break: break-all; }
 .items .tag.bad { border-color: hsl(355 80% 60% / .5); color: hsl(355 90% 72%); }
-.docs-failed { margin-top: 12px; border-top: 1px solid var(--c-line); padding-top: 10px; }
-.docs-failed summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
-.docs-failed .items li { grid-template-columns: 1fr; }
+.items .tag.on { border-color: var(--c-soft); color: var(--c); }
+.items .tag.st-ready { border-color: var(--c-soft); color: var(--c); }
+.items .tag.st-failed { border-color: hsl(355 80% 60% / .5); color: hsl(355 90% 72%); }
+.items .tag.st-waiting { border-color: hsl(40 80% 60% / .5); color: hsl(40 90% 68%); }
+.items .meta .dir { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.items.files .meta { min-width: 0; }
+.items.files li { grid-template-columns: minmax(0, 1fr) auto; }
+.items.hits .quote { color: var(--muted); font-size: 12.5px; }
+.docs-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.docs-filters button { padding: 5px 11px; border: 1px solid var(--c-line); border-radius: 14px; background: none; color: var(--muted); cursor: pointer;
+  font: inherit; font-size: 12px; }
+.docs-filters button em { font-style: normal; color: var(--dim); margin-left: 4px; }
+.docs-filters button.on { border-color: var(--c); color: var(--c); background: var(--c-faint); }
+.docs-filters button.on em { color: var(--c); }
+#docs-files { max-height: 420px; overflow-y: auto; }

@@ -24,6 +24,9 @@ const ICONS = {
 const SVG = {
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>',
   del: '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>',
+  open: '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+  out: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/></svg>',
+  back: '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
 };
 // Libra's voices (models/libra/config.json) and languages
 const SPEAKERS = [["nina", "female"], ["sofia", "female"], ["aliya", "female"], ["maya", "female"], ["omar", "male"], ["jon", "male"], ["bob", "male"], ["sam", "male"]];
@@ -526,54 +529,145 @@ $("#tool-list").onsubmit = e => {
   send({ type: "tool_test", name, args });
 };
 
-// ---------- «Lo que sabe»: the folders she reads ----------
-let docs = { folders: [], missing: [], files: 0, pieces: 0, failed: [], failed_count: 0 };
-function renderDocs() {
-  const folders = get("knowledge.folders") ?? docs.folders ?? [];
-  $("#docs-empty").hidden = folders.length > 0;
-  $("#docs-list").innerHTML = folders.map(f => `
-    <li data-path="${esc(f)}">
-      <span class="text path">${esc(f)}</span>
-      <span class="tools"><button class="icon-btn del" data-do="del" title="${t("docs.remove")}">${SVG.del}</button></span>
-      ${docs.missing?.includes(f) ? `<span class="meta"><span class="tag bad">${t("docs.missing")}</span></span>` : ""}
-    </li>`).join("");
-  $("#docs-count").textContent = folders.length ? t("docs.count", { files: docs.files ?? 0, pieces: docs.pieces ?? 0 }) : t("docs.none");
-  const busy = !!docs.running;
-  $("#docs-progress").textContent = busy ? t("docs.reading", { done: docs.done ?? 0, total: docs.total ?? 0, current: docs.current || "…" })
-    : folders.length && docs.last ? t("docs.uptodate", { when: new Date(docs.last * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) }) : "";
-  $("#docs-dot").className = busy ? "busy" : folders.length ? "ok" : "";
-  $("#docs-rescan").disabled = busy || !folders.length;
-  const fb = $("#docs-failed");
-  fb.hidden = !docs.failed_count;
-  fb.querySelector("summary").textContent = t("docs.failed", { n: docs.failed_count ?? 0 });
-  fb.querySelector("ul").innerHTML = (docs.failed ?? []).map(x => `
-    <li><span class="text path">${esc(x.path.split(/[\\/]/).pop())}</span><span class="meta"><span>${esc(x.error)}</span></span></li>`).join("");
+// ---------- «Lo que sabe»: the folders she reads (knowledge.py) ----------
+let docs = { folders: [], phase: "loading" }, docFilter = "all", docFiles = null, forgetArmed;
+const num = n => (n ?? 0).toLocaleString(locale());
+const base = p => p.split(/[\\/]/).pop();
+function etaText(s) {
+  if (s == null) return "";
+  if (s < 60) return t("docs.eta.less");
+  const m = Math.round(s / 60);
+  return m < 90 ? t("docs.eta.min", { n: m }) : t("docs.eta.hours", { n: Math.round(m / 60) });
 }
-function setFolders(list) {
-  const clean = [...new Set(list.map(x => x.trim().replace(/[\\/]+$/, "")).filter(Boolean))];
-  save("knowledge.folders", clean);
+function renderDocs() {
+  const chosen = get("knowledge.folders") ?? [];
+  const key = p => p.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();     // «D:/x/» and «D:\x» are the same folder
+  const info = Object.fromEntries((docs.folders ?? []).map(f => [key(f.path), f]));
+  // status: what it is doing now
+  const reading = docs.phase === "indexing" || docs.phase === "scanning";
+  const paused = docs.paused || docs.wait;
+  let title, sub = "";
+  if (!chosen.length) title = t("docs.none");
+  else if (docs.paused) { title = t("docs.paused.user"); sub = t("docs.count", { files: num(docs.documents), pieces: num(docs.pieces) }); }
+  else if (docs.wait) { title = t("docs.paused." + docs.wait); sub = t("docs.reading", { done: num(docs.done), total: num(docs.total) }); }
+  else if (docs.phase === "scanning") title = t("docs.scanning");
+  else if (docs.phase === "indexing") {
+    title = t("docs.reading", { done: num(docs.done), total: num(docs.total) }) + (docs.eta != null ? " · " + etaText(docs.eta) : "");
+    const [a, b] = docs.current_pieces ?? [0, 0];
+    sub = (docs.current || "") + (b > 1 ? " · " + t("docs.pieces", { a, b }) : "");
+  } else if (docs.phase === "loading") title = t("docs.loading");
+  else {
+    title = t("docs.count", { files: num(docs.documents), pieces: num(docs.pieces) });
+    sub = docs.last ? t("docs.uptodate", { when: new Date(docs.last * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) }) : "";
+  }
+  $("#docs-title").textContent = title; $("#docs-sub").textContent = sub;
+  $("#docs-dot").className = !chosen.length ? "" : paused ? "wait" : reading ? "busy" : "ok";
+  $("#docs-bar").hidden = !(docs.phase === "indexing" && docs.total);
+  $("#docs-bar i").style.width = (docs.total ? 100 * docs.done / docs.total : 0) + "%";
+  $("#docs-pause").textContent = t(docs.paused ? "docs.resume" : "docs.pause");
+  $("#docs-pause").hidden = !chosen.length;
+  $("#docs-rescan").disabled = reading || !chosen.length;
+  // the folders and files chosen
+  $("#docs-empty").hidden = chosen.length > 0;
+  $("#docs-list").innerHTML = chosen.map(f => {
+    const i = info[key(f)] ?? {};
+    const meta = i.missing ? `<span class="tag bad">${t("docs.missing")}</span>`
+      : `<span>${t(i.file ? "docs.folder.file" : "docs.folder.files", { files: num(i.files), pieces: num(i.pieces) })}</span>`
+        + (i.failed ? `<span class="tag bad">${t("docs.folder.failed", { n: i.failed })}</span>` : "")
+        + (i.reading ? `<span class="tag on">${t("docs.folder.reading")}</span>` : "");
+    return `<li data-path="${esc(f)}"><span class="text path">${esc(f)}</span>
+      <span class="tools"><button class="icon-btn del" data-do="del" title="${t("docs.remove")}">${SVG.del}</button></span>
+      <span class="meta">${meta}</span></li>`;
+  }).join("");
+  // the files' filters
+  const c = docFiles?.counts ?? {};
+  $("#docs-filters").innerHTML = ["all", "ready", "waiting", "empty", "failed", "excluded"].map(k =>
+    `<button class="${docFilter === k ? "on" : ""}" data-f="${k}">${t("docs.filter." + k)} <em>${num(c[k])}</em></button>`).join("");
+}
+function renderDocFiles() {
+  const f = docFiles; if (!f) return;
+  $("#docs-fcount").textContent = f.count > f.items.length ? t("docs.files.more", { n: num(f.items.length), total: num(f.count) }) : num(f.count);
+  $("#docs-nofiles").hidden = f.items.length > 0;
+  $("#docs-files").innerHTML = f.items.map(x => {
+    const tag = `<span class="tag st-${x.state}">${t("docs.state." + x.state)}</span>`;
+    const what = x.state === "ready" ? t("docs.file.ready", { pages: x.pages, pieces: x.pieces }) + (x.ocr ? " · OCR" : "")
+      : x.state === "failed" ? esc(x.error || "") : "";
+    const out = x.state === "excluded";
+    return `<li data-path="${esc(x.path)}"><span class="text">${esc(base(x.path))}</span>
+      <span class="tools"><button class="icon-btn" data-do="open" title="${t("docs.open")}">${SVG.open}</button>
+        <button class="icon-btn ${out ? "" : "del"}" data-do="${out ? "back" : "out"}" title="${t(out ? "docs.putBack" : "docs.takeOut")}">${out ? SVG.back : SVG.out}</button></span>
+      <span class="meta">${tag}<span>${what}</span><span class="dir">${esc(x.path.slice(0, -base(x.path).length - 1))}</span></span></li>`;
+  }).join("");
+}
+function askFiles() { send({ type: "knowledge_files", text: $("#docs-fsearch").value, filter: docFilter }); }
+let fsearchT;
+$("#docs-fsearch").oninput = () => { clearTimeout(fsearchT); fsearchT = setTimeout(askFiles, 250); };
+$("#docs-filters").onclick = e => { const b = e.target.closest("button"); if (!b) return; docFilter = b.dataset.f; renderDocs(); askFiles(); };
+$("#docs-files").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const path = b.closest("li").dataset.path;
+  if (b.dataset.do === "open") send({ type: "knowledge_open", path });
+  else send({ type: "knowledge_exclude", path, on: b.dataset.do === "out", text: $("#docs-fsearch").value, filter: docFilter });
+};
+// adding: a path is checked by the core first (a whole disk, Windows, a file it can't read… are refused, with why)
+let pendingAdd = [];
+function addPaths(paths) {
+  pendingAdd = paths.filter(Boolean);
+  for (const p of pendingAdd) send({ type: "knowledge_check", path: p });
+}
+function onCheck(m) {
+  if (!pendingAdd.includes(m.path)) return;
+  pendingAdd = pendingAdd.filter(p => p !== m.path);
+  if (m.problem) { $("#docs-problem").textContent = t("docs.problem." + m.problem, { path: m.path }); return; }
+  $("#docs-problem").textContent = "";
+  save("knowledge.folders", [...(get("knowledge.folders") ?? []), m.path.trim().replace(/^"(.*)"$/, "$1")]);
   renderDocs();
 }
 $("#docs-add").onsubmit = e => {
   e.preventDefault();
   const v = $("#docs-new").value.trim().replace(/^"(.*)"$/, "$1");
-  if (!v) return;
-  setFolders([...(get("knowledge.folders") ?? []), v]);
-  $("#docs-new").value = "";
+  if (v) { addPaths([v]); $("#docs-new").value = ""; }
 };
 if (shell?.pickFolders) {
-  $("#docs-pick").hidden = false;
-  $("#docs-pick").onclick = async () => {
-    const picked = await shell.pickFolders();
-    if (picked?.length) setFolders([...(get("knowledge.folders") ?? []), ...picked]);
-  };
+  $("#docs-pick").hidden = false; $("#docs-pick-files").hidden = false;
+  $("#docs-pick").onclick = async () => addPaths(await shell.pickFolders());
+  $("#docs-pick-files").onclick = async () => addPaths(await shell.pickFiles());
 }
 $("#docs-list").onclick = e => {
   const b = e.target.closest("button[data-do=del]"); if (!b) return;
   const p = b.closest("li").dataset.path;
-  setFolders((get("knowledge.folders") ?? []).filter(x => x !== p));
+  save("knowledge.folders", (get("knowledge.folders") ?? []).filter(x => x !== p));
+  renderDocs();
 };
+$("#docs-pause").onclick = () => save("knowledge.paused", !get("knowledge.paused"));
 $("#docs-rescan").onclick = () => { send({ type: "knowledge_rescan" }); $("#docs-rescan").disabled = true; };
+$("#docs-rebuild").onclick = () => { send({ type: "knowledge_rebuild" }); toast(t("docs.rebuild.done")); };
+$("#docs-forget").onclick = () => {
+  const b = $("#docs-forget");
+  if (!b.classList.contains("confirm")) {
+    b.classList.add("confirm"); b.textContent = t("docs.forget.confirm");
+    forgetArmed = setTimeout(() => { b.classList.remove("confirm"); b.textContent = t("docs.forget"); }, 3000);
+    return;
+  }
+  clearTimeout(forgetArmed); b.classList.remove("confirm"); b.textContent = t("docs.forget");
+  send({ type: "knowledge_forget" }); toast(t("docs.forget.done"));
+};
+// «try a question»: what she would find for it, with the page and how well it answers
+$("#docs-ask").onsubmit = e => {
+  e.preventDefault();
+  const q = $("#docs-q").value.trim(); if (!q) return;
+  $("#docs-hits").innerHTML = ""; $("#docs-nohits").hidden = false; $("#docs-nohits").textContent = t("docs.try.searching");
+  send({ type: "knowledge_search", query: q });
+};
+function renderHits(m) {
+  $("#docs-nohits").hidden = m.hits.length > 0;
+  $("#docs-nohits").textContent = t("docs.try.none");
+  $("#docs-hits").innerHTML = m.hits.map(h => `<li data-path="${esc(h.path)}">
+    <span class="text"><b>${esc(base(h.path))}</b>${h.pages > 1 ? " · " + t("docs.page", { n: h.page }) : ""}<br><span class="quote">${esc(h.text)}</span></span>
+    <span class="tools"><button class="icon-btn" data-do="open" title="${t("docs.open")}">${SVG.open}</button></span>
+    <span class="meta"><span class="tag on">${Math.round(h.score * 100)}%</span><span>${t("docs.try.how", { w: Math.round(h.words * 100), m: Math.round(h.meaning * 100) })}</span></span></li>`).join("");
+}
+$("#docs-hits").onclick = e => { const b = e.target.closest("button[data-do=open]"); if (b) send({ type: "knowledge_open", path: b.closest("li").dataset.path }); };
 
 // ---------- notes ----------
 let notes = [];
@@ -643,7 +737,7 @@ function connect() {
   ws = new WebSocket(location.protocol.startsWith("http") ? `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}` : "ws://127.0.0.1:8770");
   ws.onopen = () => {
     $("#offline").hidden = true;
-    send({ type: "list_devices" }); send({ type: "list_models" }); send({ type: "tools_list" }); send({ type: "web_info" }); send({ type: "kdesktop_state" }); send({ type: "knowledge_state" });
+    send({ type: "list_devices" }); send({ type: "list_models" }); send({ type: "tools_list" }); send({ type: "web_info" }); send({ type: "kdesktop_state" }); send({ type: "knowledge_state" }); send({ type: "knowledge_files", text: "", filter: "all" });
     send({ type: "custom_list" }); send({ type: "mcp_list" }); send({ type: "secrets_list" }); send({ type: "core_autostart" });
     refreshLists();
   };
@@ -655,7 +749,13 @@ function connect() {
     // the monitors: the app knows them; a browser gets them from the core (the app's screen sent them)
     if (!shell && (m.type === "hello" || m.type === "displays") && m.displays?.length) { monitors = m.displays; fillMonitors(); if (cfg) fill(); }
     if (m.type === "web_info") { web = m; renderWeb(); }
-    if (m.type === "knowledge_state") { docs = m; renderDocs(); }
+    if (m.type === "knowledge_state") {
+      const was = docs.done + "/" + docs.phase; docs = m; renderDocs();
+      if (was !== m.done + "/" + m.phase) { clearTimeout(fsearchT); fsearchT = setTimeout(askFiles, 600); }    // the list follows the reading
+    }
+    if (m.type === "knowledge_files") { docFiles = m; renderDocs(); renderDocFiles(); }
+    if (m.type === "knowledge_check") onCheck(m);
+    if (m.type === "knowledge_found") renderHits(m);
     if (m.type === "kdesktop") { kd = m; renderKd(); }
     if (m.type === "kdesktop_paired") {
       $("#kd-pair-form button").disabled = false;

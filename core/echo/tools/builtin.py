@@ -952,20 +952,39 @@ def _selection(args, ctx):
               "Say it briefly; do not read the whole text.", undo=undo)
 
 
-def _search_documents(args, ctx):
+MOST_PIECES, MAX_TEXT = 6, 7000
+
+
+def _search_knowledge(args, ctx):
+    """search_knowledge (K-Desktop's, stage 19.3): the pieces of the user's own documents that answer, by words and
+    meaning, each with its file and page so the answer says where it comes from. Also while they are still being read."""
     kn = ctx.core.knowledge
+    query = (args.get("query") or "").strip()
+    if not query:
+        return fail("What should be looked for? Give the query.")
     if kn is None or not kn.enabled():
-        return fail("The user hasn't chosen any folders for you to know (Ajustes › Lo que sabe). Tell them; find_files can still look by name.")
-    if not kn.meta:
-        return fail("Your documents are still being read for the first time; try again in a while." if kn.state.get("running")
-                    else "No documents in the chosen folders could be read.")
-    found = kn.search(args["query"], 5)
+        return fail("The user has not chosen any folder of documents for you yet. Say so, and that they can do it in "
+                    "Ajustes › Lo que sabe.")
+    found, _ = kn.search(query, MOST_PIECES, (args.get("file") or "").strip())
+    reading, done, total = kn.progress()
+    still = (f" (Their documents are still being read: {done} of {total} files so far, so the answer may be incomplete; say so.)"
+             if reading and total else "")
     if not found:
-        return ok("Nothing in the user's documents is about that.")
-    lines = [f"[{i + 1}] from «{Path(f['path']).name}» ({Path(f['path']).parent}):\n{f['text'][:900]}" for i, f in enumerate(found)]
-    note = " (the documents are still being read: more may be found later)" if kn.state.get("running") else ""
-    return ok("Passages from the user's documents, best first" + note + ". Answer from them and say which document it comes from "
-              "(by its name, without the extension); if they don't answer it, say so:\n\n" + "\n\n".join(lines))
+        return ok(f"Nothing in the user's documents answers «{query}».{still} Say you did not find it in their documents; do not make it up.")
+    parts, used = [f"From the user's documents, for «{query}»{still}:"], 0
+    for n, h in enumerate(found, 1):
+        piece = h["text"].strip()
+        if used + len(piece) > MAX_TEXT and n > 1:
+            break
+        used += len(piece)
+        name = Path(h["path"]).name
+        parts.append(f"\n[{n}] {name}" + (f", page {h['page']}" if h["pages"] > 1 else "") + f" ({h['path']})\n" + piece[:MAX_TEXT])
+    first = found[0]
+    example = Path(first["path"]).stem + (f", page {first['page']}" if first["pages"] > 1 else "")
+    # small models leave the source out unless they see how to say it
+    parts.append(f"\nAnswer from these pieces, in the user's language, and always say which document (and page) it comes from, by its "
+                 f"name (like «according to {example}, …»). If they do not answer the question, say you did not find it in their documents.")
+    return ok("\n".join(parts))
 
 
 def _lock_pc(args, ctx):
@@ -1161,11 +1180,17 @@ TOOLS = [
                       "details": {**S, "description": "for other, or anything more the user asked (e.g. under 50 words), in English", "default": ""},
                       "deliver": {**S, "enum": ["auto", "paste", "copy", "say"], "description": "auto: replace the selection, or copy if it came from the clipboard; a summary is said", "default": "auto"}},
          kind="edit", timeout=100),
-    Tool("search_documents", "docs", T("Buscar en tus documentos", "Search your documents"),
-         "Searches by meaning in the documents of the folders the user gave you (Lo que sabe): passages with the document they come from.",
-         ["qué dicen mis documentos sobre", "busca en mis apuntes", "según mis documentos", "qué pone en mis papeles sobre el contrato",
-          "mira en mis documentos cuándo vence", "what do my documents say about", "search my notes for", "according to my files"],
-         _search_documents, {"query": {**S, "description": "what to look for, in a few words"}}, reads_only=True, timeout=20),
+    Tool("search_knowledge", "docs", T("Buscar en tus documentos", "Search your documents"),
+         "Searches the user's own documents (the folders they chose for you: their notes, manuals, contracts, invoices, papers, "
+         "books…) and gives the pieces that answer, each with its file and page. Use it whenever they ask about something that "
+         "would be in their documents or files («según mis apuntes», «en el contrato», «¿qué dice el manual de…?», «¿cuánto pagué "
+         "de…?»). Then answer from those pieces and say which document (and page) it comes from.",
+         ["qué dicen mis documentos sobre", "según mis apuntes", "qué pone en el contrato del alquiler", "qué dice el manual de la lavadora",
+          "cuánto pagué de luz el mes pasado", "busca en mis documentos", "what do my documents say about", "according to my notes",
+          "what does the manual say about"],
+         _search_knowledge, {"query": {**S, "description": "what to look for, as a question or the key words, with every name, figure or code the user said"},
+                             "file": {**S, "description": "words of the name of the document to look in, when the user names one; empty: all", "default": ""}},
+         reads_only=True, timeout=30),
     Tool("add_note", "notes", T("Apuntar una nota", "Add a note"),
          "Saves a note (a to-do, an idea, a list item) in the user's own words and language: never translate it.",
          ["apunta que tengo que comprar leche", "toma nota de esta idea", "anota el número del fontanero", "note that", "add to my notes"],

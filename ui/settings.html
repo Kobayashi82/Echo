@@ -273,17 +273,49 @@
   <h1 data-i18n="nav.docs"></h1>
   <p class="lead" data-i18n="docs.lead"></p>
   <div class="card">
-    <div class="docs-status"><i id="docs-dot"></i><span><b id="docs-count"></b><small id="docs-progress"></small></span>
-      <button class="btn ghost" id="docs-rescan" data-i18n="docs.rescan"></button></div>
+    <div class="docs-status"><i id="docs-dot"></i><span><b id="docs-title"></b><small id="docs-sub"></small></span>
+      <button class="btn ghost" id="docs-pause"></button><button class="btn ghost" id="docs-rescan" data-i18n="docs.rescan"></button></div>
+    <div class="docs-bar" id="docs-bar" hidden><i></i></div>
+  </div>
+  <div class="card">
+    <h2 data-i18n="docs.folders"></h2>
+    <ul id="docs-list" class="items"></ul>
+    <p id="docs-empty" class="empty" hidden data-i18n="docs.empty"></p>
     <form id="docs-add" class="mem-add docs-add">
       <input type="text" id="docs-new" data-i18n-ph="docs.new" spellcheck="false">
       <button class="btn ghost" type="button" id="docs-pick" data-i18n="docs.pick" hidden></button>
+      <button class="btn ghost" type="button" id="docs-pick-files" data-i18n="docs.pickFiles" hidden></button>
       <button class="btn" type="submit" data-i18n="memory.add"></button>
     </form>
-    <ul id="docs-list" class="items"></ul>
-    <p id="docs-empty" class="empty" hidden data-i18n="docs.empty"></p>
-    <details id="docs-failed" class="docs-failed" hidden><summary></summary><ul class="items"></ul></details>
+    <small id="docs-problem" class="docs-problem"></small>
   </div>
+  <div class="card">
+    <h2 data-i18n="docs.how"></h2>
+    <div class="field row"><span><span data-i18n="docs.ocr"></span><small data-i18n="docs.ocr.hint"></small></span><button class="toggle" data-key="knowledge.ocr"></button></div>
+    <div class="field"><span data-i18n="docs.speed"></span>
+      <div class="choices three compact" data-key="knowledge.speed">
+        <button data-value="gentle"><b data-i18n="docs.speed.gentle"></b><em data-i18n="docs.speed.gentle.d"></em></button>
+        <button data-value="normal"><b data-i18n="docs.speed.normal"></b><em data-i18n="docs.speed.normal.d"></em></button>
+        <button data-value="fast"><b data-i18n="docs.speed.fast"></b><em data-i18n="docs.speed.fast.d"></em></button>
+      </div></div>
+  </div>
+  <div class="card">
+    <h2 data-i18n="docs.try"></h2>
+    <form id="docs-ask" class="mem-add notes-add">
+      <input type="text" id="docs-q" data-i18n-ph="docs.try.ph" spellcheck="false">
+      <button class="btn" type="submit" data-i18n="docs.try.go"></button>
+    </form>
+    <ul id="docs-hits" class="items hits"></ul>
+    <p id="docs-nohits" class="empty" hidden></p>
+  </div>
+  <div class="card">
+    <h2 data-i18n="docs.files"></h2>
+    <div class="docs-filters" id="docs-filters"></div>
+    <div class="list-head"><input type="text" id="docs-fsearch" data-i18n-ph="docs.files.search" spellcheck="false"><span id="docs-fcount"></span></div>
+    <ul id="docs-files" class="items files"></ul>
+    <p id="docs-nofiles" class="empty" hidden data-i18n="docs.files.none"></p>
+  </div>
+  <div class="actions"><button class="btn ghost" id="docs-rebuild" data-i18n="docs.rebuild"></button><button class="btn danger" id="docs-forget" data-i18n="docs.forget"></button></div>
   <p class="note" data-i18n="docs.note"></p>
 </section>
 

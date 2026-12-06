@@ -243,6 +243,10 @@ ipcMain.handle("pick-folders", async e => {
   const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { properties: ["openDirectory", "multiSelections"] });
   return r.canceled ? [] : r.filePaths;
 });
+ipcMain.handle("pick-files", async e => {
+  const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { properties: ["openFile", "multiSelections"] });
+  return r.canceled ? [] : r.filePaths;
+});
 ipcMain.on("open-url", (_e, url) => { if (/^http:\/\/localhost:\d+\/$/.test(url)) desktop.openExternal(url); });
 ipcMain.on("hotkeys-pause", (_e, on) => { if (on) globalShortcut.unregisterAll(); else applyAppSettings(); });
 

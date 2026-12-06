@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld("shell", {
   hotkeysPause: on => ipcRenderer.send("hotkeys-pause", on),
   openUrl: url => ipcRenderer.send("open-url", url),
   pickFolders: () => ipcRenderer.invoke("pick-folders"),
+  pickFiles: () => ipcRenderer.invoke("pick-files"),
   quit: () => ipcRenderer.send("quit"),
   setMode: m => ipcRenderer.send("set-mode", m),
   restartCore: () => ipcRenderer.send("restart-core"),

@@ -340,11 +340,13 @@ def ocr_bytes(data: bytes) -> str:
     return asyncio.run(go())
 
 
-def ocr_pdf(path: Path, most: int = 12) -> list[str]:
-    """The text of a scanned PDF's first pages: drawn by Windows.Data.Pdf, read by the OCR."""
+def ocr_pdf_pages(path: Path, pages: list[int] | None, most: int = 200) -> tuple[int, dict[int, str]]:
+    """Scanned pages of a PDF read by the OCR: Windows' own PDF reader draws each one some 1600 pixels wide (about 190 dpi
+    for an A4: enough for the OCR). pages: which (0-based); None: all of them. (the PDF's page count, {page: text})."""
     from winrt.windows.data.pdf import PdfDocument, PdfPageRenderOptions
     from winrt.windows.graphics.imaging import BitmapAlphaMode, BitmapDecoder, BitmapPixelFormat, SoftwareBitmap
     from winrt.windows.storage import StorageFile
+    from winrt.windows.storage.streams import InMemoryRandomAccessStream
 
     async def go():
         f = await StorageFile.get_file_from_path_async(str(Path(path).resolve()))
@@ -352,22 +354,22 @@ def ocr_pdf(path: Path, most: int = 12) -> list[str]:
         eng = _engine()
         if eng is None:
             raise RuntimeError("Windows has no OCR language installed")
-        out, n = [], doc.page_count
-        for i in range(min(n, most)):
+        n = doc.page_count
+        out = {}
+        for i in (pages if pages is not None else range(min(n, 2000)))[:most]:
+            if i >= n:
+                break
             page = doc.get_page(i)
-            from winrt.windows.storage.streams import InMemoryRandomAccessStream
             st = InMemoryRandomAccessStream()
             opt = PdfPageRenderOptions()
-            opt.destination_width = int(min(2400, max(1400, page.size.width * 2)))      # about 150-200 dpi: enough for OCR
+            opt.destination_width = int(min(1600, max(800, page.size.width * 2.2)))
             await page.render_to_stream_async(st, opt)
             dec = await BitmapDecoder.create_async(st)
             sb = SoftwareBitmap.convert(await dec.get_software_bitmap_async(), BitmapPixelFormat.BGRA8, BitmapAlphaMode.PREMULTIPLIED)
             t = _lines(await eng.recognize_async(sb))
             if t:
-                out.append(f"[page {i + 1}, read from the picture]\n{t}")
-        if n > most and out:
-            out.append(f"[only the first {most} of {n} pages were read]")
-        return out
+                out[i] = t
+        return n, out
     return asyncio.run(go())
 
 

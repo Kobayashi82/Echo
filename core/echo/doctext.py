@@ -84,39 +84,60 @@ def _html(text: str) -> str:
     return html.unescape(re.sub(r"\s*\n\s*", "\n", re.sub(r"<[^>]+>", " ", text))).strip()
 
 
-def _pdf(p: Path) -> str:
+SCANNED_PAGE = 40          # a PDF page with fewer letters than this is a picture: its picture is read
+MOST_SCANNED = 200         # scanned pages read in one PDF at most (the first ones say what it is)
+
+
+def pages(path: str | Path, ocr: bool = True) -> tuple[list[str], bool]:
+    """The text page by page (a PDF's pages, a presentation's slides; one page for anything else), and whether some of
+    it was read from pictures. Raises Unreadable."""
+    p = Path(path)
+    ext = p.suffix.lower()
+    if ext == ".pdf":
+        return _pdf_pages(p, ocr)
+    if ext == ".pptx":
+        return _pptx_slides(p), False
+    return [extract(p, ocr)], ext in IMAGES
+
+
+def _pdf_pages(p: Path, ocr: bool) -> tuple[list[str], bool]:
+    """pypdf's text of each page; pages without text (scanned) through Windows' reader and OCR. A PDF pypdf can't open
+    (damaged, protected) may still be drawn by Windows."""
     from pypdf import PdfReader
+    texts: list[str] = []
     try:
         r = PdfReader(str(p))
         if r.is_encrypted:
-            try:
-                r.decrypt("")
-            except Exception:
-                raise Unreadable("the PDF has a password")
-        pages = []
-        for i, page in enumerate(r.pages):
-            t = (page.extract_text() or "").strip()
-            if t:
-                pages.append(f"[page {i + 1}]\n{t}")
-    except Unreadable:
-        raise
+            r.decrypt("")
+        texts = [(page.extract_text() or "").strip() for page in r.pages]
     except Exception as e:
-        raise Unreadable(f"the PDF couldn't be read ({e})")
-    if not pages:
-        pages = _pdf_ocr(p)
-    if not pages:
+        LOG.info("pdf: pypdf can't open %s: %s", p.name, e)
+    scanned = [i for i, t in enumerate(texts) if len(re.sub(r"\s", "", t)) < SCANNED_PAGE]
+    used = False
+    if ocr and (scanned or not texts):
+        try:
+            from .tools.desktop import ocr_pdf_pages
+            n, read = ocr_pdf_pages(p, scanned if texts else None, MOST_SCANNED)
+            if not texts:
+                texts = [""] * min(n, 2000)
+            for i, t in read.items():
+                texts[i] = t
+            used = bool(read)
+        except Exception as e:
+            LOG.info("pdf: Windows can't draw %s: %s", p.name, e)
+            if not texts:
+                raise Unreadable("the PDF can't be opened")
+    if not texts:
+        raise Unreadable("the PDF can't be opened")
+    return texts, used
+
+
+def _pdf(p: Path) -> str:
+    texts, _ = _pdf_pages(p, True)
+    out = [f"[page {i + 1}]\n{t}" for i, t in enumerate(texts) if t.strip()]
+    if not out:
         raise Unreadable("the PDF has no text, and its pictures have none that can be read")
-    return "\n\n".join(pages)
-
-
-def _pdf_ocr(p: Path, most: int = 12) -> list[str]:
-    """A scanned PDF: Windows' own PDF renderer draws the first pages and Windows' OCR reads them."""
-    from .tools.desktop import ocr_pdf
-    try:
-        return ocr_pdf(p, most)
-    except Exception as e:
-        LOG.info("pdf ocr: %s", e)
-        return []
+    return "\n\n".join(out)
 
 
 def _local(tag: str) -> str:
@@ -136,16 +157,18 @@ def _ooxml(p: Path, member: str, para: str, run: str) -> str:
 
 
 def _pptx(p: Path) -> str:
+    return "\n\n".join(f"[slide {i + 1}]\n{t}" for i, t in enumerate(_pptx_slides(p)) if t.strip())
+
+
+def _pptx_slides(p: Path) -> list[str]:
     with zipfile.ZipFile(p) as z:
         slides = sorted((n for n in z.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", n)), key=lambda n: int(re.findall(r"\d+", n)[-1]))
         out = []
-        for i, n in enumerate(slides):
+        for n in slides:
             root = ET.fromstring(z.read(n))
             lines = ["".join(x.text or "" for x in para.iter() if _local(x.tag) == "t") for para in root.iter() if _local(para.tag) == "p"]
-            lines = [x for x in lines if x.strip()]
-            if lines:
-                out.append(f"[slide {i + 1}]\n" + "\n".join(lines))
-    return "\n\n".join(out)
+            out.append("\n".join(x for x in lines if x.strip()))
+    return out
 
 
 def _xlsx(p: Path) -> str:

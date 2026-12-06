@@ -65,7 +65,7 @@ DEFAULTS = {
     },
     "memory": {"enabled": True, "learn": True, "recall": 4},
     # «Lo que sabe» (knowledge.py): the user's folders, indexed by meaning so she can search them
-    "knowledge": {"folders": []},
+    "knowledge": {"folders": [], "excluded": [], "ocr": True, "speed": "normal", "paused": False},
     # disabled: tools turned off; risk: «when it asks» per tool (safe | once | always); approved: «yes, don't ask again»
     "tools": {"enabled": True, "location": "", "disabled": [], "risk": {}, "approved": []},
     "display": {"face": "screen", "mode": "screen", "monitor": 1, "desktop_size": 520},
