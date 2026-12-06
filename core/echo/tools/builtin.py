@@ -356,26 +356,51 @@ def _read_page(args, ctx):
     return ok(f"Text of {url}" + (" (cut)" if len(text) > limit else "") + ":\n" + text[:limit])
 
 
+# sites people name by name («abre youtube»): never guessed by trying endings (a misheard «el IC» opened elic.com)
+KNOWN_SITES = {
+    "youtube": "https://www.youtube.com", "google": "https://www.google.com", "gmail": "https://mail.google.com",
+    "google maps": "https://maps.google.com", "maps": "https://maps.google.com", "wikipedia": "https://es.wikipedia.org",
+    "github": "https://github.com", "reddit": "https://www.reddit.com", "twitter": "https://x.com", "x": "https://x.com",
+    "facebook": "https://www.facebook.com", "instagram": "https://www.instagram.com", "netflix": "https://www.netflix.com",
+    "amazon": "https://www.amazon.es", "twitch": "https://www.twitch.tv", "chatgpt": "https://chatgpt.com",
+    "whatsapp": "https://web.whatsapp.com", "linkedin": "https://www.linkedin.com", "el tiempo": "https://www.eltiempo.es",
+    "aemet": "https://www.aemet.es", "marca": "https://www.marca.com", "el pais": "https://elpais.com", "spotify": "https://open.spotify.com",
+    "outlook": "https://outlook.live.com", "drive": "https://drive.google.com", "google drive": "https://drive.google.com",
+    "traductor": "https://translate.google.com", "google translate": "https://translate.google.com", "deepl": "https://www.deepl.com",
+}
+
+
 def _site_url(site: str) -> str | None:
+    """An address said whole (github.com, «punto com»), a site known by its name, or a site the web search finds whose
+    address has the name in it; never a guess by trying .com, .es…"""
+    from ..memory import plain
     s = site.strip().lower()
     if re.match(r"^https?://", s):
         return s
-    s = re.sub(r"\s+punto\s+|\s+dot\s+", ".", s).replace(" ", "")
-    if re.match(r"^[\w-]+(\.[\w-]+)+(/.*)?$", s):
-        return "https://" + s
-    for tld in (".com", ".es", ".org", ".net", ".tv"):
-        try:
-            if httpx.head("https://" + s + tld, timeout=4, follow_redirects=True, headers=UA).status_code < 500:
-                return "https://" + s + tld
-        except Exception:
-            pass
+    s = re.sub(r"\s+punto\s+|\s+dot\s+", ".", s)
+    if re.match(r"^[\w-]+(\.[\w-]+)+(/\S*)?$", s.replace(" ", "")):
+        return "https://" + s.replace(" ", "")
+    name = re.sub(r"^(el|la|los|las|the|la web de|la pagina de|pagina de|web de)\s+", "", plain(s)).strip()
+    if name in KNOWN_SITES:
+        return KNOWN_SITES[name]
+    squash = re.sub(r"[^a-z0-9]", "", name)
+    if len(squash) < 4:
+        return None
+    try:
+        from ddgs import DDGS
+        for r in DDGS(timeout=6).text(name + " web oficial", max_results=5, backend="auto"):
+            host = re.sub(r"^www\.", "", re.sub(r"^https?://", "", r.get("href", "")).split("/")[0].lower())
+            if squash in re.sub(r"[^a-z0-9]", "", host):
+                return "https://" + host
+    except Exception as e:
+        LOG.info("open_website: search failed: %s", e)
     return None
 
 
 def _open_website(args, ctx):
     url = _site_url(args["site"])
     if not url:
-        return fail(f"Couldn't find a website for '{args['site']}'.")
+        return fail(f"No website called '{args['site']}' was found (it may have been misheard). Tell the user and ask for the name again; don't guess an address.")
     os.startfile(url)
     return ok(f"Opened {url} in the browser.")
 
@@ -461,7 +486,8 @@ def find_app(name: str, meaning=None) -> tuple[str, str] | None:
 def _open_app(args, ctx):
     hit = find_app(args["name"], ctx.meaning)
     if hit is None:
-        return fail(f"No installed program called '{args['name']}' was found. If it's a website, use open_website.")
+        return fail(f"No installed program called '{args['name']}' was found (it may have been misheard, or be one of K-Desktop's commands). "
+                    "Tell the user and ask again; don't try a website with that name unless they said it is one.")
     os.startfile(hit[1])
     return ok(f"Opened {hit[0]}.")
 
@@ -697,7 +723,11 @@ def _media(args, ctx):
             playing = [x for x in sessions if x["status"] == "playing"]
             paused = [x for x in sessions if x["status"] == "paused"]
             if not sessions:
-                return fail("No player is open.")
+                last = ctx.cfg.get("tools", {}).get("last_player")
+                if last and action in ("play", "play_pause"):
+                    return fail(f"No player is open. The user's usual one is {last}: open it (open_app, or its K-Desktop command), "
+                                f"then call media_control again with action=play and player={last.lower()}.")
+                return fail("No player is open. Ask the user which player to open.")
             if action in ("pause", "stop"):
                 targets = playing or sessions[:1]
             elif action == "play":
@@ -727,6 +757,8 @@ def _media(args, ctx):
     if not any(done):
         return fail(f"{targets[0]['app']} didn't accept '{action}'.")
     said = f"{action} sent to " + ", ".join(x["app"] for x in targets) + "."
+    if action in ("play", "play_pause") and targets and targets[0]["app"] != ctx.cfg.get("tools", {}).get("last_player"):
+        ctx.core.patch_config({"tools": {"last_player": targets[0]["app"]}})     # her usual player, for «pon música»
     if others:
         said += " Paused " + ", ".join(x["app"] for x in others) + " so they don't play over each other."
     return ok(said)
@@ -1135,7 +1167,8 @@ TOOLS = [
          "(e.g. 'aimp', 'spotify', 'youtube'); playing one pauses the others. In Spanish «para» / «pausa» mean stop / pause "
          "(«para la música» = pause), «continúa» / «reanuda» / «pon» mean play.",
          ["pausa la música", "para la música", "pon la siguiente canción", "para el vídeo", "continúa la música en aimp",
-          "pause", "next song", "resume the music"], _media,
+          "pause", "next song", "resume the music", "dale al play", "reproduce en aimp", "envía play al reproductor", "pon música",
+          "ponle play", "play the music"], _media,
          {"action": {**S, "enum": ["play", "pause", "play_pause", "next", "previous", "stop"]},
           "player": {**S, "description": "the player's or site's name, as the user says it; empty: the one that fits", "default": ""}}, kind="media"),
     Tool("pc_status", "pc", T("Estado del PC", "PC status"), "CPU, RAM, disk, GPU (use, VRAM, temperature) and battery.",

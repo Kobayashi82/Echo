@@ -263,6 +263,8 @@ class Core:
             asyncio.run_coroutine_threadsafe(self.send(msg), self.loop)
 
     async def set_state(self, s: str):
+        if s != "idle":
+            self.last_busy = time.perf_counter()    # listening, thinking, talking: she is in use (the GPU stays)
         if s != self.state:
             self.state = s
             self.state_t = time.time()
@@ -384,10 +386,10 @@ class Core:
                     warmed = time.perf_counter()
                     await self.brain.llm.warm()
                 continue
-            if await self.brain.llm.loaded():
+            if await self.brain.llm.loaded() and not self._talking():     # asked again: you may have called her meanwhile
                 LOG.info("idle for llm.keep_minutes: her model leaves the GPU")
                 await self.brain.llm.unload()
-            if self.voice.loaded:
+            if self.voice.loaded and not self._talking():
                 await asyncio.get_running_loop().run_in_executor(self.tts_pool, self.voice.unload)
 
     def attentive(self) -> bool:
@@ -963,7 +965,8 @@ class Core:
     def _talking(self) -> bool:
         """She is in a conversation: talked to less than llm.keep_minutes ago, or busy now."""
         minutes = self.cfg["llm"].get("keep_minutes", 30)
-        recent = bool(self.turn_t) and time.perf_counter() - self.turn_t < minutes * 60
+        last = max(self.turn_t or 0.0, getattr(self, "last_busy", 0.0))
+        recent = bool(last) and time.perf_counter() - last < minutes * 60
         return recent or self.state != "idle" or self.user_speaking
 
     def load_voice(self):

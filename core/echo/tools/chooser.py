@@ -86,6 +86,7 @@ def named(said: str, tool: Tool, whole: bool = False) -> bool:
     from ..sounds import alike, plain
     label = tool.title.get("es") or tool.name
     heard = re.findall(r"[a-z0-9]+", plain(said))
+    heard += [a + b for a, b in zip(heard, heard[1:])]      # a name heard in two pieces: «Li Chi» is «Lichii»
     words = [w for w in re.findall(r"[a-z0-9]+", plain(label)) if len(w) >= 3]
     if not words:
         return plain(label).strip() in plain(said)
