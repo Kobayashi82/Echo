@@ -290,6 +290,7 @@
   </svg><span></span></div></div>
 <section id="sheet"><header><div class="t"><b data-i18n="sheet.title"></b><small></small></div>
   <button data-s="copy" data-i18n-title="sheet.copy"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg></button>
+  <button data-s="read" data-i18n-title="sheet.read"><svg viewBox="0 0 24 24"><path d="M4 9.5h4l5-4v13l-5-4H4z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
   <button data-s="note" data-i18n-title="sheet.note"><svg viewBox="0 0 24 24"><path d="M6 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20z"/><path d="M14 3.5V8h4M12 11v6M9 14h6"/></svg></button>
   <button data-s="close" data-i18n-title="sheet.close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
   <div class="body"></div><div class="toast"></div></section>
@@ -508,6 +509,7 @@ $("sheet").addEventListener("click", e => {
   if (b.classList.contains("copy-code")) return copyText(b.closest(".code").querySelector("code").textContent);
   if (b.dataset.s === "copy") copyText(sheetMd.replace(/```[\w+#.-]*\n?/g, ""));
   if (b.dataset.s === "note") send({ type: "sheet_note" });
+  if (b.dataset.s === "read") send({ type: "sheet_read" });
   if (b.dataset.s === "close") { $("sheet").classList.remove("on"); send({ type: "sheet_close" }); }
 });
 

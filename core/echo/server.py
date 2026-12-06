@@ -983,6 +983,10 @@ class Core:
                     if text:
                         result = await self.toolbox.run("add_note", {"text": text}, via="screen")
                         await ws.send(json.dumps({"type": "sheet_saved", "ok": not result.startswith("Error"), "text": result}))
+                elif t == "sheet_read":        # the sheet's «read it to me»: aloud, sentence by sentence, no code
+                    text = (getattr(self, "sheet", None) or {}).get("text", "")
+                    if text:
+                        await self._read_aloud(text)
                 elif t == "sheet_close":       # closed on one screen: on all of them
                     self.sheet = None
                     await self.send({"type": "sheet_close"})
@@ -1175,6 +1179,24 @@ class Core:
         await asyncio.sleep(secs + 0.5)
         if self.state == "listening" and not self.user_speaking and not self.attentive():
             await self.set_state("idle")
+
+    async def _read_aloud(self, markdown: str):
+        """A text read whole, as it is (no AI): code left out, list marks and markdown off, sentence by sentence."""
+        from .turn import split_sentences
+        t = re.sub(r"```.*?(```|$)", " ", markdown, flags=re.S)
+        t = re.sub(r"^\s*(#+|[-*•]|\d+[.)])\s*", "", t, flags=re.M)
+        t = re.sub(r"[*_`]+", "", t)
+        t = re.sub(r"\s*\n\s*", ". ", t.strip())
+        t = re.sub(r"([.!?])\.\s", r"\1 ", t)
+        await self.interrupt()
+        self.turn_source = "text"
+        self.turn_id += 1
+        q: asyncio.Queue = asyncio.Queue()
+        for sent in split_sentences(t):
+            if re.search(r"\w", sent):
+                await q.put(("neutral", sent))
+        await q.put(None)
+        self.turn = asyncio.create_task(self._speak_worker(q, self.turn_id, time.perf_counter(), {}))
 
     async def _say(self, emotion: str, text: str, keep_attention: bool = False):
         """Says a text as it is (no AI): trying a voice, or «yes?» when called."""
