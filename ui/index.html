@@ -464,7 +464,6 @@ async function onMsg(m) {
     case "utterance": speaker.enqueue(m); break;
     case "stop": speaker.stop(); clearSubs(); break;
     case "muted": if (shell) { muted = m.value; showState(); } break;      // the PC's mic: only the app shows it
-    case "screen_mute": if (!shell && !!m.on !== muted) toggleMute(); break;   // «silencia el micro» said on this page: its own mic
     case "time": coreClock.sample(m.t0, m.now, Date.now() / 1000); break;
     case "voice_here": voiceHere = m.value; screens = m.screens; speaker.setAudible(voiceHere); relabel(); break;
     case "error": $("err").textContent = m.text; setTimeout(() => $("err").textContent = "", 8000); break;

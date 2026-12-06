@@ -38,7 +38,6 @@ CLAIMS = {
              r"\b(he|lo he|te lo he|la he) (corregido|traducido|cambiado|reemplazado|mejorado|sustituido)\b"],
     "lookup": [r"\b(i'?ve|i have|i) (just )?(checked|looked( it)? up|looked (at|in|into)|searched|verified)\b",
                r"\b(he|lo he|la he|te he|ya he) (mirado|comprobado|revisado|buscado|consultado)\b"],
-    "mic": [r"\b(i'?ve|i have|i) (just )?(muted|unmuted) (my|the) (mic|microphone)", r"\b(he|ya he) (silenciado|desactivado|activado) (mi|el) micro"],
     "delete": [r"\b(i'?ve|i have|i) (just )?(deleted|removed|cancelled|canceled|cleared)\b",
                r"\b(he|lo he|la he|te he|los he|las he) (borrado|eliminado|cancelado|quitado)\b"],
 }

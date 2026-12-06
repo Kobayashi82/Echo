@@ -1004,16 +1004,6 @@ def _recycle_bin(args, ctx):
     return ok(f"The Recycle Bin has {info.i64NumItems} item(s), {s} in all.")
 
 
-def _microphone(args, ctx):
-    import asyncio
-    on = args.get("action", "mute") == "mute"
-    which = asyncio.run_coroutine_threadsafe(ctx.core.mute_where_heard(on), ctx.core.loop).result(10)
-    if on:
-        return ok(f"Your microphone ({which}) is muted: you won't hear the user until they unmute it (the mic button, M, or the menu). "
-                  "Tell them so.")
-    return ok(f"Your microphone ({which}) is on again.")
-
-
 def _lock_pc(args, ctx):
     from . import desktop as D
     return ok("The PC is locked.") if D.lock() else fail("Windows didn't lock the PC.")
@@ -1133,7 +1123,7 @@ TOOLS = [
     Tool("close_app", "pc", T("Cerrar un programa", "Close a program"), "Closes an open program the normal way, as its window's close button.",
          ["cierra steam", "cierra el bloc de notas", "quita discord", "close spotify", "quit discord"], _close_app, {"name": S},
          risk="once", kind="close"),
-    Tool("volume", "pc", T("Volumen", "Volume"), "The speakers' volume (the PC's sound): get, set to a level, up/down by a step, mute or unmute. Not the microphone.",
+    Tool("volume", "pc", T("Volumen", "Volume"), "The speakers' volume: get, set to a level, up/down by a step, mute or unmute.",
          ["sube el volumen", "baja el volumen un poco", "pon el volumen al 30", "silencia el ordenador", "turn the volume up", "mute"],
          _volume, {"action": {**S, "enum": ["get", "set", "up", "down", "mute", "unmute"]},
                    "level": {**N, "description": "0-100 for set; step for up/down", "default": 10}}, kind="volume"),
@@ -1154,12 +1144,6 @@ TOOLS = [
     Tool("recycle_bin", "pc", T("La papelera", "Recycle Bin"), "Whether the Recycle Bin is empty: how many items it has and how much they take.",
          ["está vacía la papelera", "mira si la papelera está vacía", "cuánto ocupa la papelera", "qué hay en la papelera de reciclaje",
           "is the recycle bin empty", "how much is in the trash"], _recycle_bin, reads_only=True),
-    Tool("microphone", "pc", T("Su micrófono", "Her microphone"),
-         "Mutes or unmutes YOUR OWN microphone (the one you hear the user with), not the PC's sound: for «silencia el micro», "
-         "«mutéate», «deja de escucharme». The speakers' sound is the volume tool.",
-         ["silencia el micro", "mutea el micrófono", "deja de escucharme un rato", "apaga tu micro", "activa el micro",
-          "mute the mic", "stop listening to me", "mute yourself"], _microphone,
-         {"action": {**S, "enum": ["mute", "unmute"], "default": "mute"}}, kind="mic"),
     Tool("lock_pc", "pc", T("Bloquear el PC", "Lock the PC"), "Locks the PC (Windows' lock screen).",
          ["bloquea el ordenador", "bloquea el pc", "me voy, bloquea la pantalla", "lock the pc", "lock my computer"],
          _lock_pc, kind="lock"),

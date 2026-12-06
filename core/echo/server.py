@@ -990,19 +990,6 @@ class Core:
             await self.send({"type": "config", "config": self.cfg})
         await self.send({"type": "muted", "value": on})
 
-    async def mute_where_heard(self, on: bool) -> str:
-        """«Silencia el micro»: the mic you are talking through: a screen's own (a phone, a browser) if you talk to her
-        there, else the PC's. Which one, for her to say."""
-        ws = self.voice_claim if self.voice_claim in self.screens and self.screens[self.voice_claim] == "browser" else None
-        if ws is not None:
-            try:
-                await ws.send(json.dumps({"type": "screen_mute", "on": on}))
-                return "this device's (the browser's)"
-            except Exception:
-                pass
-        await self.set_pc_mute(on)
-        return "the PC's"
-
     async def voice_to(self, ws):
         """Her voice goes where you talk to her: the screen you wrote or spoke on (a phone, a browser), or, for the PC's
         mic, back to the app's window (None)."""

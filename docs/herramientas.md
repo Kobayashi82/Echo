@@ -56,7 +56,7 @@ Primera tanda (fase 2):
 | Cálculo | calculadora · convertir unidades · convertir monedas (BCE) |
 | Tiempo | el tiempo (Open-Meteo), de hoy o los próximos días, de tu ciudad o de otra |
 | Internet | buscar en internet · leer una página · abrir una web |
-| PC | abrir y cerrar un programa · volumen general · qué suena y controlarlo · estado del PC (CPU, GPU, memoria, disco) · bloquear · la papelera (si está vacía) · su micrófono (el del PC, o el del móvil si le hablas desde él) |
+| PC | abrir y cerrar un programa · volumen general · qué suena y controlarlo · estado del PC (CPU, GPU, memoria, disco) · bloquear · la papelera (si está vacía) |
 | Notas | apuntar · buscar · cambiar · borrar |
 | Archivos | buscar (índice de Windows y un repaso de tus carpetas) · abrir o enseñar en su carpeta · leer (también PDF escaneados e imágenes) |
 | Pantalla y textos | leer la pantalla (OCR de Windows) · captura · portapapeles · lo seleccionado (leer, traducir, corregir, resumir, tono, lista, más corto o largo) |
