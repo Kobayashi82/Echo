@@ -437,7 +437,10 @@ def find_app(name: str, meaning=None) -> tuple[str, str] | None:
     for n, p in apps.items():
         if squash(n) == want:
             return n, p
-    close = [(n, p) for n, p in apps.items() if want in squash(n) or (len(squash(n)) > 3 and squash(n) in want)]
+    # part of the name: a short piece only as the start of one of its words («ain» is not «Paint»)
+    words = lambda n: [squash(w) for w in re.split(r"[\s\-_.:()]+", n) if w]
+    part = lambda n: want in squash(n) if len(want) >= 5 else any(w.startswith(want) for w in words(n))
+    close = [(n, p) for n, p in apps.items() if part(n) or (len(squash(n)) > 3 and squash(n) in want)]
     if close:
         return min(close, key=lambda x: len(x[0]))
     if meaning is not None and apps:
@@ -446,6 +449,12 @@ def find_app(name: str, meaning=None) -> tuple[str, str] | None:
         i = int(sims.argmax())
         if sims[i] >= 0.8:
             return names[i], apps[names[i]]
+    # last: by how it sounds (Parakeet writes «cron» for Chrome, «ain» for AIMP, «estim» for Steam)
+    from ..sounds import best
+    hit = best(name, list(apps), least=0.78)
+    if hit:
+        LOG.info("apps: %r taken as %r by its sound (%.2f)", name, hit[0], hit[1])
+        return hit[0], apps[hit[0]]
     return None
 
 
@@ -639,7 +648,10 @@ def _matches(x: dict, player: str) -> bool:
         return True
     if any(w in p for w in WEB_PLAYERS):
         return any(b in x["id"] for b in BROWSERS)
-    return p.replace(" ", "") in x["id"].replace(" ", "") or p in plain_name(x["app"])
+    if p.replace(" ", "") in x["id"].replace(" ", "") or p in plain_name(x["app"]):
+        return True
+    from ..sounds import alike                       # «ain» for AIMP, «espotifai» for Spotify
+    return max(alike(p, x["app"]), alike(p, x["id"])) >= 0.78
 
 
 def plain_name(t: str) -> str:
