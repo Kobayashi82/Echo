@@ -204,9 +204,6 @@ function renderWeb() {
   $("#web-lan").textContent = web.lan ?? t("web.lan.none");
   $("#web-lan").classList.toggle("none", !web.lan);
   $('[data-copy="web-lan"]').disabled = !web.lan;
-  $("#web-key").textContent = web.key ?? "—";
-  $('[data-copy="web-key"]').disabled = !web.key;
-  $("#web-key-hint").textContent = web.lan_plain ? t("web.key.hint", { plain: web.lan_plain }) : "";
 }
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); }
@@ -218,18 +215,6 @@ async function copy(text) {
 }
 $$("[data-copy]").forEach(b => b.onclick = () => copy($("#" + b.dataset.copy).textContent));
 $("#web-open").onclick = () => shell?.openUrl ? shell.openUrl(web.local) : window.open(web.local, "_blank");
-let keyArmed;
-$("#web-newkey").onclick = () => {
-  const b = $("#web-newkey");
-  if (!b.classList.contains("confirm")) {
-    b.classList.add("confirm"); b.textContent = t("web.newkey.confirm");
-    keyArmed = setTimeout(() => { b.classList.remove("confirm"); b.textContent = t("web.newkey"); }, 3000);
-    return;
-  }
-  clearTimeout(keyArmed); b.classList.remove("confirm"); b.textContent = t("web.newkey");
-  const key = [...crypto.getRandomValues(new Uint8Array(12))].map(x => x.toString(36).padStart(2, "0")).join("");
-  save("web.key", key, false); toast(t("web.newkey.done"));
-};
 
 // ---------- connections: K-Desktop ----------
 let kd = null;

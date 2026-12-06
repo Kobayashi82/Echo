@@ -938,8 +938,7 @@ class Core:
         from .web import lan_address
         ip = lan_address() if self.cfg["web"].get("lan") else None
         return {"type": "web_info", "local": f"http://localhost:{PORT}/", "port": PORT,
-                "lan": f"http://{ip}:{PORT}/?key={self.cfg['web']['key']}" if ip else None,
-                "lan_plain": f"http://{ip}:{PORT}/" if ip else None, "key": self.cfg["web"]["key"] if ip else None}
+                "lan": f"http://{ip}:{PORT}/" if ip else None}
 
     # ---------- app messages ----------
     async def handle(self, ws):
@@ -1308,9 +1307,9 @@ class Core:
 
     async def main(self):
         self.loop = asyncio.get_running_loop()
-        if not self.cfg["web"].get("key"):
-            from .web import new_key
-            self.cfg = cfgmod.update(self.cfg, {"web": {"key": new_key()}})
+        if "key" in self.cfg["web"]:                 # the old access key: devices of the network no longer need one
+            self.cfg["web"].pop("key")
+            cfgmod.save(self.cfg)
         await self.serve()
         await self.load()
         await asyncio.Future()

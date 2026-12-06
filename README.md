@@ -84,8 +84,8 @@ Con Echo abierto, **`http://localhost:8770/`** muestra la misma pantalla y **`/s
 
 - Su voz suena en **una sola pantalla**: en la de la app si está abierta. Las demás mueven la boca en silencio. Con más de una abierta aparece el botón del altavoz: pulsándolo, la voz pasa a sonar en esa.
 - La primera vez, el navegador pide un clic para dejar sonar el audio.
-- **Desde internet**, con tu dominio: activa «Desde internet, por tu VPS» en la misma tarjeta. Lo que llega del VPS por WireGuard (10.0.0.1) ya ha pasado por Authelia y entra sin la clave.
-- **Otros dispositivos de tu red** (móvil, tablet): actívalo en Ajustes › General › Navegador y abre la dirección que aparece allí. Lleva una clave; el navegador la recuerda. Sin la clave, nadie más de la red entra.
+- **Desde internet**, con tu dominio: activa «Desde internet, por tu VPS» en la misma tarjeta. Lo que llega del VPS por WireGuard (10.0.0.1) ya ha pasado por Authelia y entra.
+- **Otros dispositivos de tu red** (móvil, tablet): actívalo en Ajustes › General › Navegador y abre la dirección que aparece allí (http://IP-del-PC:8770/). Sin clave: entra cualquier dispositivo de tu red local; desde internet solo por el VPS.
 
 La configuración se guarda en `config/config.json`, solo con lo que cambias respecto a los valores por defecto. Lo que aprende y hace va a `data/`: memoria, conversación, actividad y la caché de significados. Los registros van a `logs/core.log`.
 

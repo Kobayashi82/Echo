@@ -3,20 +3,18 @@
 Who may connect:
 - From this PC: always, but only through a name that is this PC (localhost or an IP), so a web page can't reach
   Echo by pointing its own domain at 127.0.0.1, and a WebSocket only from Echo's own pages (or a client with no page).
-- From another device: only with web.lan on, and with the key (?key=… once; then a cookie remembers it). Without it
-  the device gets a page that asks for the key (ui/key.html).
-- Through a trusted proxy (web.proxy, e.g. the VPS's Caddy with Authelia in front, over WireGuard): requests from
-  web.proxy_from pass without the key, since the proxy already checked who it is.
+- From another device of the local network (a private address, by IP): with web.lan on. No key: the network is the
+  user's own. With it off, such a device gets a page saying so (ui/lan-off.html).
+- Through a trusted proxy (web.proxy, the VPS's Caddy with Authelia in front, over WireGuard): requests from
+  web.proxy_from pass, since the proxy already checked who it is. Nothing else from outside.
 """
 from __future__ import annotations
 
 import ipaddress
 import mimetypes
-import secrets
 import socket
-from http.cookies import SimpleCookie
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit, urlencode
+from urllib.parse import urlsplit
 
 from websockets.datastructures import Headers
 from websockets.http11 import Response
@@ -26,13 +24,9 @@ from .config import ROOT
 UI = (ROOT / "ui").resolve()
 TYPES = {".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html",
          ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png", ".woff2": "font/woff2"}
-COOKIE = "echo_key"
-# what the page that asks for the key may load without it (nothing about her or the user)
-KEY_PAGE_FILES = {"/key.html", "/i18n.js", "/icon.svg"}
+# what a device may load while other devices are off (the page that says so; nothing about her or the user)
+OFF_PAGE_FILES = {"/lan-off.html", "/i18n.js", "/icon.svg"}
 
-
-def new_key() -> str:
-    return secrets.token_urlsafe(12)
 
 
 def lan_address() -> str | None:
@@ -69,17 +63,6 @@ def _addresses(text: str) -> set[str]:
     return {a.strip() for a in str(text or "").replace(";", ",").split(",") if a.strip()}
 
 
-def _key_given(request) -> str | None:
-    q = parse_qs(urlsplit(request.path).query).get("key")
-    if q:
-        return q[0]
-    c = SimpleCookie()
-    try:
-        c.load(request.headers.get("Cookie", ""))
-    except Exception:
-        return None
-    return c[COOKIE].value if COOKIE in c else None
-
 
 def _text(status: int, reason: str, text: str) -> Response:
     body = text.encode()
@@ -87,48 +70,46 @@ def _text(status: int, reason: str, text: str) -> Response:
                                              ("Connection", "close")]), body)
 
 
+def _in_lan(addr: str) -> bool:
+    """A device of the local network (a private or link-local address)."""
+    try:
+        ip = ipaddress.ip_address(addr.split("%")[0])
+    except ValueError:
+        return False
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_private or ip.is_link_local
+
+
 def process_request(core):
     """websockets' hook: a page or file is answered here; a WebSocket upgrade goes on (None) if allowed."""
     def handler(connection, request):
         web = core.cfg.get("web", {})
         addr = connection.remote_address[0] if connection.remote_address else ""
-        local = _is_local(addr)
         host = request.headers.get("Host", "")
-        given = _key_given(request)
-        keyed = bool(web.get("key")) and given is not None and secrets.compare_digest(given, web["key"])
-        proxied = bool(web.get("proxy")) and addr in _addresses(web.get("proxy_from", ""))
-        if local:
-            if not _host_ok(host):
-                return _text(403, "Forbidden", "Echo: open it as http://localhost:8770/")
-        elif not proxied and not (web.get("lan") and keyed):
-            if "websocket" in request.headers.get("Upgrade", "").lower():
-                return _text(403, "Forbidden", "Echo: this device needs the key (Ajustes › General › Navegador).")
-            # a page that asks for the key (or says other devices are off: the port is open for the proxy);
-            # a wrong key comes back to it marked
-            url = urlsplit(request.path)
-            if url.path in KEY_PAGE_FILES:
-                return _file(UI / url.path.lstrip("/"), 200)
-            to = "/key.html?off=1" if not web.get("lan") else "/key.html?bad=1" if "key" in parse_qs(url.query) else "/key.html"
-            return Response(302, "Found", Headers([("Location", to), ("Content-Length", "0"), ("Connection", "close"),
-                                                   ("Cache-Control", "no-store")]), b"")
-
         upgrade = "websocket" in request.headers.get("Upgrade", "").lower()
+        proxied = bool(web.get("proxy")) and addr in _addresses(web.get("proxy_from", ""))
+        if not proxied:
+            if not _is_local(addr) and not _in_lan(addr):
+                return _text(403, "Forbidden", "Echo: only from this PC, the local network or the proxy.")
+            if not _host_ok(host):
+                return _text(403, "Forbidden", "Echo: open it by this PC's address (http://localhost:8770/ here).")
+            if not _is_local(addr) and not web.get("lan"):
+                # the port is open for the proxy, but other devices are off: a page that says so and where to switch them on
+                if upgrade:
+                    return _text(403, "Forbidden", "Echo: other devices are off (Ajustes › General › Navegador).")
+                path = urlsplit(request.path).path
+                if path in OFF_PAGE_FILES:
+                    return _file(UI / path.lstrip("/"))
+                return Response(302, "Found", Headers([("Location", "/lan-off.html"), ("Content-Length", "0"),
+                                                       ("Connection", "close"), ("Cache-Control", "no-store")]), b"")
         if upgrade:
             origin = request.headers.get("Origin")
             # Echo's own pages: the app (echo://app) or a page served here (same host); or no page at all (a script, the app)
-            if origin is None or origin == "echo://app" or origin in (f"http://{host}", f"https://{host}") or keyed:
+            if origin is None or origin == "echo://app" or origin in (f"http://{host}", f"https://{host}"):
                 return None
             return _text(403, "Forbidden", "Echo: WebSocket from another site")
-
-        url = urlsplit(request.path)
-        q = parse_qs(url.query)
-        if "key" in q and keyed:
-            # remember the key in a cookie and take it out of the address bar
-            rest = {k: v for k, v in q.items() if k != "key"}
-            loc = url.path + ("?" + urlencode(rest, doseq=True) if rest else "")
-            return Response(302, "Found", Headers([("Location", loc), ("Content-Length", "0"), ("Connection", "close"),
-                ("Set-Cookie", f"{COOKIE}={given}; Max-Age=31536000; Path=/; SameSite=Strict; HttpOnly")]), b"")
-        return _file(UI / (url.path.lstrip("/") or "index.html"), 200)
+        return _file(UI / (urlsplit(request.path).path.lstrip("/") or "index.html"))
     return handler
 
 

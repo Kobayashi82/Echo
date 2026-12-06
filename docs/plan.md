@@ -106,9 +106,9 @@ Diseño y estado en [herramientas.md](herramientas.md).
 
 - ~~Detector propio de la palabra de activación~~ (descartado el 6-dic: la palabra sigue siendo «Echo», como ahora).
 - **Bajar el volumen de lo demás** mientras te escucha y mientras habla. Se restaura siempre, aunque algo falle.
-- ~~**Servidor web en el propio programa**~~ (hecho): la pantalla y los ajustes en el navegador, en este PC o en la red con clave. La voz suena en una sola pantalla.
+- ~~**Servidor web en el propio programa**~~ (hecho): la pantalla y los ajustes en el navegador, en este PC o en tu red local (sin clave). La voz suena en una sola pantalla.
 - **App de Android**: hablarle con el micro del móvil y que suene en el móvil, como la app de K-Desktop.
-  - Ya preparado en el núcleo: entra por la red con la clave (`?key=` en la dirección del WebSocket), se anuncia como pantalla (`screen`) y puede quedarse con la voz (`take_voice`).
+  - Ya preparado en el núcleo: entra por la red local o por el VPS, se anuncia como pantalla (`screen`) y puede quedarse con la voz (`take_voice`).
   - ~~Hablarle desde el navegador del móvil~~ (hecho el 6-dic): botón de hablar en la página (`ui/talk.js`): toca, habla y se envía solo al callarte; Parakeet lo transcribe en el núcleo. Necesita https (el VPS) o localhost.
   - Falta: la app en sí, y si se quiere, escucha continua desde el móvil (sin botón).
 

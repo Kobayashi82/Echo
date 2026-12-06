@@ -71,8 +71,8 @@ DEFAULTS = {
     "kdesktop": {"enabled": True, "url": "http://localhost:2502", "hidden": False},
     # MCP servers (tools/mcp.py): [{name, command, args, env, url, enabled}]; started when used, stopped when idle
     "mcp": {"servers": []},
-    # the browser (web.py): always from this PC; lan lets other devices in the network connect, with the key
-    "web": {"lan": False, "key": "", "proxy": False, "proxy_from": "10.0.0.1"},     # proxy_from: its addresses, comma separated
+    # the browser (web.py): always from this PC; lan lets the other devices of the local network in (no key)
+    "web": {"lan": False, "proxy": False, "proxy_from": "10.0.0.1"},     # proxy_from: its addresses, comma separated
 }
 
 

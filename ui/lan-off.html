@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Echo</title>
+<link rel="icon" href="/icon.svg">
+<!-- A device of the local network while «Other devices in your network» is off (the port is open for the VPS's
+     proxy): the core sends it here (web.py) instead of her page. -->
+<style>
+  :root { color-scheme: dark; --hue: 190; --c: hsl(var(--hue) 95% 62%); --c-soft: hsl(var(--hue) 90% 60% / .55);
+          --c-line: hsl(var(--hue) 60% 50% / .28); --text: #dff6ff; --muted: #8aa3b3; --bad: hsl(355 90% 66%);
+          font-family: "Segoe UI", "Bahnschrift", system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: grid; place-items: center; padding: 24px; color: var(--text);
+         background: radial-gradient(70% 50% at 50% 30%, hsl(var(--hue) 70% 14% / .45), transparent 70%),
+                     linear-gradient(hsl(var(--hue) 80% 60% / .035) 1px, transparent 1px) 0 0 / 40px 40px,
+                     linear-gradient(90deg, hsl(var(--hue) 80% 60% / .035) 1px, transparent 1px) 0 0 / 40px 40px, #04070d; }
+  .box { position: relative; width: min(420px, 100%); padding: 30px 28px 26px; border: 1px solid var(--c-line); border-radius: 8px;
+         background: #070c15e6; box-shadow: 0 0 40px hsl(var(--hue) 90% 50% / .08); text-align: center; }
+  .box::before, .box::after { content: ""; position: absolute; width: 14px; height: 14px; border: 2px solid var(--c); }
+  .box::before { top: -6px; left: -6px; border-right: 0; border-bottom: 0; }
+  .box::after { bottom: -6px; right: -6px; border-left: 0; border-top: 0; }
+  .brand { font-size: 12px; letter-spacing: .5em; color: var(--c); text-shadow: 0 0 10px var(--c-soft); margin-right: -.5em; }
+  h1 { font-size: 20px; font-weight: 500; margin: 14px 0 8px; }
+  p { margin: 0 0 20px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  small { display: block; margin-top: 18px; color: #5c7383; font-size: 12px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="brand">ECHO</div>
+  <h1 data-i18n="lanoff.title"></h1>
+  <p data-i18n="lanoff.lead"></p>
+  <small data-i18n="lanoff.where"></small>
+</div>
+<script type="module">
+import { applyI18n } from "/i18n.js";
+applyI18n();
+</script>
+</body>
+</html>
