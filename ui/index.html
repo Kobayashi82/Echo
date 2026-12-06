@@ -64,6 +64,45 @@
   @keyframes pulse { 50% { opacity: .25; } }
   #clock { position: fixed; top: 44px; right: 104px; text-align: right; font-size: 30px; font-weight: 300; letter-spacing: .08em; color: var(--c); text-shadow: 0 0 12px var(--cd); }
   #date { position: fixed; top: 84px; right: 104px; font-size: 13px; letter-spacing: .25em; opacity: .6; text-transform: uppercase; }
+  /* a thought bubble by her head: dots while she thinks, an icon and a word while she does something
+     (searching, the weather, the clock, a note…). It follows her (the face's anchor), with two small
+     bubbles trailing down to her head */
+  #bubble { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 2; opacity: 0; transform: translate(-6px, -100%) scale(.6);
+    transform-origin: 0 100%; transition: opacity .35s, transform .45s cubic-bezier(.3, 1.6, .5, 1); }
+  #bubble.on { opacity: 1; transform: translate(-6px, -100%) scale(1); }
+  #bubble.flip { transform: translate(calc(-100% + 6px), -100%) scale(.6); transform-origin: 100% 100%; }
+  #bubble.flip.on { transform: translate(calc(-100% + 6px), -100%) scale(1); }
+  #bubble.flip .b { margin: 0 26px 30px 0; }
+  #bubble.flip i:nth-of-type(1) { left: auto; right: 14px; } #bubble.flip i:nth-of-type(2) { left: auto; right: 2px; }
+  #bubble .b { position: relative; display: flex; align-items: center; gap: 10px; margin: 0 0 30px 26px; padding: 10px 16px 10px 12px;
+    border-radius: 999px; border: 1.5px solid var(--c); background: #06101cdd; box-shadow: 0 0 22px var(--cd), inset 0 0 14px hsl(var(--hue) 90% 60% / .12);
+    color: var(--c); white-space: nowrap; }
+  #bubble.on .b { animation: float 3s ease-in-out infinite; }
+  #bubble:not(.on) * { animation: none !important; }      /* hidden: nothing keeps moving */
+  #bubble.think .b { padding: 15px 22px; }
+  #bubble i { position: absolute; border: 1.5px solid var(--c); border-radius: 50%; background: #06101cdd; box-shadow: 0 0 10px var(--cd); }
+  #bubble i:nth-of-type(1) { width: 14px; height: 14px; left: 14px; bottom: 12px; }
+  #bubble i:nth-of-type(2) { width: 8px; height: 8px; left: 2px; bottom: 0; }
+  #bubble svg { width: 30px; height: 30px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+    filter: drop-shadow(0 0 4px var(--c)); overflow: visible; }
+  #bubble svg > * { display: none; } #bubble svg .show { display: inline; }
+  #bubble span { font-size: 13px; letter-spacing: .16em; text-transform: uppercase; color: #dff6ff; }
+  #bubble.think span, #bubble.think svg { display: none; }
+  #bubble .dots { display: none; gap: 6px; } #bubble.think .dots { display: flex; }
+  #bubble .dots b { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); animation: dot 1.2s ease-in-out infinite; }
+  #bubble .dots b:nth-child(2) { animation-delay: .15s; } #bubble .dots b:nth-child(3) { animation-delay: .3s; }
+  @keyframes dot { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-6px); opacity: 1; } }
+  @keyframes float { 50% { transform: translateY(-4px); } }
+  /* the icons' own motion */
+  .ic-web { animation: seek 1.6s ease-in-out infinite; transform-box: fill-box; }
+  @keyframes seek { 0%, 100% { transform: translate(-2px, 1px); } 25% { transform: translate(2px, -2px); } 50% { transform: translate(3px, 2px); } 75% { transform: translate(-2px, -1px); } }
+  .ic-spin { animation: spin 2.4s linear infinite; transform-origin: 12px 12px; } .ic-fast { animation-duration: 1s; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .ic-sun { animation: spin 6s linear infinite; transform-origin: 8px 8px; }
+  .ic-cloud { animation: drift 2.4s ease-in-out infinite; } @keyframes drift { 50% { transform: translateX(2px); } }
+  .ic-pen { animation: write 1s ease-in-out infinite; } @keyframes write { 0%, 100% { transform: translate(0, 0); } 33% { transform: translate(-3px, 1px); } 66% { transform: translate(-1px, -1px); } }
+  .ic-beat { animation: beat 1.1s ease-in-out infinite; transform-origin: 12px 13px; } @keyframes beat { 15% { transform: scale(1.18); } 30% { transform: scale(.95); } 45% { transform: scale(1.1); } }
+  .ic-blink { animation: blinkk 1s steps(2) infinite; } @keyframes blinkk { 50% { opacity: .2; } }
   #you { position: fixed; left: 12%; right: 12%; top: 14%; text-align: center; font-size: clamp(14px, 1.3vw, 22px); opacity: 0; transition: opacity .6s; color: #9fb6c8; font-style: italic; text-shadow: 0 0 14px #000, 0 0 4px #000, 0 0 2px #000; }
   #you.on { opacity: .85; }
   #subs { position: fixed; left: 10%; right: 10%; bottom: 9%; text-align: center; font-size: clamp(18px, 2.1vw, 34px); line-height: 1.35;
@@ -183,6 +222,17 @@
 <div id="timers"></div>
 <div id="confirm"><div class="q" data-i18n="confirm.q"></div><div class="what"></div>
   <div class="opts"><button data-a="yes" data-i18n="confirm.yes"></button><button data-a="no" data-i18n="confirm.no"></button><button data-a="always" data-i18n="confirm.always"></button></div></div>
+<div id="bubble"><i></i><i></i><div class="b"><div class="dots"><b></b><b></b><b></b></div>
+  <svg viewBox="0 0 24 24">
+    <g data-ic="web"><g class="ic-web"><circle cx="10.5" cy="10.5" r="5.5"/><path d="M14.5 14.5L20 20"/><path d="M8 9a3 3 0 0 1 2.5-1.5" opacity=".6"/></g></g>
+    <g data-ic="weather"><g class="ic-sun"><circle cx="8" cy="8" r="2.6"/><path d="M8 2.5v1.3M8 12.2v1.3M2.5 8h1.3M12.2 8h1.3M4.1 4.1l.9.9M11 11l.9.9M4.1 11.9l.9-.9M11 5l.9-.9"/></g><path class="ic-cloud" d="M9 19h9a3.2 3.2 0 0 0 .4-6.4A4.8 4.8 0 0 0 9.3 13 3 3 0 0 0 9 19z" fill="#06101c"/></g>
+    <g data-ic="time"><circle cx="12" cy="12" r="8.5"/><path class="ic-spin" d="M12 12V6.5"/><path class="ic-spin ic-fast" d="M12 12h4"/></g>
+    <g data-ic="calc"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8 7h8"/><path class="ic-blink" d="M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01"/></g>
+    <g data-ic="pc"><g class="ic-spin"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.3M12 18.2v2.3M3.5 12h2.3M18.2 12h2.3M6 6l1.6 1.6M16.4 16.4L18 18M6 18l1.6-1.6M16.4 7.6L18 6"/></g></g>
+    <g data-ic="notes"><path d="M6 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20z"/><path d="M14 3.5V8h4M9 12h6M9 15h4"/><path class="ic-pen" d="M19.5 13.5l-5 5-2 .5.5-2 5-5z" fill="#06101c"/></g>
+    <g data-ic="memory"><path class="ic-beat" d="M12 19.5s-7-4.3-7-9.2A3.8 3.8 0 0 1 12 8a3.8 3.8 0 0 1 7 2.3c0 4.9-7 9.2-7 9.2z"/></g>
+    <g data-ic="waking"><circle cx="12" cy="12" r="8" opacity=".3"/><path class="ic-spin ic-fast" d="M12 4a8 8 0 0 1 8 8"/></g>
+  </svg><span></span></div></div>
 <div id="you"></div>
 <div id="err"></div>
 <div id="subs"></div>
@@ -234,7 +284,7 @@ const FACES = {
   screen: async () => new (await import("./faces/screenface.js")).ScreenFace($("face"), speaker),
   orb: async () => new (await import("./faces/orbface.js")).OrbFace($("face"), speaker),
 };
-let stateSince = 0;                              // when the core's state began, on its clock
+let stateSince = 0, doing = null;              // doing: what she is doing now (a tool's topic), from the core                              // when the core's state began, on its clock
 let face = null, faceId = null, state = "loading", cfg = null, ws = null, muted = false, attention = false, note = null, attentionUntil = 0;
 
 let fading = [];                                 // the face going away, while the new one fades in
@@ -297,7 +347,7 @@ function connect() {
     for (let i = 0; i < 8; i++) setTimeout(() => send({ type: "time", t0: Date.now() / 1000 }), 300 + i * 250);
     setTimeout(() => send({ type: "clock", offset_ms: Math.round(coreClock.offset * 1000), rtt_ms: Math.round(coreClock.rtt * 1000) }), 2600);
   };
-  ws.onclose = () => { if (state !== "loading") { state = "offline"; face?.setState("idle"); } $("st").textContent = t("st.connecting"); setTimeout(connect, 1500); };
+  ws.onclose = () => { doing = null; face?.setActivity?.(null); if (state !== "loading") { state = "offline"; face?.setState("idle"); } $("st").textContent = t("st.connecting"); setTimeout(connect, 1500); };
   ws.onmessage = ev => onMsg(JSON.parse(ev.data));
 }
 const send = m => ws?.readyState === 1 && ws.send(JSON.stringify(m));
@@ -307,12 +357,13 @@ async function onMsg(m) {
     case "hello": coreClock.sample(Date.now() / 1000, m.now, Date.now() / 1000 + 1); stateSince = m.since; cfg = m.config; muted = !!cfg.mic?.muted; speaker.setVolume(cfg.voice?.volume ?? 1); showName(); await useFace(cfg.display.face); state = m.state; showState(); shell?.config?.(cfg); break;
     case "config": cfg = m.config; speaker.setVolume(cfg.voice?.volume ?? 1); showName(); await useFace(cfg.display.face); showState(); shell?.config?.(cfg); break;
     case "status": if (state === "loading") $("st").textContent = m.key ? t("st." + m.key) : m.text; break;
-    case "state": state = m.value; stateSince = coreClock.now(); showState(); if (state === "speaking") shell?.speaking?.(); break;
+    case "state": state = m.value; stateSince = coreClock.now(); showState(); bubble(); if (state === "speaking") shell?.speaking?.(); break;
     case "attention":                   // she listens without her name for m.seconds: shown with its countdown
       attention = m.on;
       attentionUntil = m.on ? performance.now() / 1000 + (m.seconds || 0) : 0;
       showState(); break;
-    case "note": note = m.key; showState(); break;
+    case "note": note = m.key; showState(); bubble(); break;
+    case "doing": doing = m.what || null; face?.setActivity?.(doing); bubble(); break;
     case "timers": timers = m.items; drawTimers(); break;
     case "timer_fired": face?.setEmotion?.("surprised"); break;
     case "confirm":
@@ -337,6 +388,34 @@ speaker.onfinish = u => { if (!u.test) send({ type: "playback_ended", id: u.id }
 function clearSubs() {
   $("subs").classList.add("out");
   setTimeout(() => { if ($("subs").classList.contains("out")) { $("subs").innerHTML = ""; subsAt = {}; } }, 600);
+}
+
+// ---- the thought bubble: what she is doing, or dots while she thinks; it follows her head
+const ICON_OF = { web: "web", weather: "weather", time: "time", calc: "calc", pc: "pc", kdesktop: "pc", notes: "notes", memory: "memory", waking: "waking" };
+let bubbleAt = "";
+function bubble() {
+  const b = $("bubble");
+  const what = doing ? (ICON_OF[doing] ?? "pc") : note === "waking" ? "waking" : null;
+  const think = !what && state === "thinking";
+  b.classList.toggle("on", !!what || think);
+  b.classList.toggle("think", think);
+  if (what) {
+    for (const g of b.querySelectorAll("[data-ic]")) g.classList.toggle("show", g.dataset.ic === what);
+    b.querySelector("span").textContent = t("doing." + what);
+  }
+}
+function placeBubble() {
+  const a = face?.anchor?.(); if (!a) return;
+  const b = $("bubble"), key = Math.round(a[0]) + "," + Math.round(a[1]) + "," + b.className + b.textContent;
+  if (key === bubbleAt) return;
+  bubbleAt = key;
+  // no room on the right (a small window): on the other side of her head
+  // no room on the right (a small window): on the other side of her head; no room there either: kept inside
+  const w = b.offsetWidth, mirror = 2 * face.cx - a[0];
+  const flip = a[0] + w > innerWidth - 8 && mirror - w >= 8;
+  const x = flip ? mirror : Math.max(8, Math.min(a[0], innerWidth - 8 - w));
+  b.classList.toggle("flip", flip);
+  b.style.left = x + "px"; b.style.top = Math.max(b.offsetHeight + 8, a[1]) + "px";
 }
 
 // ---- the status bars: your voice while she listens, hers while she speaks
@@ -576,7 +655,7 @@ function governor(dt) {
     const hue = (face.f?.s.hue ?? 190).toFixed(0);
     if (hue !== lastHue) { lastHue = hue; document.documentElement.style.setProperty("--hue", hue); }
   }
-  subs(); hitTest(); bars(now / 1000);
+  subs(); hitTest(); bars(now / 1000); placeBubble();
   window.__echo.frames++;
 })(last);
 </script>

@@ -590,7 +590,7 @@ async function facePreviews() {
     const speaker = { speaking: false, energy: 0, weights: { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 } };
     try {
       const face = new (await mods[box.dataset.face]())(box, speaker);
-      face.scale = box.dataset.face === "orb" ? 1.3 : 1.95;
+      face.scale = box.dataset.face === "orb" ? 1.3 : 1.55;
       face.setState("listening");
       live.push({ box, face, speaker });
     } catch { box.remove(); }

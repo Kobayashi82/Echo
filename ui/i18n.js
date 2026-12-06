@@ -17,6 +17,8 @@ const STR = {
     "ctl.exitfull": "Salir de pantalla completa", "ctl.voice.here": "Su voz suena aquí", "ctl.voice.take": "Que su voz suene aquí",
     "start.title": "Echo en el navegador", "start.go": "Haz clic para empezar",
     "start.why": "El navegador necesita un clic antes de dejar sonar su voz.",
+    "doing.web": "buscando", "doing.weather": "mirando el tiempo", "doing.time": "mirando el reloj", "doing.calc": "calculando",
+    "doing.pc": "en el ordenador", "doing.notes": "con tus notas", "doing.memory": "recordando", "doing.waking": "despertando",
     "err.webgl": "Este navegador no puede dibujar su cara (necesita WebGL 2).",
 
     // settings: frame
@@ -169,6 +171,8 @@ const STR = {
     "ctl.exitfull": "Exit full screen", "ctl.voice.here": "Her voice plays here", "ctl.voice.take": "Play her voice here",
     "start.title": "Echo in the browser", "start.go": "Click to start",
     "start.why": "The browser needs a click before it lets her voice play.",
+    "doing.web": "searching", "doing.weather": "checking the weather", "doing.time": "checking the clock", "doing.calc": "working it out",
+    "doing.pc": "on the computer", "doing.notes": "with your notes", "doing.memory": "remembering", "doing.waking": "waking up",
     "err.webgl": "This browser can't draw her face (it needs WebGL 2).",
 
     "set.title": "SETTINGS", "set.saved": "Saved", "set.offline": "Connecting to the core…",

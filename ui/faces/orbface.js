@@ -1,19 +1,16 @@
-// Face 2: an energy core. Plasma flows inside a glass sphere, the voice ripples around its rim, HUD rings turn
-// around it (faster while she thinks), and inside are her eyes and a mouth that becomes the waveform as she talks.
+// Face 2: an energy core. Soft light flows inside a glass sphere, the voice ripples around its rim, HUD rings turn
+// around it (faster while she thinks), and inside is her face (faces/cute.js), the same as face 1's.
 import { FaceState, Smooth } from "./common.js";
 import { GLFace } from "./gl.js";
+import { FACE_GLSL, faceUniforms } from "./cute.js";
 
 const N = 64;   // voice history, drawn around the rim
 
-const FRAG = `
+const FU = 0.25;  // one face unit, in orb radii
+
+const FRAG = FACE_GLSL + `
 uniform vec2 uRes, uCenter; uniform float uR, uPx, uTime, uWake, uHue, uEn, uThink, uSpin, uBg, uListen, uFlow;
 uniform float uHist[${N}];
-uniform vec4 uE0, uE1;        // eye: centre x, y, half width, half height (orb radius units, y down)
-uniform vec4 uA0, uA1;        // happy arc: centre x, y, radius, how much it shows (eye shows 1 - that)
-uniform vec2 uTilt;           // eyes' tilt, each side
-uniform vec4 uM;              // mouth: half width, y, curve, waveform amplitude
-uniform vec4 uW;              // waveform: phase, frequency, second phase, how open (vowel)
-uniform float uBlush;
 uniform float uBoot, uShock, uZ, uSpark, uRot;   // HUD starting up, the mood-change wave, sleep Zs, sparks, face tilt
 out vec4 o;
 
@@ -25,13 +22,6 @@ float rim(float a, float k) {
   float v = hist(u * 2.) * (k < .5 ? .11 : .065);
   return 1. + k * .045 + v * sin(a * (4. + k * 3.) + uTime * 5.) + .008 * sin(a * 7. + uTime * (1.3 + k));
 }
-// the mouth's middle line (the emotion's curve) and how far it opens there (the voice, rippling along it)
-float mouthMid(float x) { float e = x / uM.x; return uM.y + uM.z * (1. - e * e) - uM.z * .5; }
-float mouthOpen(float x) {
-  float u = x / uM.x * .5 + .5, env = pow(max(0., sin(clamp(u, 0., 1.) * PI)), .6);
-  return uM.w * env * (1. + .14 * sin(u * uW.y * .5 + uW.x) + .08 * sin(u * uW.y - uW.z));
-}
-
 void main() {
   vec2 fc = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
   vec2 p = (fc - uCenter) / uR;
@@ -55,9 +45,10 @@ void main() {
       float n = fbm(sp * 1.4 + q * 2.2 + vec2(0., -t * .2));
       float rid = 1. - abs(2. * fbm(sp * 2.1 - q * 1.7 + vec2(t * .1, 0.)) - 1.);   // thin bright filaments
       float fres = pow(clamp(r, 0., 1.), 3.);
-      vec3 body = mix(c3, c1, n) * (.06 + .3 * n * n);
-      body += mix(c1, c2, n) * pow(rid, 7.) * (.55 + .5 * fres);
-      body *= .45 + 1.1 * fres;
+      vec3 body = mix(c3, c1, n) * (.1 + .32 * n);
+      body += mix(c1, c2, n) * pow(rid, 12.) * (.25 + .3 * fres);         // a few faint threads of light
+      body += hsl2rgb(uHue + 20., .9, .7) * .12 * exp(-dot(p - vec2(0., .1), p - vec2(0., .1)) * 2.5);   // a soft glow behind her face
+      body *= .5 + .9 * fres;
       body += c1 * .4 * fres * fres;
       body *= 1. + uEn * .35 + uThink * .35;
       // her voice: soft waves of light rising from the centre
@@ -119,32 +110,10 @@ void main() {
       float rs = 1. + uShock * .85, k = (1. - uShock) * (1. - uShock);
       col += c2 * w * k * (smoothstep(px, 0., abs(r - rs) - .006) * 1.3 + .35 * exp(-abs(r - rs) * 22.));
     }
-    // the face: two eyes (or happy arcs) and the mouth, white-hot in the plasma's colour
-    if (r < 1.) {
-      p = mat2(cos(uRot), -sin(uRot), sin(uRot), cos(uRot)) * p;     // the face leans a little
-      vec3 fcol = mix(vec3(1.), c1, .25) * 1.6 * w;
-      float dF = 1e3;
-      for (int i = 0; i < 2; i++) {
-        vec4 E = i == 0 ? uE0 : uE1, A = i == 0 ? uA0 : uA1;
-        float t = i == 0 ? uTilt.x : uTilt.y;
-        vec2 q = p - E.xy; q = mat2(cos(t), sin(t), -sin(t), cos(t)) * q;
-        float de = sdEllipse(q, E.zw);
-        dF = min(dF, mix(de, 1e3, step(.99, A.w)) + A.w * .2);
-        if (A.w > .01) dF = min(dF, sdArc(p, A.xy, A.z, -PI * .85, -PI * .15) - .022 + (1. - A.w) * .2);
-      }
-      col += fcol * smoothstep(px, -px, dF) + c2 * w * (.5 * exp(-max(dF, 0.) * 45.) + .15 * exp(-max(dF, 0.) * 12.));
-      float x = clamp(p.x, -uM.x, uM.x);
-      float sl = (mouthMid(x + .01) - mouthMid(x - .01)) / .02;
-      float dy = p.y - mouthMid(x), mo = mouthOpen(x);
-      float dIn = (dy > 0. ? dy - mo : -dy - mo * .4) / sqrt(1. + sl * sl);   // < 0 inside the opening (the lower lip drops more)
-      float dm = length(vec2(p.x - x, max(dIn, 0.))) + min(dIn, 0.) - .014;
-      float edge = smoothstep(px, -px, dm), deep = smoothstep(.005, .03, -dIn - .014);
-      col += fcol * edge * (1. - .7 * deep) + c2 * w * (.5 * exp(-max(dm, 0.) * 45.) + .15 * exp(-max(dm, 0.) * 12.));
-      col = mix(col, c3 * w * .25, deep * .85);       // the inside of the open mouth: dark
-      if (uBlush > .01) for (int i = -1; i <= 1; i += 2) {
-        float d = sdEllipse(p - vec2(float(i) * .42, .1), vec2(.1, .045));
-        col += hsl2rgb(345., .9, .65) * w * uBlush * .5 * smoothstep(.04, -.04, d);
-      }
+    // her face, leaning a little
+    if (r < 1.02) {
+      vec2 pf = mat2(cos(uRot), -sin(uRot), sin(uRot), cos(uRot)) * p / ${FU};
+      face(pf, px / ${FU}, col, cov);
     }
   }
   // asleep: Zs drift up from her
@@ -177,6 +146,9 @@ export class OrbFace extends GLFace {
   setEmotion(e) { this.f.setEmotion(e); }
   setState(s, since) { this.f.setState(s, since); }
   setUserEnergy(e) { this.userTarget = e; }
+  setActivity(a) { this.f.setActivity(a); }
+  // where a thought bubble starts: up and to the right of the sphere (CSS pixels)
+  anchor() { return this.R ? [this.cx + 0.82 * this.R, this.cy - 0.78 * this.R] : null; }
   hit(x, y) { return this.R ? Math.hypot(x - this.cx, y - this.cy) < this.R * 1.45 : false; }
 
   update(dt) {
@@ -200,7 +172,7 @@ export class OrbFace extends GLFace {
     const u = {
       uRes: [this.canvas.width, this.canvas.height], uCenter: [cx * d, cy * d], uR: R * d, uPx: 1 / (R * d),
       uTime: t % 3600, uWake: wake, uHue: s.hue, uEn: en, uThink: th, uSpin: spin % 3600, uBg: this.bg,
-      uListen: this.userE.v, uFlow: this.flow % 3600, uHist: this.hist, uBlush: s.blush,
+      uListen: this.userE.v, uFlow: this.flow % 3600, uHist: this.hist,
       uBoot: f.sweep, uShock: Math.min(1, f.kick / 0.9),
     };
     const idleFor = f.st === "idle" ? f.time - f.stateSince : 0;
@@ -209,25 +181,8 @@ export class OrbFace extends GLFace {
     u.uSpark = this.spark.to(f.emotion === "excited" || f.emotion === "happy" && sp.speaking ? 1 : 0, dt, 0.3);
     const lean = { doubtful: 0.08, teasing: -0.07, thinking: 0.05, tender: -0.05 }[f.emotion] ?? 0;
     u.uRot = this.lean.to(lean, dt, 0.35) + f.sway() * 0.025 * s.energy;
-    // eyes: soft ellipses (lid = squash), or happy arcs
-    const gx = f.gaze.x.v * 0.12, gy = -f.gaze.y.v * 0.1;
-    for (const side of [-1, 1]) {
-      const i = side < 0 ? 0 : 1;
-      const k = s.size * (1 + s.asym * (side > 0 ? 0.12 : -0.05)) * (1 + this.userE.v * 0.1);
-      const lid = Math.min(1, s.lid + f.blink.v + this.sleepy.v * 0.6);
-      const arc = Math.min(1, s.arc + (side < 0 ? s.wink : 0));
-      const ex = side * 0.3 + gx, ey = -0.12 + gy;
-      const eh = 0.2 * k * (1 - lid), ew = 0.1 * k;
-      u["uE" + i] = [ex, ey + 0.1 * k * lid, ew / 2, Math.max(0.012, eh / 2)];
-      u["uA" + i] = [ex, ey + 0.03, 0.09 * k, arc > 0.5 ? 1 : arc * 0.6];
-    }
-    u.uTilt = [s.tilt * 0.35, -s.tilt * 0.35];
-    // mouth: a line that becomes the live waveform while speaking; its width from the vowel
-    const wv = sp.weights;
-    const mw = 0.42 + wv.ee * 0.15 - wv.ou * 0.15;
-    u.uM = [mw / 2, 0.28 + gy * 0.5, s.mouth * 0.08, (sp.speaking ? en : 0) * (0.09 + 0.11 * (wv.aa + wv.oh * 0.8 + wv.ou * 0.5))];
-    const tw = t % 3600;          // the shader's floats can't hold the clock's seconds since 1970
-    u.uW = [tw * 26 % (Math.PI * 2), 18 + wv.ee * 6 - wv.ou * 6, tw * 13 % (Math.PI * 2), wv.aa + wv.oh];
+    Object.assign(u, faceUniforms(f, sp, { ue: this.userE.v, sleepy: this.sleepy.v, bob: Math.sin(t * 1.4) * 0.04 }));
+    u.uFLight = 0.55;
     this.draw(u);
   }
 }

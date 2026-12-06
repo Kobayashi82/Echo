@@ -162,6 +162,8 @@ class Toolbox:
                 return "The user didn't answer: it was not done."
         t0 = time.perf_counter()
         loop = asyncio.get_running_loop()
+        # the screens show what she is doing (a bubble with its icon: searching, the weather, a note…)
+        await self.core.send({"type": "doing", "what": tool.topic, "tool": name})
         try:
             res: Result = await asyncio.wait_for(loop.run_in_executor(self.core.cpu_pool, tool.run, args, self.ctx), tool.timeout)
         except asyncio.TimeoutError:
@@ -169,6 +171,8 @@ class Toolbox:
         except Exception as e:
             LOG.exception("tool %s failed", name)
             res = Result(False, f"It failed: {e}")
+        finally:
+            await self.core.send({"type": "doing", "what": None})
         ms = round(1000 * (time.perf_counter() - t0))
         LOG.info("tool %s %s (%d ms, %s): %s", name, json.dumps(args, ensure_ascii=False), ms, "ok" if res.ok else "FAILED", res.text[:300])
         done = Done(name, res.ok, res.text)

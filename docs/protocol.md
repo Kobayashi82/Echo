@@ -27,6 +27,7 @@ El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mis
 | `config` | `config` | la configuración cambió |
 | `status` | `key` (`loading_voice`, `ready`, `starting_llm`) | mensaje mientras carga; la interfaz lo traduce |
 | `note` | `key` (`waking`) o `null` | aviso pasajero: el modelo se está cargando |
+| `doing` | `what` (el tema de la herramienta: `web`, `weather`, `time`, `calc`, `pc`, `notes`, `memory`, `kdesktop`…) o `null`, `tool` | qué está haciendo: la pantalla saca un bocadillo con su icono y mueve la mirada |
 | `state` | `value`: `loading` `idle` `listening` `thinking` `speaking` | estado del avatar |
 | `attention` | `on`, `seconds` | te escucha sin que digas su nombre (tras llamarla o tras responder, en modo híbrido) |
 | `user_start` | — | has empezado a hablar |

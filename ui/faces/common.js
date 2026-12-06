@@ -1,22 +1,25 @@
 // Shared bits for the "screen" faces: emotion parameters, smoothing, blink and gaze.
 
+// optional values of SHAPES, 0 when an emotion leaves them out
+const ZERO = { lookUp: 0, asym: 0, blush: 0, wink: 0, mouthOpen: 0, grin: 0, cat: 0, closed: 0 };
 export const EMOTIONS = ["neutral", "happy", "excited", "sad", "angry", "surprised", "thinking", "doubtful", "teasing", "tender"];
 
 // Per-emotion face shape (all faces read the same table):
 //  lid:   upper-lid cut (0 open, 1 closed)       tilt: inner-corner tilt (+ = angry/slanted, - = sad)
-//  arc:   happy "^ ^" eyes (0..1)                 size: eye scale
-//  mouth: base curve (+ smile, - frown)           hue:  accent colour (deg)   energy: motion speed
+//  arc:   happy «^ ^» eyes (0..1)                 size: eye scale        closed: eyes shut «‿ ‿» (0..1)
+//  mouth: base curve (+ smile, - frown)           grin: mouth open in a smile while silent    cat: «ω» mouth
+//  hue:   accent colour (deg)   energy: motion speed   blush: rosy cheeks (there is always a little)
 export const SHAPES = {
-  neutral:   { lid: 0.05, tilt: 0,    arc: 0,   size: 1,    mouth: 0.15, hue: 190, energy: 1 },
-  happy:     { lid: 0,    tilt: 0,    arc: 1,   size: 1,    mouth: 0.8,  hue: 175, energy: 1.2 },
-  excited:   { lid: 0,    tilt: 0,    arc: 0,   size: 1.2,  mouth: 0.9,  hue: 160, energy: 1.8 },
-  sad:       { lid: 0.18, tilt: -0.35, arc: 0,   size: 0.9,  mouth: -0.6, hue: 220, energy: 0.6 },
-  angry:     { lid: 0.3,  tilt: 0.8,  arc: 0,   size: 0.95, mouth: -0.5, hue: 0,   energy: 1.4 },
-  surprised: { lid: 0,    tilt: 0,    arc: 0,   size: 1.35, mouth: 0,    hue: 195, energy: 1.5, mouthOpen: 0.7 },
-  thinking:  { lid: 0.2,  tilt: 0.15, arc: 0,   size: 0.95, mouth: -0.1, hue: 260, energy: 0.8, lookUp: 1 },
-  doubtful:  { lid: 0.25, tilt: 0.3,  arc: 0,   size: 0.95, mouth: -0.2, hue: 210, energy: 0.9, asym: 1 },
-  teasing:   { lid: 0.3,  tilt: 0,    arc: 0,   size: 1,    mouth: 0.6,  hue: 300, energy: 1.1, wink: 1 },
-  tender:    { lid: 0.1,  tilt: -0.2, arc: 1,   size: 1,    mouth: 0.6,  hue: 330, energy: 0.8, blush: 1 },
+  neutral:   { lid: 0,    tilt: 0,     arc: 0, size: 1,    mouth: 0.45, hue: 190, energy: 1 },
+  happy:     { lid: 0,    tilt: 0,     arc: 1, size: 1,    mouth: 0.9,  hue: 175, energy: 1.2, grin: 1, blush: 0.4 },
+  excited:   { lid: 0,    tilt: 0,     arc: 0, size: 1.14, mouth: 1,    hue: 160, energy: 1.8, grin: 1, blush: 0.3 },
+  sad:       { lid: 0.14, tilt: -0.4,  arc: 0, size: 1.02, mouth: -0.55, hue: 220, energy: 0.6 },
+  angry:     { lid: 0.26, tilt: 0.55,  arc: 0, size: 0.94, mouth: -0.45, hue: 0,  energy: 1.4 },
+  surprised: { lid: 0,    tilt: 0,     arc: 0, size: 1.18, mouth: 0,    hue: 195, energy: 1.5, mouthOpen: 1 },
+  thinking:  { lid: 0.12, tilt: 0.1,   arc: 0, size: 0.97, mouth: 0.05, hue: 260, energy: 0.8, lookUp: 1, asym: 0.6 },
+  doubtful:  { lid: 0.18, tilt: 0.22,  arc: 0, size: 0.97, mouth: -0.1, hue: 210, energy: 0.9, asym: 1 },
+  teasing:   { lid: 0.1,  tilt: 0,     arc: 0, size: 1,    mouth: 0.5,  hue: 300, energy: 1.1, wink: 1, cat: 1, blush: 0.3 },
+  tender:    { lid: 0,    tilt: -0.15, arc: 1, size: 1,    mouth: 0.7,  hue: 330, energy: 0.8, blush: 1 },
 };
 
 // The core's clock, shared by every screen (the app, browsers, other devices): what the face does is worked out
@@ -65,7 +68,7 @@ export class Smooth {
 export class FaceState {
   constructor() {
     this.emotion = "neutral"; this.state = "idle";
-    this.s = { ...SHAPES.neutral, lookUp: 0, asym: 0, blush: 0, wink: 0, mouthOpen: 0 };
+    this.s = { ...SHAPES.neutral, ...ZERO };
     this.blink = { v: 0 };
     this.gaze = { x: new Smooth(), y: new Smooth(), tx: 0, ty: 0 };
     this.wake = new Smooth(0);   // 0 asleep/dim .. 1 fully present
@@ -75,6 +78,8 @@ export class FaceState {
     this.kick = 99;                // seconds since the mood changed, for one-off effects
     this.sweep = 0;                // a light sweeping down as she wakes up (and when the page opens): 0..1, 1 done
   }
+  // what she is doing (from the core's «doing»: web, weather, time, calc, pc, notes, memory, kdesktop…) moves her eyes
+  setActivity(a) { this.activity = a || null; }
   // long asleep: nothing moves fast, the page may draw fewer frames
   quiet() { return this.st === "idle" && this.time - this.stateSince > 45 && this.emotion === "neutral"; }
   setEmotion(e) {
@@ -93,7 +98,7 @@ export class FaceState {
     if (Math.abs(off) > 0.5) this.time += off;
     else this.time += off * Math.min(1, dt * 2);
     if (this.emotion !== "neutral" && this.time - this.since > 9) this.emotion = "neutral";
-    const target = { lookUp: 0, asym: 0, blush: 0, wink: 0, mouthOpen: 0, ...SHAPES[this.emotion] };
+    const target = { ...ZERO, ...SHAPES[this.emotion] };
     for (const k in target) {
       if (k === "hue") { let d = ((target.hue - this.s.hue + 540) % 360) - 180; this.s.hue += d * (1 - Math.exp(-dt / 0.4)); }
       else this.s[k] += (target[k] - (this.s[k] ?? 0)) * (1 - Math.exp(-dt / 0.18));
@@ -110,8 +115,12 @@ export class FaceState {
     // gaze: small saccades, up-aside when thinking, front when talking/listening
     const g = this.gaze, [gx, gy] = glanceAt(this.time);
     g.tx = gx * (st === "idle" ? 0.8 : 0.25); g.ty = gy * (st === "idle" ? 0.4 : 0.15);
-    const lx = st === "thinking" || this.s.lookUp > 0.5 ? 0.55 : 0, ly = st === "thinking" || this.s.lookUp > 0.5 ? 0.5 : 0;
-    g.x.to(g.tx + lx, dt, 0.08); g.y.to(g.ty + ly, dt, 0.08);
+    let lx = st === "thinking" || this.s.lookUp > 0.5 ? 0.55 : 0, ly = st === "thinking" || this.s.lookUp > 0.5 ? 0.5 : 0;
+    const act = this.activity, T = this.time;
+    if (act === "web") { lx = Math.sin(T * 2.6) * 0.8; ly = -0.1; g.tx *= 0.2; g.ty *= 0.2; }        // reading: eyes sweep side to side
+    else if (act === "memory" || act === "notes") { lx = -0.55; ly = 0.5; }                         // remembering: up, the other side
+    else if (act) { lx = Math.sin(T * 1.1) * 0.25; ly = -0.55; }                                    // working on something: looking down at it
+    g.x.to(g.tx + lx, dt, act === "web" ? 0.05 : 0.08); g.y.to(g.ty + ly, dt, 0.08);
     this.st = st;
   }
 }
