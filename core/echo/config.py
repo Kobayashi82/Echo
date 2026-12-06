@@ -64,6 +64,8 @@ DEFAULTS = {
         "duck_level": 0.15,       # off | smart (ignores her own echo) | always
     },
     "memory": {"enabled": True, "learn": True, "recall": 4},
+    # «Lo que sabe» (knowledge.py): the user's folders, indexed by meaning so she can search them
+    "knowledge": {"folders": []},
     # disabled: tools turned off; risk: «when it asks» per tool (safe | once | always); approved: «yes, don't ask again»
     "tools": {"enabled": True, "location": "", "disabled": [], "risk": {}, "approved": []},
     "display": {"face": "screen", "mode": "screen", "monitor": 1, "desktop_size": 520},

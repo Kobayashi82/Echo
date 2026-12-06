@@ -1,6 +1,6 @@
 // Echo app: the avatar's screen. Full screen on a chosen monitor, or floating over the desktop.
 // Starts the core (Python) if it isn't running, and stops it on exit.
-const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, protocol, net, globalShortcut, shell: desktop } = require("electron");
+const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, protocol, net, globalShortcut, dialog, shell: desktop } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const netMod = require("net");
@@ -223,6 +223,11 @@ ipcMain.on("config", (_e, cfg) => {
 // she starts talking while hidden: show her (without taking the focus from what you are doing)
 ipcMain.on("speaking", () => { if (appCfg.show_on_speak && win && !win.isDestroyed() && !win.isVisible()) win.showInactive(); });
 // «open in the browser» (Ajustes › General): only Echo's own page on this PC
+// Ajustes › Lo que sabe: folders chosen with Windows' own dialog
+ipcMain.handle("pick-folders", async e => {
+  const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { properties: ["openDirectory", "multiSelections"] });
+  return r.canceled ? [] : r.filePaths;
+});
 ipcMain.on("open-url", (_e, url) => { if (/^http:\/\/localhost:\d+\/$/.test(url)) desktop.openExternal(url); });
 ipcMain.on("hotkeys-pause", (_e, on) => { if (on) globalShortcut.unregisterAll(); else applyAppSettings(); });
 

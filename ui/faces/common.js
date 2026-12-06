@@ -164,13 +164,14 @@ export class FaceState {
     g.tx = gx * (st === "idle" ? 0.8 : 0.25); g.ty = gy * (st === "idle" ? 0.4 : 0.15);
     let lx = st === "thinking" || this.s.lookUp > 0.5 ? 0.55 : 0, ly = st === "thinking" || this.s.lookUp > 0.5 ? 0.5 : 0;
     const act = this.activity, T = this.time;
-    if (act === "web") { lx = Math.sin(T * 2.6) * 0.8; ly = -0.1; g.tx *= 0.2; g.ty *= 0.2; }        // reading: eyes sweep side to side
+    const reading = act === "web" || act === "screen" || act === "files" || act === "docs";
+    if (reading) { lx = Math.sin(T * 2.6) * 0.8; ly = -0.1; g.tx *= 0.2; g.ty *= 0.2; }        // reading: eyes sweep side to side
     else if (act === "memory" || act === "notes") { lx = -0.55; ly = 0.5; }                         // remembering: up, the other side
     else if (act) { lx = Math.sin(T * 1.1) * 0.25; ly = -0.55; }                                    // working on something: looking down at it
     if (this.look && this.time < this.look[2] && !act) {                                       // the pointer
       lx = this.look[0] * 0.9; ly = -this.look[1] * 0.7; g.tx *= 0.15; g.ty *= 0.15;
     }
-    g.x.to(g.tx + lx, dt, act === "web" ? 0.05 : 0.08); g.y.to(g.ty + ly, dt, 0.08);
+    g.x.to(g.tx + lx, dt, reading ? 0.05 : 0.08); g.y.to(g.ty + ly, dt, 0.08);
     this.st = st;
   }
 }

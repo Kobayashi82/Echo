@@ -240,7 +240,7 @@ class Core:
         self.ducker = None                 # turns other programs down while she listens and talks (duck.py)
         self.confirming: asyncio.Future | None = None   # a yes/no she asked before a risky tool
         self.no_follow_up = False          # the user said goodbye: no listening without her name after her answer
-        self.toolbox = self.timers = self.notes = self.kdesktop = self.custom = self.mcp = None
+        self.toolbox = self.timers = self.notes = self.kdesktop = self.custom = self.mcp = self.knowledge = None
         self.loop: asyncio.AbstractEventLoop | None = None
         self.server = None                 # the WebSocket + web server (restarted when web.lan changes)
         # screens: the pages that show her face (the app's window, browsers), in the order they connected.
@@ -288,6 +288,8 @@ class Core:
         from .kdesktop import KDesktop
         self.kdesktop = KDesktop(self)
         self.kdesktop.start()
+        from .knowledge import Knowledge
+        self.knowledge = Knowledge(self)         # «Lo que sabe»: the user's folders, indexed in the background
         asyncio.create_task(self.timers.run())
         # the meaning model and the tools' example phrases load in the background: the first turn must not wait
         loop = asyncio.get_running_loop()
@@ -1053,6 +1055,7 @@ class Core:
                     old_web = dict(self.cfg["web"])
                     old_kd = dict(self.cfg["kdesktop"])
                     old_mcp = json.dumps(self.cfg.get("mcp"), sort_keys=True)
+                    old_docs = list(self.cfg.get("knowledge", {}).get("folders", []))
                     self.cfg = cfgmod.update(self.cfg, m.get("patch", {}))
                     if self.listener:
                         self.listener.cfg = self.cfg["mic"]
@@ -1069,13 +1072,16 @@ class Core:
                     if self.mcp and json.dumps(self.cfg.get("mcp"), sort_keys=True) != old_mcp:     # servers added, changed, off
                         self.mcp.sync()
                         await ws.send(json.dumps({"type": "mcp", "servers": self.mcp.info()}))
+                    if self.knowledge and self.cfg.get("knowledge", {}).get("folders", []) != old_docs:
+                        self.knowledge.rescan()
+                        await self.send(self.knowledge.info())
                     if self.cfg["kdesktop"] != old_kd and self.kdesktop:     # another address, off, hidden ones: read again
                         self.kdesktop.start(again=True)
                     if self.cfg["web"] != old_web:
                         await self.send(self.web_info())
                         wide = lambda w: bool(w.get("lan") or w.get("proxy"))
-                        if wide(self.cfg["web"]) != wide(old_web) or old_web.get("lan"):
-                            asyncio.create_task(self.serve())     # other address, or a new key: the connections start again
+                        if wide(self.cfg["web"]) != wide(old_web):
+                            asyncio.create_task(self.serve())     # another address to listen on: the connections start again
                 elif t == "clear_history":
                     self.brain.forget_conversation()
                 elif t.startswith("memory_"):
@@ -1099,6 +1105,11 @@ class Core:
                     undone = await self.toolbox.undo()
                     await self.send({"type": "memories_changed"})
                     await ws.send(json.dumps({"type": "undone", "text": undone}))
+                elif t == "knowledge_state":
+                    await ws.send(json.dumps(self.knowledge.info() if self.knowledge else {"type": "knowledge_state", "folders": []}))
+                elif t == "knowledge_rescan":
+                    if self.knowledge:
+                        self.knowledge.rescan()
                 elif t == "tools_list":
                     await ws.send(json.dumps({"type": "tools", "items": self._tools_info()}))
                 elif t == "tool_test":
@@ -1163,6 +1174,8 @@ class Core:
         await self.interrupt()
         if self.mcp:
             self.mcp.stop_all()
+        if self.knowledge:
+            self.knowledge.stop()
         if self.listener:
             self.listener.stop()
         if self.ducker:

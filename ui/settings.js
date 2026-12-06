@@ -16,6 +16,7 @@ const ICONS = {
   brain: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
   memory: '<path d="M12 4a4 4 0 0 0-4 4 3.5 3.5 0 0 0-3 5.5A3.5 3.5 0 0 0 8 19h1V4.5M12 4a4 4 0 0 1 4 4 3.5 3.5 0 0 1 3 5.5A3.5 3.5 0 0 1 16 19h-1V4.5M12 4v16"/>',
   activity: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  docs: '<path d="M3.5 6c2.6-1.2 5.6-1.2 8.5.8 2.9-2 5.9-2 8.5-.8v13c-2.6-1.2-5.6-1.2-8.5.8-2.9-2-5.9-2-8.5-.8z"/><path d="M12 6.8v13"/>',
   notes: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5"/>',
   links: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
   tools: '<path d="M14.7 6.3a4 4 0 0 0-5.2 5.2L4 17l3 3 5.5-5.5a4 4 0 0 0 5.2-5.2l-2.5 2.5-2.5-.5-.5-2.5z"/>',
@@ -40,7 +41,7 @@ function relabel() {
   $$("#ui-lang button").forEach(b => b.classList.toggle("on", b.dataset.lang === getLang()));
   document.title = `Echo · ${t("set.title").toLowerCase().replace(/^./, c => c.toUpperCase())}`;
   fillMonitors(); fillVoiceLists(); renderWeb(); renderKd();
-  if (cfg) { fill(); renderPresets(); renderMemories(); renderNotes(); renderTools(); renderActivity(activityItems); }
+  if (cfg) { fill(); renderPresets(); renderMemories(); renderNotes(); renderDocs(); renderTools(); renderActivity(activityItems); }
 }
 $$("#ui-lang button").forEach(b => b.onclick = () => {
   if (setLang(b.dataset.lang)) relabel();
@@ -390,7 +391,7 @@ $("#mem-clear").onclick = () => {
 
 // ---------- tools ----------
 let tools = [];
-const TOPICS = ["time", "calc", "weather", "web", "pc", "notes", "memory", "custom", "mcp", "kdesktop"];
+const TOPICS = ["time", "calc", "weather", "web", "pc", "files", "screen", "docs", "notes", "memory", "custom", "mcp", "kdesktop"];
 
 // ---------- her own tools (data/tools/*.json), MCP servers, secrets ----------
 let customFiles = [], mcpServers = [], secretNames = [];
@@ -525,6 +526,55 @@ $("#tool-list").onsubmit = e => {
   send({ type: "tool_test", name, args });
 };
 
+// ---------- «Lo que sabe»: the folders she reads ----------
+let docs = { folders: [], missing: [], files: 0, pieces: 0, failed: [], failed_count: 0 };
+function renderDocs() {
+  const folders = get("knowledge.folders") ?? docs.folders ?? [];
+  $("#docs-empty").hidden = folders.length > 0;
+  $("#docs-list").innerHTML = folders.map(f => `
+    <li data-path="${esc(f)}">
+      <span class="text path">${esc(f)}</span>
+      <span class="tools"><button class="icon-btn del" data-do="del" title="${t("docs.remove")}">${SVG.del}</button></span>
+      ${docs.missing?.includes(f) ? `<span class="meta"><span class="tag bad">${t("docs.missing")}</span></span>` : ""}
+    </li>`).join("");
+  $("#docs-count").textContent = folders.length ? t("docs.count", { files: docs.files ?? 0, pieces: docs.pieces ?? 0 }) : t("docs.none");
+  const busy = !!docs.running;
+  $("#docs-progress").textContent = busy ? t("docs.reading", { done: docs.done ?? 0, total: docs.total ?? 0, current: docs.current || "…" })
+    : folders.length && docs.last ? t("docs.uptodate", { when: new Date(docs.last * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) }) : "";
+  $("#docs-dot").className = busy ? "busy" : folders.length ? "ok" : "";
+  $("#docs-rescan").disabled = busy || !folders.length;
+  const fb = $("#docs-failed");
+  fb.hidden = !docs.failed_count;
+  fb.querySelector("summary").textContent = t("docs.failed", { n: docs.failed_count ?? 0 });
+  fb.querySelector("ul").innerHTML = (docs.failed ?? []).map(x => `
+    <li><span class="text path">${esc(x.path.split(/[\\/]/).pop())}</span><span class="meta"><span>${esc(x.error)}</span></span></li>`).join("");
+}
+function setFolders(list) {
+  const clean = [...new Set(list.map(x => x.trim().replace(/[\\/]+$/, "")).filter(Boolean))];
+  save("knowledge.folders", clean);
+  renderDocs();
+}
+$("#docs-add").onsubmit = e => {
+  e.preventDefault();
+  const v = $("#docs-new").value.trim().replace(/^"(.*)"$/, "$1");
+  if (!v) return;
+  setFolders([...(get("knowledge.folders") ?? []), v]);
+  $("#docs-new").value = "";
+};
+if (shell?.pickFolders) {
+  $("#docs-pick").hidden = false;
+  $("#docs-pick").onclick = async () => {
+    const picked = await shell.pickFolders();
+    if (picked?.length) setFolders([...(get("knowledge.folders") ?? []), ...picked]);
+  };
+}
+$("#docs-list").onclick = e => {
+  const b = e.target.closest("button[data-do=del]"); if (!b) return;
+  const p = b.closest("li").dataset.path;
+  setFolders((get("knowledge.folders") ?? []).filter(x => x !== p));
+};
+$("#docs-rescan").onclick = () => { send({ type: "knowledge_rescan" }); $("#docs-rescan").disabled = true; };
+
 // ---------- notes ----------
 let notes = [];
 function renderNotes() {
@@ -593,7 +643,7 @@ function connect() {
   ws = new WebSocket(location.protocol.startsWith("http") ? `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}` : "ws://127.0.0.1:8770");
   ws.onopen = () => {
     $("#offline").hidden = true;
-    send({ type: "list_devices" }); send({ type: "list_models" }); send({ type: "tools_list" }); send({ type: "web_info" }); send({ type: "kdesktop_state" });
+    send({ type: "list_devices" }); send({ type: "list_models" }); send({ type: "tools_list" }); send({ type: "web_info" }); send({ type: "kdesktop_state" }); send({ type: "knowledge_state" });
     send({ type: "custom_list" }); send({ type: "mcp_list" }); send({ type: "secrets_list" }); send({ type: "core_autostart" });
     refreshLists();
   };
@@ -605,6 +655,7 @@ function connect() {
     // the monitors: the app knows them; a browser gets them from the core (the app's screen sent them)
     if (!shell && (m.type === "hello" || m.type === "displays") && m.displays?.length) { monitors = m.displays; fillMonitors(); if (cfg) fill(); }
     if (m.type === "web_info") { web = m; renderWeb(); }
+    if (m.type === "knowledge_state") { docs = m; renderDocs(); }
     if (m.type === "kdesktop") { kd = m; renderKd(); }
     if (m.type === "kdesktop_paired") {
       $("#kd-pair-form button").disabled = false;

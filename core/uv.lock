@@ -333,6 +333,7 @@ dependencies = [
     { name = "onnx-asr", extra = ["hub"] },
     { name = "paradee" },
     { name = "pycaw" },
+    { name = "pypdf" },
     { name = "pyworld" },
     { name = "safetensors" },
     { name = "silero-vad" },
@@ -345,8 +346,14 @@ dependencies = [
     { name = "trafilatura" },
     { name = "websockets" },
     { name = "winrt-runtime" },
+    { name = "winrt-windows-data-pdf" },
     { name = "winrt-windows-foundation" },
+    { name = "winrt-windows-globalization" },
+    { name = "winrt-windows-graphics-imaging" },
     { name = "winrt-windows-media-control" },
+    { name = "winrt-windows-media-ocr" },
+    { name = "winrt-windows-storage" },
+    { name = "winrt-windows-storage-streams" },
 ]
 
 [package.metadata]
@@ -359,6 +366,7 @@ requires-dist = [
     { name = "onnx-asr", extras = ["hub"], specifier = ">=0.12.0" },
     { name = "paradee", git = "https://github.com/sahilmahendrakar/paradee?rev=2de547e45da92840a636c499eb0782e988be1e47" },
     { name = "pycaw", specifier = ">=20260927" },
+    { name = "pypdf", specifier = ">=7.2.0" },
     { name = "pyworld", specifier = ">=0.3.5" },
     { name = "safetensors", specifier = ">=0.8.0" },
     { name = "silero-vad", specifier = ">=6.3" },
@@ -371,8 +379,14 @@ requires-dist = [
     { name = "trafilatura", specifier = ">=2.4.0" },
     { name = "websockets", specifier = ">=17.4" },
     { name = "winrt-runtime", specifier = ">=4.2.1" },
+    { name = "winrt-windows-data-pdf", specifier = ">=4!10.0.28000.2957" },
     { name = "winrt-windows-foundation", specifier = ">=4!10.0.28000.2957" },
+    { name = "winrt-windows-globalization", specifier = ">=4!10.0.28000.2957" },
+    { name = "winrt-windows-graphics-imaging", specifier = ">=4!10.0.28000.2957" },
     { name = "winrt-windows-media-control", specifier = ">=4!10.0.28000.2957" },
+    { name = "winrt-windows-media-ocr", specifier = ">=4!10.0.28000.2957" },
+    { name = "winrt-windows-storage", specifier = ">=4!10.0.28000.2957" },
+    { name = "winrt-windows-storage-streams", specifier = ">=4!10.0.28000.2957" },
 ]
 
 [[package]]
@@ -1156,6 +1170,15 @@ wheels = [
 ]
 
 [[package]]
+name = "pypdf"
+version = "7.2.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/89/7b/5dff016bef001c3556c5fdd7645ec80251b78bb496b049d2ab9ec497b087/pypdf-7.2.0.tar.gz", hash = "sha256:b2c637b6f0be3def1f762fd8be20118736bafdffc75badab80db003d7a9ed110", size = 7253070, upload-time = "2026-11-26T15:38:53.825Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl", hash = "sha256:5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1", size = 428449, upload-time = "2026-11-26T15:38:52.262Z" },
+]
+
+[[package]]
 name = "python-dateutil"
 version = "4.0.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1763,6 +1786,20 @@ wheels = [
 ]
 
 [[package]]
+name = "winrt-windows-data-pdf"
+version = "4!10.0.28000.2957"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "winrt-runtime" },
+    { name = "winrt-windows-foundation" },
+    { name = "winrt-windows-storage-streams" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/78/ee/d350007bd67e35646b4182ca2f04ccac0c6e584b94da24e83aa0a777362f/winrt_windows_data_pdf-4!10.0.28000.2957.tar.gz", hash = "sha256:0c8151daf06ed3659139835c64e69214dca476faa5e81fe57446071bac998d76", size = 6127, upload-time = "2026-10-31T23:43:47.492Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/59/b7/dd3f3ab8954cef64c3013e1d5425691f47497eda84193a06d759bf474656/winrt_windows_data_pdf-4!10.0.28000.2957-py3-none-any.whl", hash = "sha256:0a5dae28086d966e091f6f8715dc0c611284ada1ede6ae7c44de303259eb7af2", size = 7858, upload-time = "2026-10-31T23:38:43.014Z" },
+]
+
+[[package]]
 name = "winrt-windows-foundation"
 version = "4!10.0.28000.2957"
 source = { registry = "https://pypi.org/simple" }
@@ -1789,6 +1826,35 @@ wheels = [
 ]
 
 [[package]]
+name = "winrt-windows-globalization"
+version = "4!10.0.28000.2957"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "winrt-runtime" },
+    { name = "winrt-windows-foundation" },
+    { name = "winrt-windows-foundation-collections" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/3a/7b/a07085aa0d7a79de5616c9e97320ee73abab972a789d53d4d7e040e69fc1/winrt_windows_globalization-4!10.0.28000.2957.tar.gz", hash = "sha256:9d0b63b245b351310a8b23211860a8a5958be547fa88656a883bcab42be3ef3f", size = 16808, upload-time = "2026-10-31T23:44:30.207Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f3/7a/fa563b8bd5a2f0026fdf2db979e0282280fac9229f13e03f67a6634c61c0/winrt_windows_globalization-4!10.0.28000.2957-py3-none-any.whl", hash = "sha256:188dfa558bee1b75b5c5f9d12ca1b335501a014e3733bfe884b515c2f5ede4a2", size = 20633, upload-time = "2026-10-31T23:39:45.34Z" },
+]
+
+[[package]]
+name = "winrt-windows-graphics-imaging"
+version = "4!10.0.28000.2957"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "winrt-runtime" },
+    { name = "winrt-windows-foundation" },
+    { name = "winrt-windows-foundation-collections" },
+    { name = "winrt-windows-storage-streams" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/40/44/5e7a1ee1120a78db48d53da831bfb039617322dabbe2a3a51abf19ef807a/winrt_windows_graphics_imaging-4!10.0.28000.2957.tar.gz", hash = "sha256:c73b020093a2bfaa42fee0fa1f92a3b72ef363452a9a3cb147b44ad07bcc5a11", size = 19769, upload-time = "2026-10-31T23:44:39.805Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/be/be/d11c554f17aa976c80a063f5b8239d143ec94e6cf82774955d20eb8ff4d0/winrt_windows_graphics_imaging-4!10.0.28000.2957-py3-none-any.whl", hash = "sha256:af6f0b463cb0588b014e0a0c82d76e27c73be372d06d6cb2c25b63c573b204ac", size = 22021, upload-time = "2026-10-31T23:39:57.393Z" },
+]
+
+[[package]]
 name = "winrt-windows-media-control"
 version = "4!10.0.28000.2957"
 source = { registry = "https://pypi.org/simple" }
@@ -1801,6 +1867,35 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/3e/a5/189c5a5b6c177ef60c6eadf1d137a48730b3c632cfb60cb3bb31839aeb3e/winrt_windows_media_control-4!10.0.28000.2957.tar.gz", hash = "sha256:6d2fd258eef4fc87a54094f5690c8964b40866c372e4c2c6f1a9e9bd546e7005", size = 11337, upload-time = "2026-10-31T23:44:58.847Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/bc/c1/c55c7e9df5b64a77c750783431743eda0becde5db4183b0956d0f58ac091/winrt_windows_media_control-4!10.0.28000.2957-py3-none-any.whl", hash = "sha256:5d010ccf64e39040b0550c7b8f6cf8015e558542bd3887cc424f32096e61410e", size = 14628, upload-time = "2026-10-31T23:40:22.506Z" },
+]
+
+[[package]]
+name = "winrt-windows-media-ocr"
+version = "4!10.0.28000.2957"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "winrt-runtime" },
+    { name = "winrt-windows-foundation" },
+    { name = "winrt-windows-foundation-collections" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/79/f3/a644dbf5800354620c2d1392de9b674fd8b9c3c37af788d5e423b3c16e59/winrt_windows_media_ocr-4!10.0.28000.2957.tar.gz", hash = "sha256:9502c925ed3b371fae097e59a72783fec32eee85c44e233517b984d3e1fbc758", size = 7035, upload-time = "2026-10-31T23:45:07.101Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/13/e7/341b69f049081213665ad0630505482c3ba137678aaf66dc9031a78b5925/winrt_windows_media_ocr-4!10.0.28000.2957-py3-none-any.whl", hash = "sha256:945140b8964e0583018e69968cfbcbfee336ec2940542009cd861ab5a51af8ec", size = 8947, upload-time = "2026-10-31T23:40:35.496Z" },
+]
+
+[[package]]
+name = "winrt-windows-storage"
+version = "4!10.0.28000.2957"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "winrt-runtime" },
+    { name = "winrt-windows-foundation" },
+    { name = "winrt-windows-foundation-collections" },
+    { name = "winrt-windows-storage-streams" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/12/a1/281371b7a2a2a5b12d9c198493188838387e1bb91cf39bd3ed23a85aae92/winrt_windows_storage-4!10.0.28000.2957.tar.gz", hash = "sha256:2f05649dc84f772d87b8f17d774f174700ab97a796d7cf33fe3afb98666aebcc", size = 40599, upload-time = "2026-10-31T23:45:41.096Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/42/7c/bc3b0fb61a157d25f1f9938409aa8f98f7ed2519b5879b45056e319ec95d/winrt_windows_storage-4!10.0.28000.2957-py3-none-any.whl", hash = "sha256:6db35df6e4e4be5bc08b6eaa32db693126eaab8ee8625c88b5bcf8e652c1e670", size = 42506, upload-time = "2026-10-31T23:41:25.32Z" },
 ]
 
 [[package]]

@@ -261,3 +261,19 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height:
 .url .btn { flex: none; }
 /* opened in a browser: no window buttons on the right */
 body.browser .seg { margin-right: 22px; }
+
+/* «Lo que sabe»: the folders she reads, with the reading's progress */
+.docs-status { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.docs-status > span { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.docs-status b { font-weight: 500; font-size: 14px; }
+.docs-status small { color: var(--dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 520px; }
+#docs-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c-line); flex: none; }
+#docs-dot.ok { background: var(--c); box-shadow: 0 0 8px var(--c); }
+#docs-dot.busy { background: var(--c); box-shadow: 0 0 8px var(--c); animation: docs-pulse 1.2s ease-in-out infinite; }
+@keyframes docs-pulse { 50% { opacity: .3; } }
+.mem-add.docs-add { grid-template-columns: 1fr auto auto; }
+.items .path { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.5px; word-break: break-all; }
+.items .tag.bad { border-color: hsl(355 80% 60% / .5); color: hsl(355 90% 72%); }
+.docs-failed { margin-top: 12px; border-top: 1px solid var(--c-line); padding-top: 10px; }
+.docs-failed summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
+.docs-failed .items li { grid-template-columns: 1fr; }

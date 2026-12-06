@@ -396,7 +396,7 @@ def installed_apps() -> dict[str, str]:
                              creationflags=subprocess.CREATE_NO_WINDOW).stdout.decode("utf-8", "replace")
         for a in json.loads(out or "[]"):
             name, path = (a.get("n") or "").strip(), (a.get("p") or "").strip()
-            if not name or not path or re.search(r"uninstall|desinstal|readme|léame|manual|help|update|redistributable|runtime|driver", name, re.I):
+            if not name or not path or re.search(r"uninstall|desinstal|readme|léame|manual|help\b|update|redistributable|runtime|driver", name, re.I):
                 continue
             if path.startswith("shell:AppsFolder\\") and re.match(r"^[A-Za-z]:\\", path[17:]):
                 path = path[17:]                                      # a desktop app listed by its own path
@@ -757,6 +757,222 @@ def _pc_status(args, ctx):
     return ok("; ".join(parts) + ".")
 
 
+# ======================================================================= the screen and texts (tools/desktop.py)
+def _which_window(where: str):
+    from . import desktop as D
+    hwnd = D.user_window()
+    if where == "window" and not hwnd:
+        return None, "No window is open (only the desktop)."
+    return hwnd, ""
+
+
+def _read_screen(args, ctx):
+    from . import desktop as D
+    where = args.get("where", "window")
+    hwnd, problem = _which_window(where)
+    if problem:
+        return fail(problem)
+    try:
+        if where == "window":
+            w, h, px = D.capture_window(hwnd)
+            label = f"the window '{D.title(hwnd)}' ({D.app_name(hwnd)})"
+        elif where == "all":
+            w, h, px = D.capture_all()
+            label = "all the monitors"
+        else:
+            w, h, px = D.capture_monitor(hwnd)
+            label = "the screen where the user is working"
+        text = D.ocr(w, h, px)
+    except Exception as e:
+        return fail(f"Couldn't read the screen ({e}).")
+    if not text:
+        return ok(f"No text can be read on {label} (it may be a picture or a video).")
+    limit = 4000
+    return ok(f"Text read on {label} by OCR (may have small errors; layout lost)" + (" (cut)" if len(text) > limit else "") +
+              ":\n" + text[:limit])
+
+
+def _pictures_dir() -> Path:
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+            return Path(os.path.expandvars(winreg.QueryValueEx(k, "My Pictures")[0]))
+    except OSError:
+        return Path.home() / "Pictures"
+
+
+def _screenshot(args, ctx):
+    from . import desktop as D
+    what = args.get("what", "screen")
+    hwnd, problem = _which_window(what)
+    if problem:
+        return fail(problem)
+    try:
+        if what == "window":
+            w, h, px = D.capture_window(hwnd)
+        elif what == "all":
+            w, h, px = D.capture_all()
+        else:
+            w, h, px = D.capture_monitor(hwnd)
+        folder = _pictures_dir() / "Screenshots"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"Echo {datetime.now():%Y-%m-%d %H%M%S}.png"
+        path.write_bytes(D.png(w, h, px))
+        D.set_clipboard_image(w, h, px)
+    except Exception as e:
+        return fail(f"Couldn't take the screenshot ({e}).")
+
+    def undo():
+        path.unlink(missing_ok=True)
+        return "The screenshot was deleted."
+    which = f"the window '{D.title(hwnd)}'" if what == "window" else "all the monitors" if what == "all" else "the screen"
+    return ok(f"Screenshot of {which} saved as {path.name} in {folder}, and copied to the clipboard.", undo=undo, path=str(path))
+
+
+def _clipboard(args, ctx):
+    from . import desktop as D
+    if args.get("action", "read") == "read":
+        kind = D.clipboard_kind()
+        if kind == "empty":
+            return ok("The clipboard is empty.")
+        text = D.get_clipboard()
+        if text is None:
+            files = D.get_clipboard_files()
+            if files:
+                return ok(f"The user copied {len(files)} file(s) in the Explorer: " + "; ".join(files[:20]))
+            return ok("The clipboard holds a picture (its content can't be seen).")
+        limit = 4000
+        return ok("The clipboard has" + (" (cut)" if len(text) > limit else "") + ":\n" + text[:limit])
+    text = args.get("text", "")
+    if not text:
+        return fail("Give the text to copy.")
+    before = D.get_clipboard() if D.clipboard_kind() == "text" else None
+    D.set_clipboard(text)
+    undo = (lambda: (D.set_clipboard(before), "The clipboard has what it had before.")[1]) if before is not None else None
+    return ok(f"Copied to the clipboard ({len(text)} characters).", undo=undo)
+
+
+ACTIONS = ["read", "translate", "correct", "summarize", "formal", "casual", "list", "shorter", "longer", "other"]
+ACTION_ALIASES = {"summary": "summarize", "summarise": "summarize", "fix": "correct", "spelling": "correct", "proofread": "correct",
+                  "bullets": "list", "bullet_points": "list", "shorten": "shorter", "expand": "longer", "improve": "other"}
+
+
+def _instruction(action: str, language: str, details: str, user_lang: str) -> str:
+    """What the model is asked to do with the text (as K-Desktop's transform_text)."""
+    what = {
+        "translate": f"Translate it into {language.strip() or 'English'}.",
+        "correct": "Correct its spelling, grammar and punctuation; change nothing else.",
+        "summarize": f"Summarize it in {user_lang}, in a few short sentences.",     # said to the user: in their language
+        "formal": "Rewrite it in a more formal, polite tone.",
+        "casual": "Rewrite it in a more casual, friendly tone.",
+        "list": "Turn it into a list of short bullet points.",
+        "shorter": "Make it shorter, keeping what matters.",
+        "longer": "Expand it a little, in the same tone.",
+    }.get(action, "")
+    return f"{what} {details.strip()}".strip()
+
+
+def _clean_model_text(t: str) -> str:
+    t = re.sub(r"^\s*```[\w-]*\n|\n```\s*$", "", t.strip())
+    t = re.sub(r"^(here is|here's|aquí (tienes|está)|this is)[^\n:]*:\s*\n", "", t, flags=re.I)
+    return t.strip()
+
+
+def _excerpt(text: str, most: int = 700) -> str:
+    t = text.strip()
+    return t if len(t) <= most else t[:most].rstrip() + "…"
+
+
+def _selection(args, ctx):
+    """The text selected in the window in use (or else what is copied): read it, or have the model work on it and put
+    the result back (in place of the selection, copied, or said). K-Desktop's transform_text."""
+    from . import desktop as D
+    import asyncio
+    action = (args.get("action") or "read").strip().lower()
+    action = ACTION_ALIASES.get(action, action if action in ACTIONS else "other")
+    details = args.get("details", "") or ""
+    user_lang = "Spanish" if ctx.cfg["voice"].get("language") == "es" else "English"
+    if action == "other" and not details.strip():
+        return fail("Say what to do with the text (details).")
+    hwnd, text, source = D.user_window(), None, ""
+    if hwnd:
+        try:
+            text = D.copy_selection(hwnd)
+            source = "selection"
+        except Exception as e:
+            LOG.info("selection: %s", e)
+    if not text or not text.strip():
+        text = D.get_clipboard() if D.clipboard_kind() == "text" else None
+        source = "clipboard"
+    if not text or not text.strip():
+        return fail("Nothing is selected and nothing is copied. Ask the user to select the text first.")
+    where = f"'{D.title(hwnd)}' ({D.app_name(hwnd)})" if source == "selection" else "the clipboard"
+    if action == "read":
+        return ok(f"The text {'selected in ' + where if source == 'selection' else 'copied (nothing was selected)'}:\n" + text[:4000])
+    if len(text) > 8000:
+        return fail("The text is too long for that (over 8000 characters): ask the user for a smaller part.")
+    msgs = [{"role": "system", "content": "You rewrite texts. " + _instruction(action, args.get("language", ""), details, user_lang) +
+             " Answer with the resulting text only: no introduction, no quotes, no notes."},
+            {"role": "user", "content": text}]
+    try:
+        fut = asyncio.run_coroutine_threadsafe(
+            ctx.core.brain.llm.complete(msgs, temperature=0.2, max_tokens=min(3000, len(text) // 2 + 300), timeout=80), ctx.core.loop)
+        out = _clean_model_text(fut.result(90))
+    except Exception as e:
+        return fail(f"The model couldn't do it ({e}).")
+    if not out:
+        return fail("The model gave no text back.")
+    deliver = (args.get("deliver") or "auto").lower()
+    if deliver not in ("paste", "copy", "say"):
+        deliver = "say" if action == "summarize" else "paste" if source == "selection" else "copy"
+    if deliver == "paste" and source != "selection":
+        deliver = "copy"
+    if deliver == "say":
+        D.set_clipboard(out)
+        return ok(f"The result (also left copied): \"{_excerpt(out)}\". Tell it to the user.")
+    if deliver == "copy":
+        before = D.get_clipboard() if D.clipboard_kind() == "text" else None
+        D.set_clipboard(out)
+        return ok(f"Done: the result was left in the clipboard. It begins: \"{_excerpt(out, 200)}\". Say it briefly; do not read the whole text.",
+                  undo=(lambda: (D.set_clipboard(before), "The clipboard has what it had before.")[1]) if before is not None else None)
+    if out.strip() == text.strip():
+        return ok("The text was already right: nothing changed. Say so.")
+    try:
+        D.paste_text(hwnd, out)
+    except Exception as e:
+        D.set_clipboard(out)
+        return fail(f"It couldn't be pasted ({e}); the result was left copied. It begins: \"{_excerpt(out, 200)}\".")
+
+    def undo():
+        if D.focus(hwnd):
+            D.ctrl("z")
+            return "Asked the program to undo the change (Ctrl+Z)."
+        return "Couldn't reach that window to undo it."
+    return ok(f"Done: the result was pasted in place of the selection in {where}. It begins: \"{_excerpt(out, 200)}\". "
+              "Say it briefly; do not read the whole text.", undo=undo)
+
+
+def _search_documents(args, ctx):
+    kn = ctx.core.knowledge
+    if kn is None or not kn.enabled():
+        return fail("The user hasn't chosen any folders for you to know (Ajustes › Lo que sabe). Tell them; find_files can still look by name.")
+    if not kn.meta:
+        return fail("Your documents are still being read for the first time; try again in a while." if kn.state.get("running")
+                    else "No documents in the chosen folders could be read.")
+    found = kn.search(args["query"], 5)
+    if not found:
+        return ok("Nothing in the user's documents is about that.")
+    lines = [f"[{i + 1}] from «{Path(f['path']).name}» ({Path(f['path']).parent}):\n{f['text'][:900]}" for i, f in enumerate(found)]
+    note = " (the documents are still being read: more may be found later)" if kn.state.get("running") else ""
+    return ok("Passages from the user's documents, best first" + note + ". Answer from them and say which document it comes from "
+              "(by its name, without the extension); if they don't answer it, say so:\n\n" + "\n\n".join(lines))
+
+
+def _lock_pc(args, ctx):
+    from . import desktop as D
+    return ok("The PC is locked.") if D.lock() else fail("Windows didn't lock the PC.")
+
+
 # ======================================================================= notes and memory
 def _add_note(args, ctx):
     n = ctx.notes.add(args["text"])
@@ -812,6 +1028,8 @@ N = {"type": "number"}
 def T(es, en):
     return {"es": es, "en": en}
 
+
+from .files import find_files as _find_files, open_file as _open_file, read_file as _read_file  # noqa: E402
 
 TOOLS = [
     Tool("get_time", "time", T("Hora y fecha", "Time and date"), "The current time, date and weekday; here, or in another city or country.",
@@ -887,6 +1105,67 @@ TOOLS = [
     Tool("pc_status", "pc", T("Estado del PC", "PC status"), "CPU, RAM, disk, GPU (use, VRAM, temperature) and battery.",
          ["cómo va el ordenador", "cuánta memoria queda", "a qué temperatura está la gráfica", "how busy is the pc", "how much ram is free"],
          _pc_status, reads_only=True),
+    Tool("lock_pc", "pc", T("Bloquear el PC", "Lock the PC"), "Locks the PC (Windows' lock screen).",
+         ["bloquea el ordenador", "bloquea el pc", "me voy, bloquea la pantalla", "lock the pc", "lock my computer"],
+         _lock_pc, kind="lock"),
+    Tool("find_files", "files", T("Buscar archivos", "Find files"),
+         "Finds files or folders on the PC by words of their name or content, kind, folder and date. Only finds and lists them "
+         "(numbered); to open one use open_file, to know what it says use read_file.",
+         ["busca el pdf de la factura", "dónde está el documento del contrato", "encuentra las fotos de la playa",
+          "qué archivos descargué ayer", "busca la carpeta de proyectos", "find my resume", "where is the file called budget"],
+         _find_files, {"query": {**S, "description": "words of its name or content; empty to list by kind, folder or date", "default": ""},
+                       "kind": {**S, "enum": ["any", "document", "pdf", "word", "spreadsheet", "presentation", "text", "picture", "video",
+                                              "music", "archive", "program", "folder"], "default": "any"},
+                       "folder": {**S, "description": "desktop, downloads, documents, pictures, videos, music or a full path; empty: anywhere", "default": ""},
+                       "days": {"type": "integer", "description": "only changed or arrived in the last N days; 0: any time", "default": 0},
+                       "newest": {"type": "boolean", "description": "newest first («lo último que descargué»)", "default": False}},
+         reads_only=True, timeout=15),
+    Tool("open_file", "files", T("Abrir un archivo", "Open a file"),
+         "Opens a file or folder of the PC (a document, manual, photo, video…) with its program, for the user to look at, or shows "
+         "it in its folder. which: a number from the last find_files list, its full path, or words of its name. It never runs "
+         "programs or scripts. Not to know what it says (read_file), not for programs (open_app) nor web pages.",
+         ["abre el primero", "ábreme la factura", "abre ese documento", "enséñamelo en la carpeta", "open the second one", "open that pdf"],
+         _open_file, {"which": S, "show_in_folder": {"type": "boolean", "default": False}}, kind="open"),
+    Tool("read_file", "files", T("Leer un archivo", "Read a file"),
+         "Reads the text of a document (txt, Word, PDF also scanned, Excel, PowerPoint, code, pictures by OCR) to answer about it, "
+         "summarize it or read it aloud. which: its number in the last find_files list, its full path, or words of its name.",
+         ["léeme ese documento", "resúmeme el pdf del contrato", "qué pone en el archivo de notas", "resúmeme lo que pone en él",
+          "de qué trata ese documento", "read me that file", "what does the document say", "summarize the first one"],
+         _read_file, {"which": S, "part": {"type": "integer", "description": "for long files: 2, 3… to go on", "default": 1}},
+         reads_only=True, timeout=40),
+    Tool("read_screen", "screen", T("Leer la pantalla", "Read the screen"),
+         "Reads the text on the user's screen with Windows' OCR: the window they are working in, the whole screen, or all monitors.",
+         ["qué pone en la pantalla", "léeme lo que hay en esta ventana", "qué dice este mensaje de error", "traduce lo que hay en pantalla",
+          "what's on my screen", "read this window", "what does this error say"],
+         _read_screen, {"where": {**S, "enum": ["window", "screen", "all"], "default": "window"}}, reads_only=True, timeout=20),
+    Tool("screenshot", "screen", T("Captura de pantalla", "Screenshot"),
+         "Takes a screenshot (saved in Pictures › Screenshots and copied to the clipboard): the screen, the window in use, or all monitors.",
+         ["haz una captura de pantalla", "captura esta ventana", "haz un pantallazo", "take a screenshot", "screenshot this window"],
+         _screenshot, {"what": {**S, "enum": ["screen", "window", "all"], "default": "screen"}}, kind="capture"),
+    Tool("clipboard", "screen", T("Portapapeles", "Clipboard"),
+         "Reads the text on the clipboard, or copies a text to it.",
+         ["qué tengo en el portapapeles", "léeme lo que he copiado", "copia esto al portapapeles", "cópiame la dirección",
+          "what did I copy", "copy that to the clipboard"],
+         _clipboard, {"action": {**S, "enum": ["read", "write"], "default": "read"},
+                      "text": {**S, "description": "for write: the text to copy", "default": ""}}, kind="clipboard"),
+    Tool("selected_text", "screen", T("Lo que tienes seleccionado", "The selected text"),
+         "Works on the text the user has selected (or else copied): read it, translate, correct (spelling and grammar), summarize, "
+         "formal, casual, list (bullet points), shorter, longer, or other (say how in details). The result replaces the selection, "
+         "or is left copied; a summary is said. Use it for «this», «the text», «what I selected / copied». Not for a text the user "
+         "says in the order itself: do that yourself.",
+         ["traduce lo que tengo seleccionado al inglés", "corrige el texto seleccionado", "corrígeme esto", "qué pone en lo que he seleccionado",
+          "ponlo más formal", "resume lo seleccionado", "hazlo más corto", "pásalo a una lista", "translate the selected text",
+          "fix the grammar of this", "make this more casual"],
+         _selection, {"action": {**S, "enum": ACTIONS},
+                      "language": {**S, "description": "for translate: the language to translate into, in English (e.g. English, French)", "default": ""},
+                      "details": {**S, "description": "for other, or anything more the user asked (e.g. under 50 words), in English", "default": ""},
+                      "deliver": {**S, "enum": ["auto", "paste", "copy", "say"], "description": "auto: replace the selection, or copy if it came from the clipboard; a summary is said", "default": "auto"}},
+         kind="edit", timeout=100),
+    Tool("search_documents", "docs", T("Buscar en tus documentos", "Search your documents"),
+         "Searches by meaning in the documents of the folders the user gave you (Lo que sabe): passages with the document they come from.",
+         ["qué dicen mis documentos sobre", "busca en mis apuntes", "según mis documentos", "qué pone en mis papeles sobre el contrato",
+          "mira en mis documentos cuándo vence", "what do my documents say about", "search my notes for", "according to my files"],
+         _search_documents, {"query": {**S, "description": "what to look for, in a few words"}}, reads_only=True, timeout=20),
     Tool("add_note", "notes", T("Apuntar una nota", "Add a note"),
          "Saves a note (a to-do, an idea, a list item) in the user's own words and language: never translate it.",
          ["apunta que tengo que comprar leche", "toma nota de esta idea", "anota el número del fontanero", "note that", "add to my notes"],

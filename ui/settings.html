@@ -269,6 +269,24 @@
   <div class="actions"><button class="btn danger" id="mem-clear" data-i18n="memory.clear"></button></div>
 </section>
 
+<section data-page="docs" data-title="nav.docs" data-icon="docs">
+  <h1 data-i18n="nav.docs"></h1>
+  <p class="lead" data-i18n="docs.lead"></p>
+  <div class="card">
+    <div class="docs-status"><i id="docs-dot"></i><span><b id="docs-count"></b><small id="docs-progress"></small></span>
+      <button class="btn ghost" id="docs-rescan" data-i18n="docs.rescan"></button></div>
+    <form id="docs-add" class="mem-add docs-add">
+      <input type="text" id="docs-new" data-i18n-ph="docs.new" spellcheck="false">
+      <button class="btn ghost" type="button" id="docs-pick" data-i18n="docs.pick" hidden></button>
+      <button class="btn" type="submit" data-i18n="memory.add"></button>
+    </form>
+    <ul id="docs-list" class="items"></ul>
+    <p id="docs-empty" class="empty" hidden data-i18n="docs.empty"></p>
+    <details id="docs-failed" class="docs-failed" hidden><summary></summary><ul class="items"></ul></details>
+  </div>
+  <p class="note" data-i18n="docs.note"></p>
+</section>
+
 <section data-page="notes" data-title="nav.notes" data-icon="notes">
   <h1 data-i18n="nav.notes"></h1>
   <p class="lead" data-i18n="notes.lead"></p>

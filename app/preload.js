@@ -15,5 +15,6 @@ contextBridge.exposeInMainWorld("shell", {
   speaking: () => ipcRenderer.send("speaking"),
   hotkeysPause: on => ipcRenderer.send("hotkeys-pause", on),
   openUrl: url => ipcRenderer.send("open-url", url),
+  pickFolders: () => ipcRenderer.invoke("pick-folders"),
   on: (ch, fn) => ipcRenderer.on(ch, (_e, data) => fn(data)),
 });
