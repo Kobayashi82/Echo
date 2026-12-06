@@ -119,7 +119,7 @@ Descartada el 6-dic: solo habrá un avatar, Echo.
 ## Pendiente, transversal
 
 - ~~**El micro del móvil**~~ (hecho el 6-dic, en KobaNet): no era Caddy (la `Permissions-Policy` que bloquea el micro la pone Authelia solo en su propio inicio de sesión). Era el marco de KobaNet: el hub abre los servicios en un `iframe` sin `microphone` en `allow`, y la app de Android no pedía el micro. Ahora el marco deja micro y sonido, y KobaNet para Android 1.0.1 lo pide la primera vez (solo para las páginas del dominio).
-- Turnos con herramientas: la petición de herramientas no aprovecha la caché del servidor (con `--parallel 2`, la decisión de una letra y la petición de herramientas se pisan el hueco). Con `--parallel 3` en la entrada del avatar de Llama-Swap tendría su propio hueco. Con `--kv-unified` los huecos comparten los mismos 32k de contexto: no gasta más VRAM. Radio Slop no usa Llama-Swap (arranca su propio llama-server en el puerto 8190 al escribir), así que no le afecta. Pendiente de que el usuario lo apruebe.
+- ~~Un hueco más para los turnos con herramientas~~ (hecho el 6-dic): la entrada del avatar de Llama-Swap tiene `--parallel 3` (copia en `config.yaml.bak-2026-12-06-avatar-parallel3`). Con `--kv-unified` no gasta más VRAM, y Radio Slop no usa Llama-Swap. La petición de herramientas reaprovecha a veces su caché (de 0,83 a 0,44 s leyendo); cuando cambian las herramientas ofrecidas, no.
 
 - Turnos con herramientas más rápidos: hoy son 3,5–5 s hasta la respuesta, y «un momento…» suena antes.
 - **Parakeet** entiende mal al usuario, sobre todo con erre y con nombres («Cron» por Chrome, «Ain» por AIMP, «damas» por ramas). Plan propuesto:
