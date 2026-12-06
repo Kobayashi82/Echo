@@ -625,6 +625,12 @@ class Core:
         await self.send({"type": "user_text", "text": text, "stt_ms": stt_ms})
         await self.start_turn(text, t_user_end=t0, stt_ms=stt_ms)
 
+    # ---------- the reading sheet (a long answer, code, a list: shown whole on the screens) ----------
+    async def show_sheet(self, text: str, asked: str = ""):
+        self.sheet = {"type": "sheet", "text": text, "asked": asked, "t": time.time()}
+        LOG.info("sheet: %d characters", len(text))
+        await self.send(self.sheet)
+
     # ---------- talking from a screen (the talk button: a phone, a browser) ----------
     async def _talk_start(self, ws):
         """The button is down: she stops if she was talking, listens, answers on that screen, and her model and voice
@@ -890,6 +896,8 @@ class Core:
                                   "config": self.cfg, "displays": self.displays}))
         if self.timers:
             await ws.send(json.dumps({"type": "timers", "items": self.timers.pending()}))
+        if getattr(self, "sheet", None) and time.time() - self.sheet["t"] < 1800:     # a new screen: the last sheet too
+            await ws.send(json.dumps(self.sheet))
         if self.unplayed:          # a new window while she talks: go on from the sentence she was saying
             LOG.info("new window: sending again %d sentences", len(self.unplayed))
             for msg in list(self.unplayed.values()):
@@ -912,6 +920,14 @@ class Core:
                     if ws in self.screens:
                         self.voice_claim = ws
                         await self.announce_screens()
+                elif t == "sheet_note":        # the sheet's «save as a note»
+                    text = (getattr(self, "sheet", None) or {}).get("text", "")
+                    if text:
+                        result = await self.toolbox.run("add_note", {"text": text}, via="screen")
+                        await ws.send(json.dumps({"type": "sheet_saved", "ok": not result.startswith("Error"), "text": result}))
+                elif t == "sheet_close":       # closed on one screen: on all of them
+                    self.sheet = None
+                    await self.send({"type": "sheet_close"})
                 elif t == "talk_start":        # a screen's talk button (a phone): you are talking to her there
                     await self._talk_start(ws)
                 elif t == "talk_energy":       # your voice's level on that screen: every face reacts to it

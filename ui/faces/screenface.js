@@ -121,7 +121,7 @@ export class ScreenFace extends GLFace {
     const sl = this.sleepy.v;
     const bob = Math.sin(t * 1.4) * 0.05 * s.energy * (1 - sl) + Math.sin(t * 1.05) * 0.07 * sl + ue * 0.06 * Math.sin(t * 9) + this.talk.v * 0.07;
     const shake = s.tilt > 0.45 ? (s.tilt - 0.45) * 0.1 : 0;              // angry: a small tremble
-    const cx = W / 2 + Math.sin(t * 43) * shake * U, cy = H * 0.47 + Math.sin(t * 37 + 1) * shake * U * 0.5;
+    const cx = W / 2 + (this.shift ?? 0) + Math.sin(t * 43) * shake * U, cy = H * 0.47 + Math.sin(t * 37 + 1) * shake * U * 0.5;
     this.U = U; this.cx = cx; this.cy = cy;
     const u = faceUniforms(f, sp, { ue, sleepy: this.sleepy.v, bob });
     Object.assign(u, {

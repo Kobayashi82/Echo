@@ -131,6 +131,33 @@
   #talk.listening::before { opacity: .6; }
   #talk.starting { opacity: .6; }
   #talk.off { opacity: .35; }
+  /* the reading sheet: a long answer, code or a list, shown whole beside her */
+  #sheet { position: fixed; right: 44px; top: 118px; bottom: 118px; width: min(580px, 44vw); z-index: 3; display: flex; flex-direction: column;
+    border: 1px solid var(--cd); border-radius: 14px; background: #050b14e8; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 0 34px hsl(var(--hue) 90% 55% / .18); opacity: 0; transform: translateX(24px); pointer-events: none;
+    transition: opacity .35s, transform .45s cubic-bezier(.2, .9, .3, 1); }
+  #sheet.on { opacity: 1; transform: none; pointer-events: auto; }
+  #sheet header { display: flex; align-items: center; gap: 6px; padding: 12px 12px 10px 18px; border-bottom: 1px solid var(--cd); }
+  #sheet header .t { flex: 1; min-width: 0; }
+  #sheet header b { display: block; font-size: 10px; letter-spacing: .3em; text-transform: uppercase; color: var(--c); font-weight: 600; }
+  #sheet header small { display: block; margin-top: 3px; font-size: 12px; color: #9fb6c8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-style: italic; }
+  #sheet header button { width: 34px; height: 34px; padding: 8px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--c); cursor: pointer; opacity: .75; }
+  #sheet header button:hover { opacity: 1; border-color: var(--cd); box-shadow: 0 0 10px var(--cd); }
+  #sheet header svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  #sheet .body { flex: 1; overflow: auto; padding: 6px 20px 18px; font-size: 15px; line-height: 1.6; color: #dceaf3; user-select: text; }
+  #sheet .body p { margin: 10px 0; } #sheet .body h2, #sheet .body h3, #sheet .body h4 { margin: 16px 0 6px; color: var(--c); font-weight: 600; font-size: 15px; letter-spacing: .04em; }
+  #sheet .body ul, #sheet .body ol { margin: 8px 0; padding-left: 22px; } #sheet .body li { margin: 3px 0; } #sheet .body li::marker { color: var(--c); }
+  #sheet .body code { font-family: "Cascadia Code", Consolas, monospace; font-size: 13px; background: hsl(var(--hue) 60% 50% / .12); padding: 1px 5px; border-radius: 4px; }
+  #sheet .code { position: relative; margin: 12px 0; border: 1px solid hsl(var(--hue) 80% 60% / .22); border-radius: 10px; background: #02060c; }
+  #sheet .code pre { margin: 0; padding: 14px 14px 12px; overflow-x: auto; } #sheet .code code { background: none; padding: 0; line-height: 1.5; color: #e6f4ff; }
+  #sheet .code .lang { position: absolute; top: -9px; left: 12px; padding: 0 6px; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--c); background: #02060c; }
+  #sheet .copy-code { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border: 1px solid var(--cd); border-radius: 6px; background: #050b14; color: var(--c); cursor: pointer; opacity: 0; transition: opacity .2s; }
+  #sheet .code:hover .copy-code { opacity: .85; }
+  #sheet .toast { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: var(--c); color: #04070d; font-size: 12px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #sheet .toast.on { opacity: 1; }
+  @media (max-width: 900px) { #sheet { left: 12px; right: 12px; width: auto; top: 88px; bottom: 150px; } }
+  @media (hover: none) { #sheet .copy-code { opacity: .8; } }
+  body.desktop #sheet { inset: 8px; width: auto; }
   #you { position: fixed; left: 12%; right: 12%; top: 14%; text-align: center; font-size: clamp(14px, 1.3vw, 22px); opacity: 0; transition: opacity .6s; color: #9fb6c8; font-style: italic; text-shadow: 0 0 14px #000, 0 0 4px #000, 0 0 2px #000; }
   #you.on { opacity: .85; }
   #subs { position: fixed; left: 10%; right: 10%; bottom: 9%; text-align: center; font-size: clamp(18px, 2.1vw, 34px); line-height: 1.35;
@@ -261,6 +288,11 @@
     <g data-ic="memory"><path class="ic-beat" d="M12 19.5s-7-4.3-7-9.2A3.8 3.8 0 0 1 12 8a3.8 3.8 0 0 1 7 2.3c0 4.9-7 9.2-7 9.2z"/></g>
     <g data-ic="waking"><circle cx="12" cy="12" r="8" opacity=".3"/><path class="ic-spin ic-fast" d="M12 4a8 8 0 0 1 8 8"/></g>
   </svg><span></span></div></div>
+<section id="sheet"><header><div class="t"><b data-i18n="sheet.title"></b><small></small></div>
+  <button data-s="copy" data-i18n-title="sheet.copy"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg></button>
+  <button data-s="note" data-i18n-title="sheet.note"><svg viewBox="0 0 24 24"><path d="M6 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20z"/><path d="M14 3.5V8h4M12 11v6M9 14h6"/></svg></button>
+  <button data-s="close" data-i18n-title="sheet.close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <div class="body"></div><div class="toast"></div></section>
 <div id="you"></div>
 <div id="err"></div>
 <div id="subs"></div>
@@ -280,6 +312,7 @@
 <script type="module">
 import { Speaker } from "./lipsync.js";
 import { Talker } from "./talk.js";
+import { render as renderSheet, normalize as normalizeSheet } from "./sheet.js";
 import { t, setLang, applyI18n, locale } from "./i18n.js";
 import { clock as coreClock } from "./faces/common.js";
 function relabel() {
@@ -393,6 +426,9 @@ async function onMsg(m) {
       attentionUntil = m.on ? performance.now() / 1000 + (m.seconds || 0) : 0;
       showState(); break;
     case "note": note = m.key; showState(); bubble(); break;
+    case "sheet": showSheet(m); break;
+    case "sheet_close": $("sheet").classList.remove("on"); break;
+    case "sheet_saved": sheetToast(t(m.ok ? "sheet.saved" : "sheet.notSaved")); break;
     case "doing": doing = m.what || null; face?.setActivity?.(doing); bubble(); break;
     case "timers": timers = m.items; drawTimers(); break;
     case "timer_fired": face?.setEmotion?.("surprised"); break;
@@ -447,6 +483,33 @@ function placeBubble() {
   b.classList.toggle("flip", flip);
   b.style.left = x + "px"; b.style.top = Math.max(b.offsetHeight + 8, a[1]) + "px";
 }
+
+// ---- the reading sheet
+let sheetMd = "";
+function showSheet(m) {
+  sheetMd = normalizeSheet(m.text || "");
+  $("sheet").querySelector(".body").innerHTML = renderSheet(sheetMd);
+  applyI18n($("sheet"));
+  $("sheet").querySelector("header small").textContent = m.asked ? "«" + m.asked + "»" : "";
+  $("sheet").querySelector(".body").scrollTop = 0;
+  $("sheet").classList.add("on");
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement("textarea"); ta.value = text; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+  sheetToast(t("sheet.copied"));
+}
+function sheetToast(text) {
+  const el = $("sheet").querySelector(".toast"); el.textContent = text; el.classList.add("on");
+  clearTimeout(sheetToast.t); sheetToast.t = setTimeout(() => el.classList.remove("on"), 1800);
+}
+$("sheet").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.classList.contains("copy-code")) return copyText(b.closest(".code").querySelector("code").textContent);
+  if (b.dataset.s === "copy") copyText(sheetMd.replace(/```[\w+#.-]*\n?/g, ""));
+  if (b.dataset.s === "note") send({ type: "sheet_note" });
+  if (b.dataset.s === "close") { $("sheet").classList.remove("on"); send({ type: "sheet_close" }); }
+});
 
 // ---- the status bars: your voice while she listens, hers while she speaks
 let barsLive = false, barsZero = false;
@@ -717,6 +780,8 @@ function governor(dt) {
   speaker.update(dt);
   if (face) {
     face.quality !== pace.q && face.setQuality?.(pace.q);
+    const aside = $("sheet").classList.contains("on") && innerWidth > 900 && mode !== "desktop" ? -Math.min(innerWidth * 0.2, 330) : 0;
+    face.shift = (face.shift ?? 0) + (aside - (face.shift ?? 0)) * (1 - Math.exp(-dt / 0.3));
     face.update(dt);
     for (const f of fading) f.update(dt);
     // the HUD's colour follows hers; only when it changes (a change restyles the whole page)

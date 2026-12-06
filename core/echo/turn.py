@@ -39,6 +39,7 @@ class Turn:
         self.brain, self.box = core.brain, core.toolbox
         self.q: asyncio.Queue = asyncio.Queue()
         self.reply: list[str] = []
+        self.written: list[str] = []    # the model's whole answer as written (code and lists included): the sheet
         self.emotion = "neutral"
         self.dropped = False            # a sentence claiming an undone action was not said
         self.fallback_tools = None      # a chat turn that had tool candidates: if she claims an action, they are used
@@ -87,6 +88,7 @@ class Turn:
             if self.dropped:
                 emo, honest = self._tags(claims.HONEST.get(self.lang, claims.HONEST["en"]), "doubtful")
                 await self._say_now(emo, honest)
+            await self._sheet()                 # written whole: on the screens now, while she is still saying it
             await self.q.put(None)
             await speaker
             core.spoken = []
@@ -381,6 +383,8 @@ class Turn:
                     first = False
         if code.skipped:
             LOG.info("reply: %d characters of code not read aloud", code.skipped)
+        if say == self._say and not self.derailed:
+            self.written.append(whole)
         if held_text:
             text_calls = parse_text_calls(whole)
             LOG.info("tools: calls written as text: %s", text_calls)
@@ -390,6 +394,14 @@ class Turn:
         if rest.strip():
             await say(emo, rest.strip())
         return whole, calls
+
+    async def _sheet(self):
+        """A long answer, or one with code or a block of text, is shown whole on a sheet on the screens (what she
+        says is only its spoken part)."""
+        text = sheet_text(" ".join(self.written))
+        spoken = len(" ".join(TAG_RE.sub("", r) for r in self.reply))
+        if "```" in text or len(text) > 900 and spoken > 700:
+            await self.core.show_sheet(text, self.text or "")
 
     def _tags(self, s: str, emotion: str) -> tuple[str, str]:
         from .server import clean_text
@@ -495,6 +507,18 @@ PARTIAL_CALL = re.compile(r"<\s*(t(o(o(l(_(c(a(l(l)?)?)?)?)?)?)?)?|f(u(n(c(t(i(o
 # empty offers small models end with: never said (asked aloud she would wait for an answer nobody gives)
 CLOSER = re.compile(r"(anything else|can i help|how can i help|algo m[aá]s|en qu[eé] (m[aá]s )?(te )?puedo ayudar|te puedo ayudar en algo|"
                     r"let me know if you need|av[ií]same si necesitas)", re.I)
+
+
+def sheet_text(written: str) -> str:
+    """The answer as markdown for the sheet: without emotion tags, sound marks, thinking or tool calls written as text."""
+    t = re.sub(r"<think>.*?</think>|</?think>", "", written, flags=re.S)
+    m = TEXT_CALL.search(t)
+    if m:
+        t = t[:m.start()]
+    t = TAG_RE.sub("", t)
+    t = re.sub(r"\s*<(laugh|chuckle|giggle|sigh|gasp|yawn)>", "", t)
+    t = re.sub(r"[ \t]+\n", "\n", t)
+    return re.sub(r"\n{3,}", "\n\n", t).strip()
 
 
 class CodeFilter:
