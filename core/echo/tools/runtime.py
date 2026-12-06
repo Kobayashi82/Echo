@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -55,6 +56,11 @@ class Ctx:
         return self.core.brain.meaning
 
 
+# the user asks for a search in so many words
+SEARCH_ASKED = re.compile(r"\b(b[uú]sca(me|lo|la|r)?|googlea|search( for)?|look (it )?up|google it)\b|\b(en|por) (internet|la web|google)\b"
+                          r"|\bon (the )?(internet|web)\b|\bonline\b", re.I)
+
+
 class Toolbox:
     def __init__(self, core):
         self.core = core
@@ -90,7 +96,19 @@ class Toolbox:
         self.chooser.warm(TOOLS)
 
     def choose(self, said: str) -> list[Tool]:
-        return self.chooser.choose(said, self.enabled(), self.recent)
+        chosen = self.chooser.choose(said, self.enabled(), self.recent)
+        # «busca…», «search…», «en internet»: asked in so many words, the search is always at hand (by meaning alone
+        # «busca cuándo nació Joaquín Sabina» fell just under the floor and she answered from memory)
+        web = self.get("web_search")
+        if SEARCH_ASKED.search(said or "") and web in self.enabled() and web not in chosen:
+            chosen.insert(0, web)
+            LOG.info("tools: a search was asked for: web_search added")
+        return chosen
+
+    def web_tools(self) -> list[Tool]:
+        """The search and the page reader, if they are on: for when she says she doesn't have some information."""
+        on = self.enabled()
+        return [t for t in (self.get("web_search"), self.get("read_page")) if t is not None and t in on]
 
     # ---------- a turn ----------
     def start_turn(self):

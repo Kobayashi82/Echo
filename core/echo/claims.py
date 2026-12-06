@@ -38,7 +38,9 @@ NO_ABILITY = re.compile(
     r"\b(i (don'?t|do not) have (a |the |any )?(tool|ability|way|access|function|feature|option)s?\b"
     r"|i'?m (not able|unable) to (control|play|pause|open|close|run|change|send)"
     r"|i (can'?t|cannot) (control|play|pause|open|close|run|change|send|access)\b"
+    r"|i (don'?t|do not) have (any |the |that |real.time |current |specific |up.to.date )*(information|info|data|details)\b"
     r"|no tengo (una |la |ninguna )?(herramienta|forma|manera|capacidad|acceso|funcion)"
+    r"|no tengo (esa |la |ninguna |informacion |datos )*(informacion|datos)\b"
     r"|no (puedo|soy capaz de) (controlar|poner|pausar|abrir|cerrar|ejecutar|cambiar|enviar|mandar))")
 
 

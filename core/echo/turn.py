@@ -273,7 +273,9 @@ class Turn:
             LOG.info("tools: called on the second try: %s", [c["name"] for c in calls])
             return text, calls
         LOG.warning("tools: no call on the second try either: %r", text[:200])
-        for emo, sent in held:
+        # what it wrote instead is not a real answer, and pushed to call a tool it may ramble on to the token limit
+        # (300 tokens of «Let me know! I'm here to help!» were read aloud): only its first two sentences
+        for emo, sent in held[:2]:
             await self._say(emo, sent)
         if self.derailed:
             await self._answer_plainly(msgs)
@@ -305,6 +307,13 @@ class Turn:
         first = split_sentences(TAG_RE.sub("", last))[:1]
         norm = lambda x: re.sub(r"\W+", " ", plain(x)).strip()
         return bool(first) and len(norm(sent)) > 12 and norm(first[0]) == norm(sent)
+
+    def _said_already(self, sent: str) -> bool:
+        """This sentence (or one that only differs in punctuation) is already in this answer: the model is looping."""
+        from .memory import plain
+        norm = lambda x: re.sub(r"\W+", " ", plain(TAG_RE.sub("", x))).strip()
+        n = norm(sent)
+        return len(n) > 3 and any(norm(r) == n for r in self.reply)
 
     async def _answer_plainly(self, msgs):
         """The model derailed (reasoning aloud, or repeating itself): one more try, no tools, a firm short instruction.
@@ -405,6 +414,14 @@ class Turn:
             LOG.info("reply: repeating its last answer, stopped: %r", sent)
             self.derailed, self.repeated = True, True
             return
+        # two sentences in a row that it had already said: the model is looping (one alone may be a poem's refrain)
+        again = self._said_already(sent)
+        if again and getattr(self, "_again", False):
+            LOG.info("reply: saying the same sentences again, the model is looping: stopped: %r", sent)
+            self.derailed = True
+            self.question = None
+            return
+        self._again = again
         if META.search(sent):
             LOG.info("reply: the model is thinking aloud, stopped: %r", sent)
             self.derailed = True
@@ -427,8 +444,11 @@ class Turn:
             worked |= {"open", "close", "volume", "media", "delete"}
         if claims.no_ability(sent) and (self.fallback_tools or self.acted):
             if self.fallback_tools and not self.acted:
-                LOG.info("claims: a chat said it can't (%r): tool turn with %s", sent, [t.name for t in self.fallback_tools])
-                self.to_tools, self.derailed = self.fallback_tools, True
+                # «I don't have that information»: the search too, whatever the meaning picked (for «De Eurogamer» it
+                # picked two K-Desktop commands, and the model, made to call one of them, rambled in a loop)
+                tools = self.fallback_tools + [t for t in self.box.web_tools() if t not in self.fallback_tools]
+                LOG.info("claims: a chat said it can't (%r): tool turn with %s", sent, [t.name for t in tools])
+                self.to_tools, self.derailed = tools, True
                 return
             LOG.info("claims: «I can't» not said (tools were at hand): %r", sent)
             self.dropped = True
@@ -463,7 +483,8 @@ META = re.compile(
     r"i need to (check|call|see|use)|okay,? so (the|i)|the answer (is|should)|my (answer|response) (is|should))"
     r"|\bthe user (is|asks|asked|wants|said|says|might|may)\b|\b(list_?timers|set_?timer|set_?reminder|web_?search|read_?page|"
     r"find_?tools|date_?math|convert_?(units|currency)|now_?playing|media_?control|pc_?status|add_?note|find_?notes|open_?app)\b"
-    r"|\b(tool call|function call|the tool\b|tool result|my tools?\b.*\b(call|use))", re.I)
+    r"|\b(tool call|function call|the tool\b|tool result|my tools?\b.*\b(call|use))"
+    r"|\b(stick to|follow|in|use) (this|the) format\b|\bemojis?\b", re.I)          # talking about its instructions
 LONG_PIECE = 220                    # characters: a longer piece is cut (a 35 s piece of code took long to start and drifted)
 FIRST_ROUND_TOKENS = 300           # a tool call is short; held text beyond this was a silent 20 s wait
 ANSWER_TOKENS = 700                 # after a tool's result: room to read a poem whole, not to ramble on (META stops that)
