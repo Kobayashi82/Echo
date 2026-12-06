@@ -236,6 +236,7 @@ class Core:
         self.user_speaking = False
         self.attentive_until = 0.0         # she listens without her name until then (after being called, or replying)
         self.named_early = False           # her name was heard in the stretch you are still saying
+        self.screen_talk = False           # you are talking on a screen's button (a phone): no ducking the PC
         self.ducker = None                 # turns other programs down while she listens and talks (duck.py)
         self.confirming: asyncio.Future | None = None   # a yes/no she asked before a risky tool
         self.no_follow_up = False          # the user said goodbye: no listening without her name after her answer
@@ -331,8 +332,8 @@ class Core:
         next words). A typed conversation leaves the volume alone: the mic has nothing to do with it."""
         if not self.cfg["mic"].get("duck", True):
             return False
-        if self.state == "listening" or self.named_early:
-            return True
+        if (self.state == "listening" and not self.screen_talk) or self.named_early:
+            return True                          # (talking on a phone's button: the PC's sound is not in the way)
         if self.turn_source != "voice":
             return False
         if self.state in ("thinking", "speaking"):
@@ -624,6 +625,49 @@ class Core:
         await self.send({"type": "user_text", "text": text, "stt_ms": stt_ms})
         await self.start_turn(text, t_user_end=t0, stt_ms=stt_ms)
 
+    # ---------- talking from a screen (the talk button: a phone, a browser) ----------
+    async def _talk_start(self, ws):
+        """The button is down: she stops if she was talking, listens, answers on that screen, and her model and voice
+        start loading while you speak."""
+        if self.state in ("speaking", "thinking"):
+            await self.interrupt()
+        await self.set_attention(0)
+        if ws in self.screens and self.voice_claim is not ws:
+            self.voice_claim = ws               # you talk to her here: she answers here
+            await self.announce_screens()
+        self.screen_talk = True
+        await self.set_state("listening")
+        if self.brain:
+            asyncio.create_task(self._wake_brain())
+
+    async def _talk_audio(self, m: dict):
+        """What you said with the button, whole: no name needed (you pressed it), and no echo checks (the browser
+        cancels its own echo, and the PC's sound doesn't reach a phone's mic)."""
+        try:
+            raw = base64.b64decode(m.get("pcm16") or "")
+            pcm = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
+        except Exception:
+            pcm = np.zeros(0, np.float32)
+        sr = int(m.get("sample_rate") or 16000)
+        if sr != 16000 and len(pcm):
+            pcm = np.interp(np.arange(0, len(pcm), sr / 16000), np.arange(len(pcm)), pcm).astype(np.float32)
+        self.screen_talk = False
+        t0 = time.perf_counter()
+        text = await self._transcribe(pcm)
+        stt_ms = round(1000 * (time.perf_counter() - t0))
+        LOG.info("heard from a screen %r (%.1f s, stt %d ms)", text, len(pcm) / 16000, stt_ms)
+        if not text or not re.search(r"\w", text):
+            if self.state == "listening":
+                await self.set_state("idle")
+            return
+        if is_stop(text):
+            await self.interrupt()
+            await self.set_state("idle")
+            return
+        LOG.info("user: %r (stt %d ms, from a screen)", text, stt_ms)
+        await self.send({"type": "user_text", "text": text, "stt_ms": stt_ms})
+        await self.start_turn(text, t_user_end=t0, stt_ms=stt_ms, source="screen")
+
     def _decide(self, text, played, sim, yes, rest, busy, name_on_pc, info) -> tuple[str, str]:
         """What to do with a stretch you said, and the text to use (only your words, when mixed with the PC's)."""
         if not text or not re.search(r"\w", text):
@@ -868,6 +912,16 @@ class Core:
                     if ws in self.screens:
                         self.voice_claim = ws
                         await self.announce_screens()
+                elif t == "talk_start":        # a screen's talk button (a phone): you are talking to her there
+                    await self._talk_start(ws)
+                elif t == "talk_energy":       # your voice's level on that screen: every face reacts to it
+                    await self.send({"type": "user_energy", "value": float(m.get("value", 0))})
+                elif t == "talk_audio":        # what you said there, whole (16 kHz mono int16, base64)
+                    asyncio.create_task(self._talk_audio(m))
+                elif t == "talk_cancel":
+                    self.screen_talk = False
+                    if self.state == "listening":
+                        await self.set_state("idle")
                 elif t == "time":              # a screen setting its clock to the core's (faces move alike everywhere)
                     await ws.send(json.dumps({"type": "time", "t0": m.get("t0"), "now": time.time()}))
                 elif t == "clock":

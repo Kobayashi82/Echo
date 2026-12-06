@@ -19,6 +19,8 @@ const STR = {
     "start.why": "El navegador necesita un clic antes de dejar sonar su voz.",
     "doing.web": "buscando", "doing.weather": "mirando el tiempo", "doing.time": "mirando el reloj", "doing.calc": "calculando",
     "doing.pc": "en el ordenador", "doing.notes": "con tus notas", "doing.memory": "recordando", "doing.waking": "despertando",
+    "talk.tap": "Toca para hablarle (o mantén pulsado)", "talk.insecure": "El micrófono solo funciona en una página segura (https) o en este PC (localhost).",
+    "talk.denied": "El navegador no deja usar el micrófono: dale permiso en los ajustes del sitio.", "talk.nomic": "No encuentro ningún micrófono.",
     "err.webgl": "Este navegador no puede dibujar su cara (necesita WebGL 2).",
 
     // settings: frame
@@ -173,6 +175,8 @@ const STR = {
     "start.why": "The browser needs a click before it lets her voice play.",
     "doing.web": "searching", "doing.weather": "checking the weather", "doing.time": "checking the clock", "doing.calc": "working it out",
     "doing.pc": "on the computer", "doing.notes": "with your notes", "doing.memory": "remembering", "doing.waking": "waking up",
+    "talk.tap": "Tap to talk to her (or hold it down)", "talk.insecure": "The mic only works on a secure page (https) or on this PC (localhost).",
+    "talk.denied": "The browser won't let the page use the mic: allow it in the site settings.", "talk.nomic": "No microphone found.",
     "err.webgl": "This browser can't draw her face (it needs WebGL 2).",
 
     "set.title": "SETTINGS", "set.saved": "Saved", "set.offline": "Connecting to the core…",

@@ -61,6 +61,10 @@ El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mis
 | `mute` | `on`, `save`? | silenciar el micrófono; se guarda salvo con `save: false` (las pruebas) |
 | `screen` | `app` (`electron` \| `browser`), `displays`? | esta página muestra su cara |
 | `take_voice` | — | que su voz suene en esta pantalla |
+| `talk_start` | — | botón de hablar pulsado en esta pantalla (un móvil): ella se calla si hablaba, escucha y responderá aquí (pasa a ser la pantalla con voz); su modelo y su voz empiezan a cargarse |
+| `talk_energy` | `value` 0..1 | nivel de tu voz mientras hablas al botón (se reenvía a todas como `user_energy`) |
+| `talk_audio` | `pcm16` (base64, int16 LE mono), `sample_rate` | lo que dijiste, entero: Parakeet lo transcribe y es un turno, sin decir su nombre |
+| `talk_cancel` | — | soltaste sin decir nada: vuelve al reposo |
 | `web_info` | — | pedir las direcciones (responde `web_info`) |
 | `kdesktop_state` / `kdesktop_refresh` | — | estado de la conexión con K-Desktop / leer otra vez sus comandos (responde `kdesktop`) |
 | `kdesktop_pair` / `kdesktop_unpair` | `code` (código o enlace) / — | emparejar (responde `kdesktop_paired` con `error`: `null`, `badCode`, `unreachable`, `empty`) / desemparejar |

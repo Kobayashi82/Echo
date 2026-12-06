@@ -103,6 +103,21 @@
   .ic-pen { animation: write 1s ease-in-out infinite; } @keyframes write { 0%, 100% { transform: translate(0, 0); } 33% { transform: translate(-3px, 1px); } 66% { transform: translate(-1px, -1px); } }
   .ic-beat { animation: beat 1.1s ease-in-out infinite; transform-origin: 12px 13px; } @keyframes beat { 15% { transform: scale(1.18); } 30% { transform: scale(.95); } 45% { transform: scale(1.1); } }
   .ic-blink { animation: blinkk 1s steps(2) infinite; } @keyframes blinkk { 50% { opacity: .2; } }
+  /* talking from a browser (a phone): a round button at the bottom; tap, talk, it sends when you stop */
+  #talk { display: none; position: fixed; left: 50%; bottom: 22px; width: 66px; height: 66px; margin-left: -33px; padding: 18px; z-index: 4;
+    border-radius: 50%; border: 1.5px solid var(--c); background: #06101cdd; color: var(--c); cursor: pointer; touch-action: none;
+    box-shadow: 0 0 18px var(--cd), inset 0 0 12px hsl(var(--hue) 90% 60% / .12); transition: background .25s, color .25s, transform .15s, opacity .3s;
+    -webkit-tap-highlight-color: transparent; }
+  body.browser:not(.desktop) #talk { display: block; }
+  body.browser:not(.desktop) #subs { bottom: 108px; }
+  #talk svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  #talk::before { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--c); opacity: 0;
+    transform: scale(calc(1 + var(--lv, 0) * .45)); transition: transform .08s linear, opacity .3s; pointer-events: none; }
+  #talk:active { transform: scale(.94); }
+  #talk.listening { background: var(--c); color: #04070d; box-shadow: 0 0 30px var(--c); }
+  #talk.listening::before { opacity: .6; }
+  #talk.starting { opacity: .6; }
+  #talk.off { opacity: .35; }
   #you { position: fixed; left: 12%; right: 12%; top: 14%; text-align: center; font-size: clamp(14px, 1.3vw, 22px); opacity: 0; transition: opacity .6s; color: #9fb6c8; font-style: italic; text-shadow: 0 0 14px #000, 0 0 4px #000, 0 0 2px #000; }
   #you.on { opacity: .85; }
   #subs { position: fixed; left: 10%; right: 10%; bottom: 9%; text-align: center; font-size: clamp(18px, 2.1vw, 34px); line-height: 1.35;
@@ -207,6 +222,9 @@
     #timers { top: 80px; right: 30px; } #controls { right: 30px; bottom: 26px; }
     #you { top: 18%; } #confirm { min-width: 0; max-width: 90%; }
     #name::after, #clock::before { width: 36px; }
+    /* the talk button takes the bottom centre: the controls go above it, the captions above them */
+    body.browser:not(.desktop) #controls { bottom: 100px; left: 0; right: 0; justify-content: center; }
+    body.browser:not(.desktop) #subs { bottom: 150px; }
   }
 </style>
 </head>
@@ -247,9 +265,11 @@
 </nav>
 <form id="input"><textarea id="msg" rows="1" data-i18n-ph="input.ph"></textarea>
   <button type="submit" id="send" data-i18n-title="input.send"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/></svg></button></form>
+<button id="talk" data-i18n-title="talk.tap"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
 <div id="start"><div><div class="q" data-i18n="start.title"></div><b data-i18n="start.go"></b><small data-i18n="start.why"></small></div></div>
 <script type="module">
 import { Speaker } from "./lipsync.js";
+import { Talker } from "./talk.js";
 import { t, setLang, applyI18n, locale } from "./i18n.js";
 import { clock as coreClock } from "./faces/common.js";
 function relabel() {
@@ -464,6 +484,7 @@ const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&g
 
 // ---- typing to her (T or Enter opens the box)
 addEventListener("keydown", e => {
+  if (e.key === "Escape" && talker.state === "listening") { talker.stop(false); return; }
   if (inputOpen()) {
     if (e.key === "Escape") closeInput();
     if (e.key === "Enter" && !e.shiftKey && document.activeElement === $("msg")) { e.preventDefault(); sendInput(); }   // Shift+Enter: new line
@@ -594,6 +615,26 @@ shell?.on?.("cmd", c => {
   if (c.type === "open_input") openInput();
   if (c.type === "talk") send({ type: "listen_now" });          // the hotkey to talk without saying her name
 });
+
+// ---- talking from this page (a phone, a browser): the talk button
+const talker = new Talker(m => send(m), st => {
+  $("talk").classList.toggle("listening", st === "listening");
+  $("talk").classList.toggle("starting", st === "starting");
+}, lv => $("talk").style.setProperty("--lv", lv.toFixed(2)));
+if (!Talker.possible()) $("talk").classList.add("off");
+let talkDown = 0;
+$("talk").addEventListener("pointerdown", async e => {
+  e.preventDefault();
+  $("start").classList.remove("on"); speaker.ctx.resume();          // the tap also lets her voice play here
+  if (talker.state === "listening") { talker.stop(true); return; }
+  if (!Talker.possible()) { showErr(t("talk.insecure")); return; }
+  talkDown = performance.now();
+  try { await talker.start(); }
+  catch (err) { showErr(t(err?.name === "NotAllowedError" ? "talk.denied" : "talk.nomic")); }
+});
+// held down and let go: that was push-to-talk
+addEventListener("pointerup", () => { if (talkDown && talker.state === "listening" && performance.now() - talkDown > 450) talker.stop(true); talkDown = 0; });
+function showErr(text) { $("err").textContent = text; clearTimeout(showErr.t); showErr.t = setTimeout(() => $("err").textContent = "", 6000); }
 
 // for tests (screenshots): set the face, its state and a fake voice from the outside
 window.__echo = {

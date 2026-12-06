@@ -117,7 +117,8 @@ Diseño y estado en [herramientas.md](herramientas.md).
 - ~~**Servidor web en el propio programa**~~ (hecho): la pantalla y los ajustes en el navegador, en este PC o en la red con clave. La voz suena en una sola pantalla.
 - **App de Android**: hablarle con el micro del móvil y que suene en el móvil, como la app de K-Desktop.
   - Ya preparado en el núcleo: entra por la red con la clave (`?key=` en la dirección del WebSocket), se anuncia como pantalla (`screen`) y puede quedarse con la voz (`take_voice`).
-  - Falta: mandar el audio del micro al núcleo (otra fuente para listen.py, sin la cancelación de eco de Windows) y la app en sí.
+  - ~~Hablarle desde el navegador del móvil~~ (hecho el 6-dic): botón de hablar en la página (`ui/talk.js`): toca, habla y se envía solo al callarte; Parakeet lo transcribe en el núcleo. Necesita https (el VPS) o localhost.
+  - Falta: la app en sí, y si se quiere, escucha continua desde el móvil (sin botón).
 
 ## ~~Fase 6 · Avatares~~
 
