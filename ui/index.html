@@ -789,7 +789,12 @@ let talkDown = 0;
 // the mic's mute is each one's own: in the app it is the PC's mic (the core's, mic.muted); in a browser or a phone it is
 // that page's own mic (kept on that device), and it doesn't touch the PC's or the other screens'
 function localMuted() { try { return localStorage.echoMicOff === "1"; } catch { return false; } }
-function wantsAlways() { try { return localStorage.echoAlways === "1"; } catch { return false; } }
+// another device (a phone, another PC) listens always by default, as the PC's mic does: say her name and she hears.
+// On this PC (localhost) the PC's own mic already listens: the page only with the button, unless asked
+const onThisPC = /^(localhost|127\.|\[::1\])/.test(location.hostname);
+function wantsAlways() {
+  try { const v = localStorage.echoAlways; return v === "1" || (!v && !shell && !onThisPC); } catch { return !shell && !onThisPC; }
+}
 function toggleMute() {
   if (shell) { send({ type: "mute", on: !muted }); return; }
   muted = !muted;
@@ -805,12 +810,16 @@ async function setAlways(on) {
   if (on && muted) toggleMute();                     // asking to listen always unmutes this page's mic
   try { await talker.setAlways(on); }
   catch (err) { showErr(t(err?.name === "NotAllowedError" ? "talk.denied" : "talk.nomic")); on = false; }
-  try { localStorage.echoAlways = on ? "1" : ""; } catch {}
+  try { localStorage.echoAlways = on ? "1" : "0"; } catch {}
   $("talk").classList.toggle("always", talker.always);
 }
 talker.onAlways = on => $("talk").classList.toggle("always", on);
-if (wantsAlways() && !localMuted() && Talker.possible())
-  addEventListener("pointerdown", () => setAlways(true), { once: true, capture: true });
+if (wantsAlways() && !localMuted() && Talker.possible()) {
+  // at once if the browser already lets this page use the mic; its sound starts with the first touch (browsers ask for one)
+  talker.setAlways(true).then(() => $("talk").classList.toggle("always", talker.always)).catch(() => {});
+  addEventListener("pointerdown", () => { talker.ctx?.resume(); if (!talker.always) setAlways(true); }, { once: true, capture: true });
+} else if (wantsAlways() && !shell && !Talker.possible())
+  setTimeout(() => showErr(t("talk.insecure")), 1500);      // http from another device: browsers give no mic there
 $("talk").addEventListener("pointerdown", async e => {
   e.preventDefault();
   $("start").classList.remove("on"); speaker.ctx.resume();          // the tap also lets her voice play here

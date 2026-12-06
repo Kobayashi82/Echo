@@ -604,6 +604,14 @@ class Core:
                 self.confirming.set_result(answer)
                 return
         verdict, text = self._decide(text, played, sim, yes, rest, busy, name_on_pc, info)
+        # the same sentence heard twice (the PC's mic and a phone listening in the same room): only the first counts
+        if verdict in ("turn", "called", "stop", "end", "bye"):
+            last = getattr(self, "_last_heard", None)
+            now_t = time.time()
+            if last and now_t - last[1] < 4 and difflib.SequenceMatcher(None, last[0], sound_key(text)).ratio() > 0.6:
+                LOG.info("heard %r again from another mic: ignored", text)
+                return
+            self._last_heard = (sound_key(text), now_t)
         LOG.info("heard %r | pc %r | sim %.2f %s | state %s attentive %s | -> %s",
                  text, played, sim, info, self.state, self.attentive(), verdict)
         if verdict not in ("turn", "called", "stop", "end", "bye"):
