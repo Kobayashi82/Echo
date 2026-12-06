@@ -16,6 +16,8 @@ LEAST = 2           # at least this many when something is close at all
 SPREAD = 0.08       # beyond LEAST, only those this close to the best
 CLEAR, CLEAR_GAP = 0.86, 0.15   # beyond doubt: «sube el volumen» 0.95 vs 0.66, «cuánto le queda al temporizador» 0.99 vs 0.76
 FLOOR = 0.62        # the best example must be at least this close, or no tool is offered (calibrated: small talk < 0.6)
+NAMED_ONLY = 0.8    # a K-Desktop command (its example is just its name) by meaning alone only this close: below, its
+                    # name must be in what was said («De Eurogamer» offered «Epic Games»; «what team…» offered «Equipo»)
 
 
 class Chooser:
@@ -51,7 +53,7 @@ class Chooser:
         return len(r) >= 2 and r[0][0] >= CLEAR and r[0][0] - r[1][0] >= CLEAR_GAP
 
     def choose(self, said: str, tools: list[Tool], recent: list[str] | None = None) -> list[Tool]:
-        ranked = self.scores(said, tools)
+        ranked = [r for r in self.scores(said, tools) if r[1].kind != "kdesktop" or r[0] >= NAMED_ONLY or named(said, r[1])]
         self.last = ranked
         chosen: list[Tool] = []
         if ranked and ranked[0][0] >= FLOOR:
@@ -72,3 +74,15 @@ class Chooser:
         """find_tools: what the model looks for, among those not at hand."""
         ranked = self.scores(query, tools)
         return [t for s, t, _ in ranked[:most] if s >= FLOOR - 0.07]
+
+
+def named(said: str, tool: Tool) -> bool:
+    """The command's name is in what was said: its words (3+ letters), also by how they sound («abre el ain»)."""
+    import re
+    from ..sounds import alike, plain
+    label = tool.title.get("es") or tool.name
+    heard = re.findall(r"[a-z0-9]+", plain(said))
+    words = [w for w in re.findall(r"[a-z0-9]+", plain(label)) if len(w) >= 3]
+    if not words:
+        return plain(label).strip() in plain(said)
+    return all(any(h == w or (len(h) >= 3 and alike(h, w) >= 0.78) for h in heard) for w in words[:2])
