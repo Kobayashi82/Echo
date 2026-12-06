@@ -84,27 +84,19 @@ Diseño y estado en [herramientas.md](herramientas.md).
 - ~~K-Desktop~~ (hecho, por su API web en vez de MCP): Echo se empareja como un dispositivo y cada comando y cada evento de K-Desktop es una herramienta suya. Ajustes › Conexiones. El token va en el almacén de secretos (`vault.py`, DPAPI).
 - Si algún día hace falta más (leer el estado de K-Desktop, sus ajustes), un servidor MCP hecho en el workspace de K-Desktop: para Echo sería un MCP más.
 
-- **Herramientas JSON** sin programar, en `data/tools/`:
-  - de tipo `http`, `script` (ps1, bat, py, js) y `routine`;
-  - con parámetros, ejemplos, `say` y riesgo;
-  - con su esquema, para que el editor avise de los errores.
-- ~~**Secretos**~~ (hecho: `vault.py`, DPAPI; el token de K-Desktop es el primero). Falta su página en Ajustes cuando haya herramientas propias que los usen.
-- **Servidores MCP**:
-  - por comando o por dirección;
-  - con importación desde la configuración de Claude Desktop o mcpo;
-  - se arrancan solo cuando hace falta y se paran tras un rato sin uso.
-- Ajustes › Herramientas › Propias, Secretos y Servidores MCP.
+- ~~**Herramientas JSON**~~ (hecho el 6-dic, `tools/custom.py`): un archivo por herramienta en `data/tools/`, con el formato del asistente de K-Desktop (sus archivos valen tal cual): `http`, `script` (ps1, bat, cmd, py, js, exe), `kdesktop` (un comando por su nombre) y `routine` (pasos: otra herramienta, un comando, una espera). Con parámetros, ejemplos, `say`, riesgo y `{{secret:nombre}}`. Se leen solas al guardar; el esquema (`tool.schema.json`) se copia a la carpeta para que el editor avise de los errores, y Ajustes los explica en palabras.
+- ~~**Secretos**~~ (hecho: `vault.py`, DPAPI). Su página está en Ajustes › Herramientas: nombres, nunca valores.
+- ~~**Servidores MCP**~~ (hecho el 6-dic, `tools/mcp.py`, sin SDK): por comando (stdio) o por dirección (HTTP); importación desde Claude Desktop (o mcpo); su lista de herramientas se guarda en `data/mcp_tools.json`, así que se arrancan solo al usarlos y se paran tras 5 minutos sin uso. Las de solo lectura no preguntan; el resto, la primera vez.
+- Ajustes › Herramientas: tarjetas Herramientas propias, Servidores MCP y Secretos.
 
 ## Fase 4 · Conversación avanzada
 
 **Respuestas largas**
 
-- Urgente desde el 6-dic: el código ya no se lee en voz alta (los bloques ``` se saltan), pero tampoco se ve. La hoja lo resolvería.
-- Si pides algo extenso (una explicación, una lista, un texto), dice un resumen y enseña el texto entero en una hoja de lectura en la pantalla, con su estilo.
-- Desde la hoja: copiar, guardar como nota o que te la lea entera.
+- ~~Hoja de lectura~~ (hecho el 6-dic): si pides código, una lista, unos pasos o un texto para guardar, dice una o dos frases y el contenido va entre ``` a una hoja en la pantalla (no se lee en voz alta); una respuesta muy larga también sale en la hoja. Con formato, copiar, guardar como nota y cerrar (en todas las pantallas). Falta, si se quiere: «léemela entera».
 - Los cuentos se leen enteros, como ahora.
 
-**Más frases fijas**: "repite", "deshaz eso", "piénsalo bien" (usa el modo de pensar del modelo) y "está mal".
+**Más frases fijas**: "repite", "deshaz eso", ~~"piénsalo bien"~~ (hecho: con el razonamiento del modelo) y ~~"está mal"~~ (hecho: lo admite y vuelve a responder con las herramientas de la pregunta).
 
 **Documentos ("Lo que sabe")**
 
@@ -132,4 +124,5 @@ Descartada el 6-dic: solo habrá un avatar, Echo.
   2. corregir nombres conocidos por cómo suenan (su nombre, programas, comandos de K-Desktop, reproductores);
   3. según la medida: Whisper large-v3-turbo (admite una lista de palabras esperadas) o Canary, solo o detrás de Parakeet cuando dude; o afinar Parakeet con su voz.
 - ~~Cortes en su forma de hablar~~ (hecho el 5-dic: se recorta el silencio de Libra y la pausa sale de la puntuación). Falta su opinión.
-- El modelo a veces escribe en vez de llamar a la herramienta aunque se le obligue: se reintenta y se guarda en `data/tool_text.jsonl`. Mirar ese archivo para ver por qué.
+- ~~El modelo a veces escribe en vez de llamar a la herramienta~~ (mirado el 6-dic): pasa cuando ninguna de las herramientas ofrecidas sirve (la elección por significado traía comandos de K-Desktop sin relación). Ahora: comandos de K-Desktop solo si se nombran, la búsqueda web cuando dice que no tiene la información, «busca…» siempre trae la búsqueda, y de lo que escriba en vez de llamar solo se dicen dos frases.
+- ~~Nombres por cómo suenan~~ (paso 2 de Parakeet, hecho el 6-dic: `sounds.py`): al abrir o cerrar programas y elegir reproductor («cron» → Chrome, «ain» → AIMP, «estim» → Steam).

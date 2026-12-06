@@ -471,7 +471,7 @@ class Turn:
 
     async def _say_now(self, emo: str, sent: str):
         worked = {self.box.get(d.tool).kind if self.box.get(d.tool) else "" for d in self.box.turn_done if d.ok}
-        if "kdesktop" in worked:            # a K-Desktop command may open, close, change the volume… anything but her own notes and timers
+        if worked & {"kdesktop", "custom", "mcp"}:   # a K-Desktop command, a JSON or MCP tool may open, close, change the volume… anything but her own notes and timers
             worked |= {"open", "close", "volume", "media", "delete"}
         if claims.no_ability(sent) and (self.fallback_tools or self.acted):
             if self.fallback_tools and not self.acted:

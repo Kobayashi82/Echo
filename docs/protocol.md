@@ -27,6 +27,9 @@ El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mis
 | `config` | `config` | la configuración cambió |
 | `status` | `key` (`loading_voice`, `ready`, `starting_llm`) | mensaje mientras carga; la interfaz lo traduce |
 | `note` | `key` (`waking`) o `null` | aviso pasajero: el modelo se está cargando |
+| `sheet` | `text` (markdown), `asked` | una respuesta larga, con código o una lista, entera para leer |
+| `sheet_close` | — | la hoja se cerró |
+| `custom_tools` / `mcp` / `secrets` | … | estado de herramientas propias, servidores MCP y nombres de secretos |
 | `doing` | `what` (el tema de la herramienta: `web`, `weather`, `time`, `calc`, `pc`, `notes`, `memory`, `kdesktop`…) o `null`, `tool` | qué está haciendo: la pantalla saca un bocadillo con su icono y mueve la mirada |
 | `state` | `value`: `loading` `idle` `listening` `thinking` `speaking` | estado del avatar |
 | `attention` | `on`, `seconds` | te escucha sin que digas su nombre (tras llamarla o tras responder, en modo híbrido) |
@@ -65,6 +68,11 @@ El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mis
 | `talk_energy` | `value` 0..1 | nivel de tu voz mientras hablas al botón (se reenvía a todas como `user_energy`) |
 | `talk_audio` | `pcm16` (base64, int16 LE mono), `sample_rate` | lo que dijiste, entero: Parakeet lo transcribe y es un turno, sin decir su nombre |
 | `talk_cancel` | — | soltaste sin decir nada: vuelve al reposo |
+| `sheet_note` | — | guarda la hoja de lectura como nota (responde `sheet_saved`) |
+| `sheet_close` | — | cierra la hoja en todas las pantallas |
+| `custom_list` / `custom_new` / `custom_open` | `file` (open) | herramientas propias: la lista (responde `custom_tools`), una nueva de ejemplo, abrir la carpeta o un archivo en el PC |
+| `mcp_list` / `mcp_refresh` / `mcp_import` | — | servidores MCP: su estado (responde `mcp`), volver a leer sus herramientas, importar los de Claude Desktop |
+| `secrets_list` / `secret_set` / `secret_remove` | `name`, `value` | secretos: solo los nombres (responde `secrets`) |
 | `web_info` | — | pedir las direcciones (responde `web_info`) |
 | `kdesktop_state` / `kdesktop_refresh` | — | estado de la conexión con K-Desktop / leer otra vez sus comandos (responde `kdesktop`) |
 | `kdesktop_pair` / `kdesktop_unpair` | `code` (código o enlace) / — | emparejar (responde `kdesktop_paired` con `error`: `null`, `badCode`, `unreachable`, `empty`) / desemparejar |

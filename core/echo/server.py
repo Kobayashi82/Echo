@@ -240,7 +240,7 @@ class Core:
         self.ducker = None                 # turns other programs down while she listens and talks (duck.py)
         self.confirming: asyncio.Future | None = None   # a yes/no she asked before a risky tool
         self.no_follow_up = False          # the user said goodbye: no listening without her name after her answer
-        self.toolbox = self.timers = self.notes = self.kdesktop = None
+        self.toolbox = self.timers = self.notes = self.kdesktop = self.custom = self.mcp = None
         self.loop: asyncio.AbstractEventLoop | None = None
         self.server = None                 # the WebSocket + web server (restarted when web.lan changes)
         # screens: the pages that show her face (the app's window, browsers), in the order they connected.
@@ -281,6 +281,10 @@ class Core:
         self.notes = Notes(self.brain.meaning)
         self.timers = Timers(self._timer_fired)
         self.toolbox = Toolbox(self)
+        from .tools.custom import CustomTools
+        self.custom = CustomTools(self)          # the user's JSON tools (data/tools), read when they change
+        from .tools.mcp import MCP
+        self.mcp = MCP(self)                     # MCP servers' tools (their lists cached: nothing starts now)
         from .kdesktop import KDesktop
         self.kdesktop = KDesktop(self)
         self.kdesktop.start()
@@ -625,6 +629,53 @@ class Core:
         await self.send({"type": "user_text", "text": text, "stt_ms": stt_ms})
         await self.start_turn(text, t_user_end=t0, stt_ms=stt_ms)
 
+    # ---------- Ajustes › Herramientas: her own (JSON), MCP servers, secrets ----------
+    async def _tools_message(self, ws, m: dict):
+        from . import vault
+        from .tools import custom as custom_mod
+        from .tools.mcp import claude_desktop_servers
+        t = m["type"]
+        reply = lambda msg: ws.send(json.dumps(msg))
+        if t == "custom_list":
+            self.custom.refresh(force=True)
+        elif t == "custom_open":               # the folder (or one file) in the PC's own explorer/editor
+            path = custom_mod.FOLDER / m["file"] if m.get("file") else custom_mod.FOLDER
+            custom_mod.FOLDER.mkdir(parents=True, exist_ok=True)
+            if path.resolve().is_relative_to(custom_mod.FOLDER.resolve()) and path.exists():
+                os.startfile(path)
+        elif t == "custom_new":                # an example file to start from, opened to edit
+            custom_mod.FOLDER.mkdir(parents=True, exist_ok=True)
+            n, path = 1, custom_mod.FOLDER / "mi_herramienta.json"
+            while path.exists():
+                n += 1; path = custom_mod.FOLDER / f"mi_herramienta_{n}.json"
+            ex = dict(custom_mod.EXAMPLE, name=f"mi_herramienta{'' if n == 1 else '_' + str(n)}")
+            path.write_text(json.dumps(ex, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            os.startfile(path)
+            self.custom.refresh(force=True)
+        if t.startswith("custom_"):
+            await reply({"type": "custom_tools", "files": self.custom.files, "folder": str(custom_mod.FOLDER)})
+            return
+        if t == "mcp_list":
+            pass
+        elif t == "mcp_refresh":
+            self.mcp.sync(relist=True)
+        elif t == "mcp_import":                # Claude Desktop's servers (or mcpo's), those not here yet
+            have = {s["name"] for s in self.cfg["mcp"]["servers"]}
+            new = [s for s in claude_desktop_servers() if s["name"] not in have]
+            if new:
+                self.cfg = cfgmod.update(self.cfg, {"mcp": {"servers": self.cfg["mcp"]["servers"] + new}})
+                await self.send({"type": "config", "config": self.cfg})
+                self.mcp.sync()
+            await reply({"type": "mcp_imported", "count": len(new)})
+        if t.startswith("mcp_"):
+            await reply({"type": "mcp", "servers": self.mcp.info()})
+            return
+        if t == "secret_set" and m.get("name") and m.get("value"):
+            vault.put(re.sub(r"[^\w.\-]", "_", m["name"].strip())[:60], m["value"])
+        elif t == "secret_remove" and m.get("name") and m["name"] != "kdesktop.token":
+            vault.remove(m["name"])
+        await reply({"type": "secrets", "names": vault.names()})
+
     # ---------- the reading sheet (a long answer, code, a list: shown whole on the screens) ----------
     async def show_sheet(self, text: str, asked: str = ""):
         self.sheet = {"type": "sheet", "text": text, "asked": asked, "t": time.time()}
@@ -920,6 +971,8 @@ class Core:
                     if ws in self.screens:
                         self.voice_claim = ws
                         await self.announce_screens()
+                elif t.startswith(("custom_", "mcp_", "secret")):
+                    await self._tools_message(ws, m)
                 elif t == "sheet_note":        # the sheet's «save as a note»
                     text = (getattr(self, "sheet", None) or {}).get("text", "")
                     if text:
@@ -990,6 +1043,7 @@ class Core:
                     old_dev = (self.cfg["mic"].get("device"), self.cfg["mic"].get("capture"))
                     old_web = dict(self.cfg["web"])
                     old_kd = dict(self.cfg["kdesktop"])
+                    old_mcp = json.dumps(self.cfg.get("mcp"), sort_keys=True)
                     self.cfg = cfgmod.update(self.cfg, m.get("patch", {}))
                     if self.listener:
                         self.listener.cfg = self.cfg["mic"]
@@ -1003,6 +1057,9 @@ class Core:
                         self.voice.configure(self.cfg["voice"])
                         asyncio.get_running_loop().run_in_executor(self.tts_pool, self._prepare_acks)
                     await self.send({"type": "config", "config": self.cfg})
+                    if self.mcp and json.dumps(self.cfg.get("mcp"), sort_keys=True) != old_mcp:     # servers added, changed, off
+                        self.mcp.sync()
+                        await ws.send(json.dumps({"type": "mcp", "servers": self.mcp.info()}))
                     if self.cfg["kdesktop"] != old_kd and self.kdesktop:     # another address, off, hidden ones: read again
                         self.kdesktop.start(again=True)
                     if self.cfg["web"] != old_web:
@@ -1095,6 +1152,8 @@ class Core:
 
     async def shutdown(self):
         await self.interrupt()
+        if self.mcp:
+            self.mcp.stop_all()
         if self.listener:
             self.listener.stop()
         if self.ducker:

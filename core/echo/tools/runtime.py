@@ -76,9 +76,12 @@ class Toolbox:
         return self.core.cfg.get("tools", {})
 
     def all(self) -> list[Tool]:
-        """Her own tools, then K-Desktop's commands and events (kdesktop.py), which change with what is set up there."""
-        kd = getattr(self.core, "kdesktop", None)
-        return TOOLS + (kd.tools if kd else [])
+        """Her own tools, the user's JSON ones (custom.py, data/tools), MCP servers' (mcp.py), then K-Desktop's
+        commands and events (kdesktop.py), which change with what is set up there."""
+        kd, custom, mcp = (getattr(self.core, k, None) for k in ("kdesktop", "custom", "mcp"))
+        if custom:
+            custom.refresh()
+        return TOOLS + (custom.tools if custom else []) + (mcp.tools if mcp else []) + (kd.tools if kd else [])
 
     def enabled(self) -> list[Tool]:
         if not self.tcfg.get("enabled", True):

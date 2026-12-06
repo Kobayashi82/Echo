@@ -195,6 +195,25 @@
   </div>
   <p class="note" data-i18n="tools.note"></p>
   <div class="card" data-when="tools.enabled=true">
+    <div class="card-head"><h2 data-i18n="custom.title"></h2><span class="state" id="custom-state"></span></div>
+    <p class="hint" data-i18n="custom.hint"></p>
+    <div id="custom-list" class="rows"></div>
+    <div class="actions wrap"><button class="btn" id="custom-new" data-i18n="custom.new"></button><button class="btn ghost" id="custom-folder" data-i18n="custom.folder"></button></div>
+  </div>
+  <div class="card" data-when="tools.enabled=true">
+    <div class="card-head"><h2 data-i18n="mcp.title"></h2><span class="state" id="mcp-state"></span></div>
+    <p class="hint" data-i18n="mcp.hint"></p>
+    <div id="mcp-list" class="rows"></div>
+    <form class="add-row" id="mcp-add"><input type="text" name="name" data-i18n-ph="mcp.name.ph" spellcheck="false"><input type="text" name="cmd" data-i18n-ph="mcp.cmd.ph" spellcheck="false"><button class="btn" type="submit" data-i18n="mcp.add"></button></form>
+    <div class="actions wrap"><button class="btn ghost" id="mcp-import" data-i18n="mcp.import"></button><button class="btn ghost" id="mcp-refresh" data-i18n="mcp.refresh"></button></div>
+  </div>
+  <div class="card" data-when="tools.enabled=true">
+    <div class="card-head"><h2 data-i18n="secrets.title"></h2></div>
+    <p class="hint" data-i18n="secrets.hint"></p>
+    <div id="secret-list" class="rows"></div>
+    <form class="add-row" id="secret-add"><input type="text" name="name" data-i18n-ph="secrets.name.ph" spellcheck="false" autocomplete="off"><input type="password" name="value" data-i18n-ph="secrets.value.ph" autocomplete="new-password"><button class="btn" type="submit" data-i18n="secrets.save"></button></form>
+  </div>
+  <div class="card" data-when="tools.enabled=true">
     <div class="list-head"><input type="text" id="tool-search" data-i18n-ph="tools.search" spellcheck="false"><span id="tool-count"></span></div>
     <div id="tool-list"></div>
   </div>

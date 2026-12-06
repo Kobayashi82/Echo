@@ -402,7 +402,83 @@ $("#mem-clear").onclick = () => {
 
 // ---------- tools ----------
 let tools = [];
-const TOPICS = ["time", "calc", "weather", "web", "pc", "notes", "memory", "kdesktop"];
+const TOPICS = ["time", "calc", "weather", "web", "pc", "notes", "memory", "custom", "mcp", "kdesktop"];
+
+// ---------- her own tools (data/tools/*.json), MCP servers, secrets ----------
+let customFiles = [], mcpServers = [], secretNames = [];
+function renderCustom() {
+  const box = $("#custom-list");
+  box.dataset.empty = t("custom.empty");
+  const bad = customFiles.filter(f => f.errors.length).length;
+  $("#custom-state").textContent = customFiles.length ? t("custom.count", { n: customFiles.length - bad }) + (bad ? " · " + t("custom.bad", { n: bad }) : "") : "";
+  box.innerHTML = customFiles.map(f => `
+    <div class="row-item ${f.enabled === false ? "off" : ""}" data-file="${esc(f.file)}">
+      <span class="what"><b>${esc(f.title || f.name || f.file)}</b><em>${esc(f.file)}${f.type ? " · " + esc(f.type) : ""}</em>
+        ${f.errors.length ? `<span class="err-list">${f.errors.map(esc).join("<br>")}</span>` : ""}</span>
+      <span class="tag ${f.errors.length ? "bad" : "ok"}">${t(f.errors.length ? "custom.error" : f.enabled === false ? "custom.off" : "custom.ok")}</span>
+      <button class="btn ghost open-file">${t("custom.edit")}</button>
+    </div>`).join("");
+}
+$("#custom-list").onclick = e => { const b = e.target.closest(".open-file"); if (b) send({ type: "custom_open", file: b.closest(".row-item").dataset.file }); };
+$("#custom-new").onclick = () => send({ type: "custom_new" });
+$("#custom-folder").onclick = () => send({ type: "custom_open" });
+
+function renderMcp() {
+  const box = $("#mcp-list");
+  box.dataset.empty = t("mcp.empty");
+  const tools = mcpServers.reduce((a, s) => a + (s.tools || 0), 0);
+  $("#mcp-state").textContent = mcpServers.length ? t("mcp.count", { n: mcpServers.length, tools }) : "";
+  box.innerHTML = mcpServers.map(s => {
+    const status = s.listing ? t("mcp.listing") : s.error ? t("mcp.error") : s.tools != null ? t("mcp.tools", { n: s.tools }) : "";
+    return `<div class="row-item ${s.enabled === false ? "off" : ""}" data-name="${esc(s.name)}">
+      <span class="what"><b>${esc(s.name)}</b><em>${esc(s.url || [s.command, ...(s.args || [])].join(" "))}</em>
+        ${s.error ? `<span class="err-list">${esc(s.error)}</span>` : ""}</span>
+      ${status ? `<span class="tag ${s.error ? "bad" : "ok"}" title="${esc((s.names || []).join(", "))}">${status}${s.running ? " · " + t("mcp.running") : ""}</span>` : ""}
+      <button class="toggle ${s.enabled === false ? "" : "on"}"></button>
+      <button class="x" title="${esc(t("mcp.remove"))}">✕</button>
+    </div>`;
+  }).join("");
+}
+const mcpSave = list => save("mcp.servers", list);
+$("#mcp-list").onclick = e => {
+  const row = e.target.closest(".row-item"); if (!row) return;
+  const list = (cfg.mcp?.servers ?? []).map(s => ({ ...s }));
+  const i = list.findIndex(s => s.name === row.dataset.name); if (i < 0) return;
+  if (e.target.closest(".toggle")) { list[i].enabled = list[i].enabled === false; mcpSave(list); }
+  if (e.target.closest(".x")) { list.splice(i, 1); mcpSave(list); }
+};
+// «npx -y @scope/server C:/a b» or «"C:/Program Files/x.exe" --flag»: words, quotes keep spaces; or an address
+function splitCommand(line) {
+  const out = []; let m; const rx = /"([^"]*)"|'([^']*)'|(\S+)/g;
+  while ((m = rx.exec(line))) out.push(m[1] ?? m[2] ?? m[3]);
+  return out;
+}
+$("#mcp-add").onsubmit = e => {
+  e.preventDefault();
+  const f = e.target, name = f.name.value.trim().replace(/[^\w.-]+/g, "_"), line = f.cmd.value.trim();
+  if (!name || !line) return;
+  const list = (cfg.mcp?.servers ?? []).filter(s => s.name !== name);
+  const srv = /^https?:\/\//i.test(line) ? { name, url: line, enabled: true } : (() => { const [command, ...args] = splitCommand(line); return { name, command, args, env: {}, enabled: true }; })();
+  list.push(srv); mcpSave(list);
+  f.reset(); toast(t("mcp.added"));
+};
+$("#mcp-import").onclick = () => send({ type: "mcp_import" });
+$("#mcp-refresh").onclick = () => send({ type: "mcp_refresh" });
+
+function renderSecrets() {
+  const box = $("#secret-list");
+  box.dataset.empty = t("secrets.empty");
+  box.innerHTML = secretNames.map(n => `<div class="row-item" data-name="${esc(n)}"><span class="what"><b class="code">${esc(n)}</b>
+    <em>${n === "kdesktop.token" ? t("secrets.kd") : "{{secret:" + esc(n) + "}}"}</em></span><span class="tag">••••••</span>
+    ${n === "kdesktop.token" ? "" : `<button class="x" title="${esc(t("secrets.remove"))}">✕</button>`}</div>`).join("");
+}
+$("#secret-list").onclick = e => { const b = e.target.closest(".x"); if (b) send({ type: "secret_remove", name: b.closest(".row-item").dataset.name }); };
+$("#secret-add").onsubmit = e => {
+  e.preventDefault();
+  const f = e.target, name = f.name.value.trim(), value = f.value.value;
+  if (!name || !value) return;
+  send({ type: "secret_set", name, value }); f.reset(); toast(t("secrets.saved"));
+};
 const toolTitle = name => { const x = tools.find(x => x.name === name); return x ? (x.title[getLang()] ?? x.title.en) : name; };
 
 function renderTools() {
@@ -528,6 +604,7 @@ function connect() {
   ws.onopen = () => {
     $("#offline").hidden = true;
     send({ type: "list_devices" }); send({ type: "list_models" }); send({ type: "tools_list" }); send({ type: "web_info" }); send({ type: "kdesktop_state" });
+    send({ type: "custom_list" }); send({ type: "mcp_list" }); send({ type: "secrets_list" });
     refreshLists();
   };
   ws.onclose = () => { $("#offline").hidden = false; setTimeout(connect, 2000); };
@@ -567,6 +644,10 @@ function connect() {
     if (m.type === "memories_changed") refreshLists();
     if (m.type === "activity") renderActivity(m.items);
     if (m.type === "tools") { tools = m.items; renderTools(); renderActivity(activityItems); }
+    if (m.type === "custom_tools") { customFiles = m.files; renderCustom(); send({ type: "tools_list" }); }
+    if (m.type === "mcp") { mcpServers = m.servers; renderMcp(); send({ type: "tools_list" }); }
+    if (m.type === "mcp_imported") toast(m.count ? t("mcp.imported", { n: m.count }) : t("mcp.none"));
+    if (m.type === "secrets") { secretNames = m.names; renderSecrets(); }
     if (m.type === "tool_result") {
       const pre = document.querySelector(`.tool[data-name="${m.name}"] pre`);
       if (pre) { pre.hidden = false; pre.textContent = m.text; pre.classList.toggle("err", m.text.startsWith("Error")); }

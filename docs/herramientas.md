@@ -69,4 +69,4 @@ Los temporizadores y recordatorios sobreviven a un reinicio (`data/timers.json`)
 
 ## Lo que viene después (fase 3)
 
-Herramientas propias en JSON (http, script, rutina), secretos cifrados y servidores MCP. Entran por el mismo embudo: también se eligen por sus frases de ejemplo, así que tener cien no cuesta más contexto que tener cinco.
+Herramientas propias en JSON (http, script, rutina, comando de K-Desktop; `tools/custom.py`, `data/tools/`), secretos cifrados (`vault.py`) y servidores MCP (`tools/mcp.py`). Entran por el mismo embudo: también se eligen por sus frases de ejemplo, así que tener cien no cuesta más contexto que tener cinco. Los comandos de K-Desktop, cuyo ejemplo es solo su nombre, se ofrecen solo si se nombran o el parecido es muy alto.

@@ -81,5 +81,10 @@ def remove(name: str) -> None:
             _save(items)
 
 
+def names() -> list[str]:
+    """The names of the saved secrets (never their values): for Ajustes › Secretos."""
+    return sorted(_load())
+
+
 def has(name: str) -> bool:
     return get(name) is not None

@@ -69,6 +69,8 @@ DEFAULTS = {
     "display": {"face": "screen", "mode": "screen", "monitor": 1, "desktop_size": 520},
     # K-Desktop through its web API (kdesktop.py); the token is a secret (vault.py). hidden: its hidden commands too
     "kdesktop": {"enabled": True, "url": "http://localhost:2502", "hidden": False},
+    # MCP servers (tools/mcp.py): [{name, command, args, env, url, enabled}]; started when used, stopped when idle
+    "mcp": {"servers": []},
     # the browser (web.py): always from this PC; lan lets other devices in the network connect, with the key
     "web": {"lan": False, "key": "", "proxy": False, "proxy_from": "10.0.0.1"},     # proxy_from: its addresses, comma separated
 }
