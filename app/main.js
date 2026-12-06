@@ -16,7 +16,10 @@ const STATE_FILE = path.join(app.getPath("userData"), "window.json");
 protocol.registerSchemesAsPrivileged([
   { scheme: "echo", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
 ]);
+// --quit (EchoClose.vbs) tells the running instance to quit; with none running there is nothing to do
+const QUIT_ARG = process.argv.includes("--quit");
 if (!app.requestSingleInstanceLock()) app.quit();
+else if (QUIT_ARG) app.exit(0);
 
 let win, settingsWin, tray, core, display, state, quitting = false;
 
@@ -273,7 +276,10 @@ app.whenReady().then(async () => {
     win.webContents.send("cursor", { x: p.x - b.x, y: p.y - b.y, w: b.width, h: b.height });
   }, 33);
 });
-app.on("second-instance", () => { win?.show(); win?.focus(); });
+app.on("second-instance", (_e, argv) => {
+  if (argv.includes("--quit")) return app.quit();
+  win?.show(); win?.focus();
+});
 app.on("window-all-closed", () => {});           // lives in the tray
 app.on("will-quit", () => globalShortcut.unregisterAll());
 app.on("before-quit", async e => {
