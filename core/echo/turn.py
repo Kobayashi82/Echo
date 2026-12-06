@@ -147,6 +147,9 @@ class Turn:
             return "silent", None
         elif q.kind == "whatsPlaying":
             r = await run("now_playing", {}, via="rule")
+        elif q.kind == "playMusic":                # her usual player (or the one named): opened if needed, then playing
+            player = q.text or self.core.cfg.get("tools", {}).get("last_player", "")
+            r = await run("media_control", {"action": "play", "player": player}, via="rule")
         elif q.kind.startswith("weather"):
             day = {"weather": "today", "weatherTomorrow": "tomorrow", "weatherWeek": "week"}[q.kind]
             r = await run("weather", {"place": q.text or "", "day": day}, via="rule")

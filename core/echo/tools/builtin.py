@@ -702,31 +702,64 @@ def _now_playing(args, ctx):
     return ok("; ".join(_describe(x) for x in found) + ".")
 
 
+def _launch_player(name: str, ctx) -> str | None:
+    """Opens a player that isn't open: an installed program by that name, else K-Desktop's command for it. Its name, or None."""
+    hit = find_app(name, ctx.meaning)
+    if hit and hit[1].lower().endswith((".exe", ".lnk")) or hit and hit[1].startswith("shell:"):
+        os.startfile(hit[1])
+        return hit[0]
+    from ..memory import plain
+    want = re.sub(r"[^a-z0-9]", "", plain(name))
+    for t in ctx.core.toolbox.all():
+        if t.kind == "kdesktop" and re.sub(r"[^a-z0-9]", "", plain(t.title.get("es") or "")) == want:
+            if t.run({}, ctx).ok:
+                return t.title.get("es")
+    return None
+
+
+def _wait_session(player: str, seconds: float) -> list:
+    import time as _t
+    end = _t.time() + seconds
+    while True:
+        targets = [x for x in _sessions() if _matches(x, player)]
+        if targets or _t.time() > end:
+            return targets
+        _t.sleep(0.5)
+
+
 def _media(args, ctx):
     import asyncio
     import time as _t
     action, player = args["action"], args.get("player", "").strip()
+    launched = None
     try:
         sessions = _sessions()
+        if not player and not sessions and action in ("play", "play_pause"):
+            player = ctx.cfg.get("tools", {}).get("last_player", "")      # «pon música» with nothing open: her usual player
+            if not player:
+                return fail("No player is open. Ask the user which player to open.")
         if player:
-            # just opened: give it a few seconds to show up
-            for _ in range(12):
-                targets = [x for x in sessions if _matches(x, player)]
-                if targets:
-                    break
-                _t.sleep(0.5)
-                sessions = _sessions()
-            else:
-                return fail(f"{player} has no media session: it is not open yet, or it doesn't tell Windows what it plays.")
+            targets = [x for x in sessions if _matches(x, player)]
+            if not targets and action in ("play", "play_pause"):
+                # not open: open it, wait until it is ready, then play (an order, not a chain of steps for the model)
+                launched = _launch_player(player, ctx)
+                if not launched:
+                    return fail(f"{player} isn't open and couldn't be opened (no installed program or K-Desktop command by that name).")
+                targets = _wait_session(player, 20)
+                if not targets:
+                    return fail(f"Opened {launched}, but it didn't get ready to play within 20 seconds.")
+                _t.sleep(1.5)                                   # its window is there; give it a moment to load its playlist
+                action = "play"
+            elif not targets:
+                # just opened by something else: give it a few seconds to show up
+                targets = _wait_session(player, 6)
+                if not targets:
+                    return fail(f"{player} has no media session: it is not open yet, or it doesn't tell Windows what it plays.")
             targets = targets[:1]
         else:
             playing = [x for x in sessions if x["status"] == "playing"]
             paused = [x for x in sessions if x["status"] == "paused"]
             if not sessions:
-                last = ctx.cfg.get("tools", {}).get("last_player")
-                if last and action in ("play", "play_pause"):
-                    return fail(f"No player is open. The user's usual one is {last}: open it (open_app, or its K-Desktop command), "
-                                f"then call media_control again with action=play and player={last.lower()}.")
                 return fail("No player is open. Ask the user which player to open.")
             if action in ("pause", "stop"):
                 targets = playing or sessions[:1]
@@ -756,6 +789,18 @@ def _media(args, ctx):
         return fail(f"Couldn't control the player ({e}).")
     if not any(done):
         return fail(f"{targets[0]['app']} didn't accept '{action}'.")
+    if launched and action == "play":
+        # a player just opened may take the first «play» too early: check it plays, and send it once more if not
+        _t.sleep(1.2)
+        now = [x for x in _sessions() if _matches(x, player)]
+        if now and now[0]["status"] != "playing":
+            asyncio.run(getattr(now[0]["s"], "try_play_async")())
+            _t.sleep(1.0)
+            now = [x for x in _sessions() if _matches(x, player)]
+        state = now[0]["status"] if now else "unknown"
+        track = _describe(now[0]) if now else player
+        return ok(f"Opened {launched} and started playing: {track}." if state == "playing" else
+                  f"Opened {launched} and sent play, but it says it is {state}.")
     said = f"{action} sent to " + ", ".join(x["app"] for x in targets) + "."
     if action in ("play", "play_pause") and targets and targets[0]["app"] != ctx.cfg.get("tools", {}).get("last_player"):
         ctx.core.patch_config({"tools": {"last_player": targets[0]["app"]}})     # her usual player, for «pon música»
@@ -1170,7 +1215,8 @@ TOOLS = [
           "pause", "next song", "resume the music", "dale al play", "reproduce en aimp", "envía play al reproductor", "pon música",
           "ponle play", "play the music"], _media,
          {"action": {**S, "enum": ["play", "pause", "play_pause", "next", "previous", "stop"]},
-          "player": {**S, "description": "the player's or site's name, as the user says it; empty: the one that fits", "default": ""}}, kind="media"),
+          "player": {**S, "description": "the player's or site's name, as the user says it; empty: the one that fits", "default": ""}},
+         kind="media", timeout=45),
     Tool("pc_status", "pc", T("Estado del PC", "PC status"), "CPU, RAM, disk, GPU (use, VRAM, temperature) and battery.",
          ["cómo va el ordenador", "cuánta memoria queda", "a qué temperatura está la gráfica", "how busy is the pc", "how much ram is free"],
          _pc_status, reads_only=True),
