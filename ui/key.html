@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Echo</title>
+<link rel="icon" href="/icon.svg">
+<!-- Another device without the key: the core serves this page instead of hers. The key goes to /?key=…, which
+     the core turns into a cookie (web.py), so it is asked only once on each device. -->
+<style>
+  :root { color-scheme: dark; --hue: 190; --c: hsl(var(--hue) 95% 62%); --c-soft: hsl(var(--hue) 90% 60% / .55);
+          --c-line: hsl(var(--hue) 60% 50% / .28); --text: #dff6ff; --muted: #8aa3b3; --bad: hsl(355 90% 66%);
+          font-family: "Segoe UI", "Bahnschrift", system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: grid; place-items: center; padding: 24px; color: var(--text);
+         background: radial-gradient(70% 50% at 50% 30%, hsl(var(--hue) 70% 14% / .45), transparent 70%),
+                     linear-gradient(hsl(var(--hue) 80% 60% / .035) 1px, transparent 1px) 0 0 / 40px 40px,
+                     linear-gradient(90deg, hsl(var(--hue) 80% 60% / .035) 1px, transparent 1px) 0 0 / 40px 40px, #04070d; }
+  form { position: relative; width: min(420px, 100%); padding: 30px 28px 26px; border: 1px solid var(--c-line); border-radius: 8px;
+         background: #070c15e6; box-shadow: 0 0 40px hsl(var(--hue) 90% 50% / .08); text-align: center; }
+  form::before, form::after { content: ""; position: absolute; width: 14px; height: 14px; border: 2px solid var(--c); }
+  form::before { top: -6px; left: -6px; border-right: 0; border-bottom: 0; }
+  form::after { bottom: -6px; right: -6px; border-left: 0; border-top: 0; }
+  .brand { font-size: 12px; letter-spacing: .5em; color: var(--c); text-shadow: 0 0 10px var(--c-soft); margin-right: -.5em; }
+  h1 { font-size: 20px; font-weight: 500; margin: 14px 0 8px; }
+  p { margin: 0 0 20px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  input { width: 100%; padding: 12px 14px; border: 1px solid var(--c-line); border-radius: 6px; background: #050a12; color: var(--c);
+          font: 15px Consolas, "Cascadia Mono", monospace; letter-spacing: .06em; text-align: center; outline: none; }
+  input:focus { border-color: var(--c-soft); box-shadow: 0 0 0 3px hsl(var(--hue) 90% 60% / .12); }
+  .bad input { border-color: var(--bad); }
+  .err { display: none; margin: 10px 0 0; color: var(--bad); font-size: 13px; }
+  .bad .err { display: block; }
+  button { margin-top: 18px; width: 100%; padding: 11px; border: 1px solid var(--c); border-radius: 6px; cursor: pointer;
+           background: hsl(var(--hue) 90% 60% / .14); color: var(--c); font: 600 12px inherit; font-family: inherit;
+           letter-spacing: .3em; text-transform: uppercase; }
+  button:hover { background: hsl(var(--hue) 90% 60% / .24); }
+  small { display: block; margin-top: 18px; color: #5c7383; font-size: 12px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<form id="f" autocomplete="off">
+  <div class="brand">ECHO</div>
+  <h1 data-i18n="key.title"></h1>
+  <p data-i18n="key.lead"></p>
+  <input id="k" name="key" spellcheck="false" autocapitalize="off" autocorrect="off" data-i18n-ph="key.ph" required>
+  <div class="err" data-i18n="key.bad"></div>
+  <button data-i18n="key.go"></button>
+  <small data-i18n="key.where"></small>
+</form>
+<script type="module">
+import { applyI18n } from "/i18n.js";
+applyI18n();
+const f = document.getElementById("f"), k = document.getElementById("k");
+// the core sends this page again, with ?bad, when the key it got was wrong
+const q = new URLSearchParams(location.search);
+if (q.has("bad")) f.classList.add("bad");
+// other devices are switched off on Echo's PC: no key helps, say where to switch them on
+if (q.has("off")) {
+  document.querySelector("h1").dataset.i18n = "key.off.title"; document.querySelector("p").dataset.i18n = "key.off.lead";
+  for (const el of [k, f.querySelector("button"), f.querySelector(".err")]) el.hidden = true;
+  f.querySelector("small").dataset.i18n = "key.off.where"; applyI18n();
+}
+k.oninput = () => f.classList.remove("bad");
+f.onsubmit = e => {
+  e.preventDefault();
+  let v = k.value.trim();
+  const m = v.match(/[?&]key=([^&#\s]+)/);           // the whole address pasted: take the key out of it
+  if (m) v = decodeURIComponent(m[1]);
+  if (v) location.href = "/?key=" + encodeURIComponent(v);
+};
+if (!k.hidden) k.focus();
+</script>
+</body>
+</html>

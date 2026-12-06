@@ -3,7 +3,8 @@
 Who may connect:
 - From this PC: always, but only through a name that is this PC (localhost or an IP), so a web page can't reach
   Echo by pointing its own domain at 127.0.0.1, and a WebSocket only from Echo's own pages (or a client with no page).
-- From another device: only with web.lan on, and with the key (?key=… once; then a cookie remembers it).
+- From another device: only with web.lan on, and with the key (?key=… once; then a cookie remembers it). Without it
+  the device gets a page that asks for the key (ui/key.html).
 - Through a trusted proxy (web.proxy, e.g. the VPS's Caddy with Authelia in front, over WireGuard): requests from
   web.proxy_from pass without the key, since the proxy already checked who it is.
 """
@@ -26,6 +27,8 @@ UI = (ROOT / "ui").resolve()
 TYPES = {".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html",
          ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png", ".woff2": "font/woff2"}
 COOKIE = "echo_key"
+# what the page that asks for the key may load without it (nothing about her or the user)
+KEY_PAGE_FILES = {"/key.html", "/i18n.js", "/icon.svg"}
 
 
 def new_key() -> str:
@@ -98,7 +101,16 @@ def process_request(core):
             if not _host_ok(host):
                 return _text(403, "Forbidden", "Echo: open it as http://localhost:8770/")
         elif not proxied and not (web.get("lan") and keyed):
-            return _text(403, "Forbidden", "Echo: this device needs the key (Ajustes › General › Navegador).")
+            if "websocket" in request.headers.get("Upgrade", "").lower():
+                return _text(403, "Forbidden", "Echo: this device needs the key (Ajustes › General › Navegador).")
+            # a page that asks for the key (or says other devices are off: the port is open for the proxy);
+            # a wrong key comes back to it marked
+            url = urlsplit(request.path)
+            if url.path in KEY_PAGE_FILES:
+                return _file(UI / url.path.lstrip("/"), 200)
+            to = "/key.html?off=1" if not web.get("lan") else "/key.html?bad=1" if "key" in parse_qs(url.query) else "/key.html"
+            return Response(302, "Found", Headers([("Location", to), ("Content-Length", "0"), ("Connection", "close"),
+                                                   ("Cache-Control", "no-store")]), b"")
 
         upgrade = "websocket" in request.headers.get("Upgrade", "").lower()
         if upgrade:
@@ -116,14 +128,19 @@ def process_request(core):
             loc = url.path + ("?" + urlencode(rest, doseq=True) if rest else "")
             return Response(302, "Found", Headers([("Location", loc), ("Content-Length", "0"), ("Connection", "close"),
                 ("Set-Cookie", f"{COOKIE}={given}; Max-Age=31536000; Path=/; SameSite=Strict; HttpOnly")]), b"")
-        rel = url.path.lstrip("/") or "index.html"
-        f = (UI / rel).resolve()
-        if not f.is_relative_to(UI) or not f.is_file():
-            return _text(404, "Not Found", "Not found")
-        body = f.read_bytes()
-        ctype = TYPES.get(f.suffix.lower()) or mimetypes.guess_type(f.name)[0] or "application/octet-stream"
-        if ctype.startswith("text/") or ctype.endswith(("javascript", "json")):
-            ctype += "; charset=utf-8"
-        return Response(200, "OK", Headers([("Content-Type", ctype), ("Content-Length", str(len(body))),
-                                            ("Cache-Control", "no-cache"), ("Connection", "close")]), body)
+        return _file(UI / (url.path.lstrip("/") or "index.html"), 200)
     return handler
+
+
+def _file(path: Path, status: int = 200) -> Response:
+    """A file of ui/ (nothing outside it)."""
+    f = path.resolve()
+    if not f.is_relative_to(UI) or not f.is_file():
+        return _text(404, "Not Found", "Not found")
+    body = f.read_bytes()
+    ctype = TYPES.get(f.suffix.lower()) or mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+    if ctype.startswith("text/") or ctype.endswith(("javascript", "json")):
+        ctype += "; charset=utf-8"
+    return Response(status, "OK",
+                    Headers([("Content-Type", ctype), ("Content-Length", str(len(body))),
+                             ("Cache-Control", "no-cache"), ("Connection", "close")]), body)

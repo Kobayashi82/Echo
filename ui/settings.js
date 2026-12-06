@@ -204,6 +204,9 @@ function renderWeb() {
   $("#web-lan").textContent = web.lan ?? t("web.lan.none");
   $("#web-lan").classList.toggle("none", !web.lan);
   $('[data-copy="web-lan"]').disabled = !web.lan;
+  $("#web-key").textContent = web.key ?? "—";
+  $('[data-copy="web-key"]').disabled = !web.key;
+  $("#web-key-hint").textContent = web.lan_plain ? t("web.key.hint", { plain: web.lan_plain }) : "";
 }
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); }

@@ -938,7 +938,8 @@ class Core:
         from .web import lan_address
         ip = lan_address() if self.cfg["web"].get("lan") else None
         return {"type": "web_info", "local": f"http://localhost:{PORT}/", "port": PORT,
-                "lan": f"http://{ip}:{PORT}/?key={self.cfg['web']['key']}" if ip else None}
+                "lan": f"http://{ip}:{PORT}/?key={self.cfg['web']['key']}" if ip else None,
+                "lan_plain": f"http://{ip}:{PORT}/" if ip else None, "key": self.cfg["web"]["key"] if ip else None}
 
     # ---------- app messages ----------
     async def handle(self, ws):
