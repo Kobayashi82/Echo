@@ -10,7 +10,7 @@ El mismo puerto sirve `ui/` por HTTP (`core/echo/web.py`): `http://localhost:877
 
 ## Pantallas y voz
 
-Las páginas que muestran su cara se anuncian con `screen`. Todas reciben las frases y mueven la boca, pero solo una suena: la que la pidió con `take_voice`, si no la de la app, si no la primera del navegador. Las demás la reproducen en silencio y el núcleo ignora sus `playback_started` / `playback_ended`. Los clientes que no se anuncian (como `chat_test.py`) sí cuentan.
+Las páginas que muestran su cara se anuncian con `screen`. Todas reciben las frases y mueven la boca, pero solo una suena: aquella desde la que le hablaste o escribiste por última vez (`text`, `talk_start`, `talk_audio`), o `take_voice`; si le hablas al micro del PC, la de la app; si no hay ninguna así, la primera del navegador. Las demás la reproducen en silencio y el núcleo ignora sus `playback_started` / `playback_ended`. Los clientes que no se anuncian (como `chat_test.py`) sí cuentan.
 
 El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mismo reloj (`AudioContext.currentTime`).
 
@@ -66,7 +66,8 @@ El audio lo reproduce la interfaz, para que la boca y el sonido vayan con el mis
 | `take_voice` | — | que su voz suene en esta pantalla |
 | `talk_start` | — | botón de hablar pulsado en esta pantalla (un móvil): ella se calla si hablaba, escucha y responderá aquí (pasa a ser la pantalla con voz); su modelo y su voz empiezan a cargarse |
 | `talk_energy` | `value` 0..1 | nivel de tu voz mientras hablas al botón (se reenvía a todas como `user_energy`) |
-| `talk_audio` | `pcm16` (base64, int16 LE mono), `sample_rate` | lo que dijiste, entero: Parakeet lo transcribe y es un turno, sin decir su nombre |
+| `talk_audio` | `pcm16` (base64, int16 LE mono), `sample_rate`, `continuous` | lo que dijiste, entero: Parakeet lo transcribe y es un turno, sin decir su nombre. Con `continuous` (escucha continua en esa pantalla) se decide como con el micro del PC: su nombre o justo después de que conteste |
+| `knowledge_state` / `knowledge_files` (`text`, `filter`) / `knowledge_search` (`query`) / `knowledge_check` (`path`) / `knowledge_exclude` (`path`, `on`) / `knowledge_open` (`path`) / `knowledge_rescan` / `knowledge_rebuild` / `knowledge_forget` | | Ajustes › Lo que sabe; responden `knowledge_state`, `knowledge_files`, `knowledge_found`, `knowledge_check` |
 | `talk_cancel` | — | soltaste sin decir nada: vuelve al reposo |
 | `sheet_note` | — | guarda la hoja de lectura como nota (responde `sheet_saved`) |
 | `sheet_close` | — | cierra la hoja en todas las pantallas |

@@ -131,6 +131,9 @@
   #talk.listening::before { opacity: .6; }
   #talk.starting { opacity: .6; }
   #talk.off { opacity: .35; }
+  /* always listening: a slow breathing ring around the mic */
+  #talk.always:not(.listening)::before { opacity: .45; animation: always 2.4s ease-in-out infinite; }
+  @keyframes always { 50% { opacity: .12; } }
   /* the reading sheet: a long answer, code or a list, shown whole beside her */
   #sheet { position: fixed; right: 44px; top: 118px; bottom: 118px; width: min(580px, 44vw); z-index: 3; display: flex; flex-direction: column;
     border: 1px solid var(--cd); border-radius: 14px; background: #050b14e8; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
@@ -691,6 +694,7 @@ function menuItems() {
   for (const [id, k] of FACE_NAMES) item(t(k), () => send({ type: "set_config", patch: { display: { face: id } } }), face_ === id ? "●" : "");
   items.push({ sep: true });
   item(t(muted ? "menu.unmute" : "menu.mute"), () => send({ type: "mute", on: !muted }));
+  if (!shell && Talker.possible()) item(t(talker.always ? "menu.always.off" : "menu.always.on"), () => setAlways(!talker.always));
   item(t("ctl.settings"), ACT.settings);
   items.push({ lang: true });
   if (shell) { items.push({ sep: true }); item(t("menu.restart"), () => shell.restartCore?.()); item(t("menu.quit"), () => shell.quit?.(), "", "danger"); }
@@ -782,6 +786,16 @@ const talker = new Talker(m => send(m), st => {
 }, lv => $("talk").style.setProperty("--lv", lv.toFixed(2)));
 if (!Talker.possible()) $("talk").classList.add("off");
 let talkDown = 0;
+// always listening on this device (a phone): kept here, started again with the first touch after opening the page
+async function setAlways(on) {
+  try { await talker.setAlways(on); }
+  catch (err) { showErr(t(err?.name === "NotAllowedError" ? "talk.denied" : "talk.nomic")); on = false; }
+  try { localStorage.echoAlways = on ? "1" : ""; } catch {}
+  $("talk").classList.toggle("always", talker.always);
+}
+talker.onAlways = on => $("talk").classList.toggle("always", on);
+if ((() => { try { return localStorage.echoAlways === "1"; } catch { return false; } })() && Talker.possible())
+  addEventListener("pointerdown", () => setAlways(true), { once: true, capture: true });
 $("talk").addEventListener("pointerdown", async e => {
   e.preventDefault();
   $("start").classList.remove("on"); speaker.ctx.resume();          // the tap also lets her voice play here
@@ -797,7 +811,7 @@ function showErr(text) { $("err").textContent = text; clearTimeout(showErr.t); s
 
 // for tests (screenshots): set the face, its state and a fake voice from the outside
 window.__echo = {
-  get face() { return face; }, speaker, useFace, msg: m => onMsg(m),
+  get face() { return face; }, get talker() { return talker; }, speaker, useFace, msg: m => onMsg(m),
   fake(on) {   // a made-up voice: the mouth moves as if she spoke
     speaker._fake = on;
     if (!speaker._realUpdate) {

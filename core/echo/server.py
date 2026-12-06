@@ -578,8 +578,9 @@ class Core:
         hits = sum(1 for w in wa if w in set(wb)) / len(wa)
         return max(hits, difflib.SequenceMatcher(None, " ".join(wa), " ".join(wb)).ratio())
 
-    async def _segment(self, pcm, ref=None, info=None):
-        """One stretch of speech: transcribe it, decide if it is for her, and log why (logs/core.log, «heard»)."""
+    async def _segment(self, pcm, ref=None, info=None, screen=None):
+        """One stretch of speech: transcribe it, decide if it is for her, and log why (logs/core.log, «heard»).
+        screen: a screen always listening (a phone) said it; she answers there."""
         info = {k: v for k, v in (info or {}).items() if k != "ref"}
         if pcm is None:
             if self.state == "listening":
@@ -621,7 +622,7 @@ class Core:
         if verdict == "bye":                   # a goodbye back, and no listening without her name afterwards
             self.no_follow_up = True
             await self.send({"type": "user_text", "text": text})
-            await self.voice_to(None)            # the PC's mic: she answers on the PC
+            await self.voice_to(screen)          # the PC's mic: she answers on the PC (a phone's: on the phone)
             await self.start_turn(text, t_user_end=t0, stt_ms=stt_ms)
             return
         if (self.turn_said and not self.turn_heard and time.perf_counter() - self.turn_t < 12
@@ -630,7 +631,7 @@ class Core:
             text = self.turn_said + " " + text
         LOG.info("user: %r (stt %d ms)", text, stt_ms)
         await self.send({"type": "user_text", "text": text, "stt_ms": stt_ms})
-        await self.voice_to(None)                # the PC's mic: she answers on the PC
+        await self.voice_to(screen)              # the PC's mic: she answers on the PC (a phone's: on the phone)
         await self.start_turn(text, t_user_end=t0, stt_ms=stt_ms)
 
     # ---------- Ajustes › Lo que sabe ----------
@@ -739,7 +740,7 @@ class Core:
         if self.brain:
             asyncio.create_task(self._wake_brain())
 
-    async def _talk_audio(self, m: dict):
+    async def _talk_audio(self, m: dict, ws=None):
         """What you said with the button, whole: no name needed (you pressed it), and no echo checks (the browser
         cancels its own echo, and the PC's sound doesn't reach a phone's mic)."""
         try:
@@ -750,6 +751,10 @@ class Core:
         sr = int(m.get("sample_rate") or 16000)
         if sr != 16000 and len(pcm):
             pcm = np.interp(np.arange(0, len(pcm), sr / 16000), np.arange(len(pcm)), pcm).astype(np.float32)
+        if m.get("continuous"):
+            # always listening on a screen: decided as the PC's mic (her name, or just after she answered)
+            await self._segment(pcm if len(pcm) else None, None, {"from": "screen"}, screen=ws)
+            return
         self.screen_talk = False
         t0 = time.perf_counter()
         text = await self._transcribe(pcm)
@@ -1045,7 +1050,7 @@ class Core:
                 elif t == "talk_energy":       # your voice's level on that screen: every face reacts to it
                     await self.send({"type": "user_energy", "value": float(m.get("value", 0))})
                 elif t == "talk_audio":        # what you said there, whole (16 kHz mono int16, base64)
-                    asyncio.create_task(self._talk_audio(m))
+                    asyncio.create_task(self._talk_audio(m, ws))
                 elif t == "talk_cancel":
                     self.screen_talk = False
                     if self.state == "listening":

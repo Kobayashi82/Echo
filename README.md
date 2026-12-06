@@ -25,20 +25,25 @@ Todo funciona en local: el reconocimiento de voz, la voz y el LLM (a través de 
 - **Voz con emociones, en 16 idiomas.** Usa Libra TTS (8 voces, con efecto anime WORLD opcional). Cada frase lleva una etiqueta de emoción que elige el estilo de la voz y la expresión de la cara.
 - **Voces guardadas.** Ajusta idioma, voz, ritmo, tono y timbre, y guárdalo con un nombre para elegirlo después de un clic.
 - **Baja el volumen de lo demás** mientras te escucha y habla. Así, con un vídeo de fondo, tu frase termina cuando callas tú. Al llamarla por su nombre a secas te contesta «¿Sí?» al momento.
-- **Dos caras.** Una cara de pantalla (ojos y boca de luz) y un núcleo de energía con cara.
-- **Tres modos.** A pantalla completa en el monitor que elijas, en una ventana normal o flotando sobre el escritorio. **F** alterna entre pantalla completa y ventana.
+- **Tres caras.** Una cara de pantalla (ojos y boca de luz), un núcleo de energía con cara y el núcleo clásico (la primera esfera de luz, con anillos que ondulan con su voz).
+- **Tres modos.** A pantalla completa, en una ventana normal o flotando sobre el escritorio. **F** alterna entre pantalla completa (en el monitor donde está la ventana) y ventana.
 - **Interfaz en español o inglés** (ES/EN en Ajustes o en el menú).
 - **Memoria.** Recuerda lo que le cuentas de ti y lo tiene presente cuando viene a cuento (por significado, también entre español e inglés). Aprende sola después de cada charla, o se lo pides: «recuerda que…», «olvida lo de…», «¿qué sabes de mí?».
 - **Herramientas, controladas desde fuera del modelo** (ver [docs/herramientas.md](docs/herramientas.md)):
   - temporizadores y recordatorios que sobreviven a reinicios y aparecen en el HUD;
   - el tiempo, cálculos, unidades y monedas;
   - buscar en internet y leer páginas;
-  - abrir programas y webs, el volumen, qué suena y controlarlo, el estado del PC;
-  - notas.
+  - abrir y cerrar programas y webs, el volumen, qué suena y controlarlo, el estado del PC, bloquearlo;
+  - archivos: buscarlos (con el índice de Windows), abrirlos y leerlos (Word, PDF también escaneados, Excel, PowerPoint, imágenes…);
+  - la pantalla: leer lo que pone (con el OCR de Windows) y hacer capturas; el portapapeles;
+  - lo que tienes seleccionado en cualquier programa: traducirlo, corregirlo, resumirlo, cambiarle el tono, acortarlo…;
+  - notas;
+  - las tuyas en JSON, servidores MCP y los comandos de K-Desktop.
   Lo habitual va por frases fijas, sin IA. A la IA solo le llegan las 2–5 herramientas que vienen a cuento, y en una charla ninguna. Lo que dice que ha hecho se comprueba. Lo arriesgado pregunta antes, y «deshaz eso» deshace.
+- **Lo que sabe.** Le das carpetas o archivos y los lee poco a poco (también PDF escaneados y fotos de papeles); luego responde con lo que pone en tus documentos y te dice en cuál y en qué página. Busca por palabras y por significado.
 - **General**: iniciar con Windows, iniciar minimizado, aparecer cuando habla, atajos para mostrarla y para hablarle sin decir su nombre.
 - **La conversación sigue tras reiniciar.** Tras unas horas sin hablar empieza un tema nuevo, pero los recuerdos se quedan.
-- **Ajustes**: avatar (nombre, historia y personalidad), pantalla, voz, escucha, cerebro, memoria (ver, buscar, editar y borrar recuerdos) y actividad.
+- **Ajustes**: general, avatar (nombre, historia y personalidad), pantalla, voz, escucha, cerebro, herramientas, conexiones, memoria (ver, buscar, editar y borrar recuerdos), lo que sabe, notas y actividad.
 
 ## Cómo está hecho
 
@@ -84,14 +89,17 @@ Los modelos van en `models/` (no están en el repo):
   - **T** o **Enter**: escribirle.
   - **M**: silenciar el micrófono.
   - **Espacio**: cortarla.
+  - **F**: pantalla completa o ventana.
+  - **O**: ajustes.
   - **Esc**: ocultar.
-- El resto está en el icono de la bandeja: modo, cara, ajustes, reiniciar el núcleo y salir.
+- Los botones aparecen arriba al mover el ratón. El botón derecho abre su menú (ocultar, escribirle, modo, cara, micro, ajustes, idioma, reiniciar el núcleo, salir); el icono de la bandeja tiene lo mismo.
 
 ### En el navegador
 
 Con Echo abierto, **`http://localhost:8770/`** muestra la misma pantalla y **`/settings.html`** los mismos ajustes. Todo va por el núcleo: lo que cambias en el navegador o en la app se ve al momento en el otro y queda guardado (también el micro silenciado).
 
-- Su voz suena en **una sola pantalla**: en la de la app si está abierta. Las demás mueven la boca en silencio. Con más de una abierta aparece el botón del altavoz: pulsándolo, la voz pasa a sonar en esa.
+- Su voz suena en **una sola pantalla**: aquella desde la que le hablas o escribes; si le hablas al micro del PC, en la app. Las demás mueven la boca en silencio.
+- **Hablarle desde el móvil**: toca el botón del micro, habla y se envía solo al callarte (no hace falta su nombre). O, desde su menú (pulsación larga), **«Escuchar siempre desde aquí»**: el micro del móvil queda abierto y la llamas por su nombre, como en el PC. El micro del navegador necesita https (el VPS) o localhost.
 - La primera vez, el navegador pide un clic para dejar sonar el audio.
 - **Desde internet**, con tu dominio: activa «Desde internet, por tu VPS» en la misma tarjeta. Lo que llega del VPS por WireGuard (10.0.0.1) ya ha pasado por Authelia y entra.
 - **Otros dispositivos de tu red** (móvil, tablet): actívalo en Ajustes › General › Navegador y abre la dirección que aparece allí (http://IP-del-PC:8770/). Sin clave: entra cualquier dispositivo de tu red local; desde internet solo por el VPS.
@@ -106,7 +114,8 @@ app/                Electron: ventanas, bandeja, arranque del núcleo
 ui/                 index.html (pantalla), settings.html, lipsync.js, faces/
 core/echo/          server.py (turnos, WebSocket), web.py (páginas en el navegador y quién puede entrar), listen.py (micrófono + VAD), aec.py (cancelación de eco),
                     voice.py (Libra + efecto + visemas), voicefx.py, align.py, tts.py (Paradee: fonemas y duraciones),
-                    config.py (ajustes y avatar)
+                    config.py (ajustes y avatar), brain.py, turn.py, memory.py, meaning.py (EmbeddingGemma),
+                    knowledge.py (lo que sabe), doctext.py (el texto de los documentos), tools/ (herramientas, MCP, escritorio y archivos)
 core/bin/           speexdsp.dll
 core/tools/         pruebas manuales: chat_test, selftalk_test, listen_live, echo_live, echo_test
 docs/               protocolo
@@ -114,8 +123,5 @@ docs/               protocolo
 
 ## Hoja de ruta
 
-- Herramientas (al estilo del antiguo asistente de K-Desktop): temporizadores, el tiempo, abrir programas, JSON y MCP.
-- Bajar el volumen de lo demás mientras escucha y habla.
-- Palabra de activación con detector propio (grabando tu voz, como K-Desktop), más rápida que esperar a la transcripción.
-- Varios avatares personalizables (nombre, historia, voz, cara).
+- Medir y mejorar cómo te entiende Parakeet con tu voz (grabaciones corregidas; Whisper, Canary o afinarlo).
 - App de Android para hablarle con el micro del móvil y oírla allí (como la de K-Desktop).

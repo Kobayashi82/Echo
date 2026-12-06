@@ -66,9 +66,9 @@ Diseño y estado en [herramientas.md](herramientas.md).
 | Hora y avisos | hora y fecha, temporizadores y recordatorios (sobreviven a reinicios), cuentas con fechas, calculadora |
 | Tiempo y conversiones | el tiempo (Open-Meteo), unidades, monedas (BCE) |
 | Internet | buscar, leer una página, abrir una web |
-| PC | abrir programas, volumen, qué suena y controlarlo, estado del PC (CPU, GPU, memoria), bloquear, captura |
-| Archivos | buscar (índice de Windows), abrir, leer |
-| Pantalla y textos | leer la pantalla (OCR de Windows), portapapeles, traducir o corregir lo seleccionado |
+| PC | abrir programas, volumen, qué suena y controlarlo, estado del PC (CPU, GPU, memoria), bloquear, captura (las dos últimas hechas el 6-dic) |
+| Archivos | buscar (índice de Windows), abrir, leer (hecho el 6-dic, como `Files.cs` de K-Desktop) |
+| Pantalla y textos | leer la pantalla (OCR de Windows), portapapeles, traducir o corregir lo seleccionado (hecho el 6-dic, como `Sight.cs`, `Clipboard.cs` y `Writing.cs`) |
 | Notas | apuntar, buscar, cambiar, borrar |
 | Memoria | recordar y olvidar (como herramientas también) |
 
@@ -100,7 +100,7 @@ Diseño y estado en [herramientas.md](herramientas.md).
 
 **Documentos ("Lo que sabe")**
 
-- Carpetas tuyas indexadas por significado: busca en ellas y cita lo que encuentra.
+- ~~Carpetas tuyas indexadas~~ (hecho el 6-dic, `knowledge.py`, como la etapa 19 del asistente de K-Desktop, `git show fedf695d^:src/KDesktop.Assistant.Tools/Knowledge/`): carpetas y archivos sueltos, búsqueda mixta por palabras (BM25) y significado, con documento y página; OCR de imágenes y PDF escaneados; lee poco a poco y espera mientras hablas con ella o un juego ocupa la pantalla. Ajustes › Lo que sabe.
 
 ## Fase 5 · Voz y presencia
 
@@ -110,7 +110,8 @@ Diseño y estado en [herramientas.md](herramientas.md).
 - **App de Android**: hablarle con el micro del móvil y que suene en el móvil, como la app de K-Desktop.
   - Ya preparado en el núcleo: entra por la red local o por el VPS, se anuncia como pantalla (`screen`) y puede quedarse con la voz (`take_voice`).
   - ~~Hablarle desde el navegador del móvil~~ (hecho el 6-dic): botón de hablar en la página (`ui/talk.js`): toca, habla y se envía solo al callarte; Parakeet lo transcribe en el núcleo. Necesita https (el VPS) o localhost.
-  - Falta: la app en sí, y si se quiere, escucha continua desde el móvil (sin botón).
+  - ~~Escucha continua desde el móvil~~ (hecho el 6-dic): «Escuchar siempre desde aquí» en su menú; cada frase se corta por su silencio y el núcleo decide como con el micro del PC (su nombre).
+  - Falta: la app en sí (aparcada por ahora).
 
 ## ~~Fase 6 · Avatares~~
 

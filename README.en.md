@@ -25,20 +25,25 @@ Everything runs locally: speech recognition, the voice and the LLM (through an O
 - **A voice with emotions, in 16 languages.** She uses Libra TTS (8 voices, with an optional WORLD anime effect). Every sentence carries an emotion tag that picks the voice style and the face's expression.
 - **Saved voices.** Adjust language, voice, pace, pitch and timbre, and save it under a name to pick it later with one click.
 - **Turns everything else down** while she listens and talks. So, with a video in the background, your sentence ends when you stop talking. Call her by name alone and she answers «Yes?» right away.
-- **Two faces.** A screen face (eyes and mouth of light) and an energy core with a face.
-- **Three modes.** Full screen on the monitor you choose, in a normal window or floating over the desktop. **F** switches between full screen and window.
+- **Three faces.** A screen face (eyes and mouth of light), an energy core with a face, and the classic core (the first sphere of light, with rings rippling with her voice).
+- **Three modes.** Full screen, in a normal window or floating over the desktop. **F** switches between full screen (on the monitor the window is on) and window.
 - **Interface in Spanish or English** (ES/EN in Settings or in the menu).
 - **Memory.** She remembers what you tell her about yourself and keeps it in mind when it's relevant (by meaning, also across Spanish and English). She learns by herself after each chat, or you ask her: «remember that…», «forget about…», «what do you know about me?».
 - **Tools, controlled from outside the model** (see [docs/herramientas.md](docs/herramientas.md), in Spanish):
   - timers and reminders that survive restarts and show up in the HUD;
   - the weather, calculations, units and currencies;
   - web search and reading pages;
-  - opening programs and websites, the volume, what's playing and controlling it, the PC's status;
-  - notes.
+  - opening and closing programs and websites, the volume, what's playing and controlling it, the PC's status, locking it;
+  - files: finding them (with Windows' index), opening and reading them (Word, PDF scanned too, Excel, PowerPoint, pictures…);
+  - the screen: reading what it says (with Windows' OCR) and taking screenshots; the clipboard;
+  - what you have selected in any program: translating, correcting, summarizing it, changing its tone, shortening it…;
+  - notes;
+  - your own in JSON, MCP servers and K-Desktop's commands.
   The usual things go through fixed phrases, without AI. The AI only gets the 2–5 tools that are relevant, and none in a plain chat. What she says she has done is checked. Risky things ask first, and «undo that» undoes.
+- **What she knows.** Give her folders or files and she reads them bit by bit (scanned PDFs and photos of papers too); then she answers with what your documents say and tells you which one and which page. She searches by words and by meaning.
 - **General**: start with Windows, start minimized, show up when she talks, hotkeys to show her and to talk to her without saying her name.
 - **The conversation carries on after a restart.** After a few hours without talking she starts a new topic, but the memories stay.
-- **Settings**: avatar (name, backstory and personality), display, voice, listening, brain, memory (view, search, edit and delete memories) and activity.
+- **Settings**: general, avatar (name, backstory and personality), display, voice, listening, brain, tools, connections, memory (view, search, edit and delete memories), what she knows, notes and activity.
 
 ## How it's built
 
@@ -84,14 +89,17 @@ The models go in `models/` (they're not in the repo):
   - **T** or **Enter**: type to her.
   - **M**: mute the microphone.
   - **Space**: cut her off.
+  - **F**: full screen or window.
+  - **O**: settings.
   - **Esc**: hide.
-- Everything else is in the tray icon: mode, face, settings, restart the core and quit.
+- The buttons show up at the top when the mouse moves. Right-click opens her menu (hide, type to her, mode, face, mic, settings, language, restart the core, quit); the tray icon has the same.
 
 ### In the browser
 
 With Echo open, **`http://localhost:8770/`** shows the same screen and **`/settings.html`** the same settings. Everything goes through the core: what you change in the browser or in the app shows up in the other one right away and is saved (the muted mic too).
 
-- Her voice plays on **a single screen**: the app's if it's open. The others move the mouth silently. With more than one open, a speaker button appears: press it and the voice moves to that one.
+- Her voice plays on **a single screen**: the one you talk or write to her from; if you talk to the PC's mic, the app's. The others move the mouth silently.
+- **Talking from the phone**: tap the mic button, talk, and it's sent by itself when you stop (no name needed). Or, from her menu (long press), **«Always listen from here»**: the phone's mic stays open and you call her by name, as on the PC. The browser's mic needs https (the VPS) or localhost.
 - The first time, the browser asks for a click to let the audio play.
 - **From the internet**, with your domain: turn on «From the internet, through your VPS» in the same card. What arrives from the VPS over WireGuard (10.0.0.1) has already passed Authelia and gets in.
 - **Other devices on your network** (phone, tablet): turn it on in Settings › General › Browser and open the address shown there (http://PC-IP:8770/). No key: any device on your local network gets in; from the internet, only through the VPS.
@@ -106,7 +114,8 @@ app/                Electron: windows, tray, starting the core
 ui/                 index.html (screen), settings.html, lipsync.js, faces/
 core/echo/          server.py (turns, WebSocket), web.py (browser pages and who may connect), listen.py (microphone + VAD), aec.py (echo cancellation),
                     voice.py (Libra + effect + visemes), voicefx.py, align.py, tts.py (Paradee: phonemes and durations),
-                    config.py (settings and avatar)
+                    config.py (settings and avatar), brain.py, turn.py, memory.py, meaning.py (EmbeddingGemma),
+                    knowledge.py (what she knows), doctext.py (documents' text), tools/ (tools, MCP, desktop and files)
 core/bin/           speexdsp.dll
 core/tools/         manual tests: chat_test, selftalk_test, listen_live, echo_live, echo_test
 docs/               protocol
@@ -114,8 +123,5 @@ docs/               protocol
 
 ## Roadmap
 
-- Tools (in the style of K-Desktop's old assistant): timers, the weather, opening programs, JSON and MCP.
-- Turning everything else down while she listens and talks.
-- Wake word with its own detector (recording your voice, like K-Desktop), faster than waiting for the transcription.
-- Several customizable avatars (name, backstory, voice, face).
+- Measuring and improving how Parakeet understands your voice (corrected recordings; Whisper, Canary or fine-tuning it).
 - Android app to talk to her with the phone's mic and hear her there (like K-Desktop's).

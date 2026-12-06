@@ -56,8 +56,11 @@ Primera tanda (fase 2):
 | Cálculo | calculadora · convertir unidades · convertir monedas (BCE) |
 | Tiempo | el tiempo (Open-Meteo), de hoy o los próximos días, de tu ciudad o de otra |
 | Internet | buscar en internet · leer una página · abrir una web |
-| PC | abrir un programa · volumen general · qué suena y controlarlo · estado del PC (CPU, GPU, memoria, disco) |
+| PC | abrir y cerrar un programa · volumen general · qué suena y controlarlo · estado del PC (CPU, GPU, memoria, disco) · bloquear |
 | Notas | apuntar · buscar · cambiar · borrar |
+| Archivos | buscar (índice de Windows y un repaso de tus carpetas) · abrir o enseñar en su carpeta · leer (también PDF escaneados e imágenes) |
+| Pantalla y textos | leer la pantalla (OCR de Windows) · captura · portapapeles · lo seleccionado (leer, traducir, corregir, resumir, tono, lista, más corto o largo) |
+| Lo que sabe | buscar en tus documentos (por palabras y significado, con documento y página) |
 | Memoria | recordar · olvidar (ya existen como frases fijas; también como herramienta) |
 
 Los temporizadores y recordatorios sobreviven a un reinicio (`data/timers.json`). Cuando saltan, ella lo dice con su voz y la cara reacciona, aunque estés con otra cosa.
@@ -70,3 +73,9 @@ Los temporizadores y recordatorios sobreviven a un reinicio (`data/timers.json`)
 ## Lo que viene después (fase 3)
 
 Herramientas propias en JSON (http, script, rutina, comando de K-Desktop; `tools/custom.py`, `data/tools/`), secretos cifrados (`vault.py`) y servidores MCP (`tools/mcp.py`). Entran por el mismo embudo: también se eligen por sus frases de ejemplo, así que tener cien no cuesta más contexto que tener cinco. Los comandos de K-Desktop, cuyo ejemplo es solo su nombre, se ofrecen solo si se nombran o el parecido es muy alto.
+
+## De dónde sale cada una
+
+El asistente de K-Desktop se quitó de K-Desktop en el commit fedf695d (5.1.1); su código está en el commit anterior:
+`git show fedf695d^:src/KDesktop.Assistant.Tools/Builtin/<Archivo>.cs`. Echo copia de ahí el diseño y los textos de
+las herramientas (Files, Sight, Clipboard, Writing, Computer) y de «Lo que sabe» (Knowledge/).
