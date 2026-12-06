@@ -56,7 +56,7 @@ Primera tanda (fase 2):
 | Cálculo | calculadora · convertir unidades · convertir monedas (BCE) |
 | Tiempo | el tiempo (Open-Meteo), de hoy o los próximos días, de tu ciudad o de otra |
 | Internet | buscar en internet · leer una página · abrir una web |
-| PC | abrir y cerrar un programa · volumen general · qué suena y controlarlo · estado del PC (CPU, GPU, memoria, disco) · bloquear |
+| PC | abrir y cerrar un programa · volumen general · qué suena y controlarlo · estado del PC (CPU, GPU, memoria, disco) · bloquear · la papelera (si está vacía) · su micrófono (el del PC, o el del móvil si le hablas desde él) |
 | Notas | apuntar · buscar · cambiar · borrar |
 | Archivos | buscar (índice de Windows y un repaso de tus carpetas) · abrir o enseñar en su carpeta · leer (también PDF escaneados e imágenes) |
 | Pantalla y textos | leer la pantalla (OCR de Windows) · captura · portapapeles · lo seleccionado (leer, traducir, corregir, resumir, tono, lista, más corto o largo) |
@@ -79,3 +79,8 @@ Herramientas propias en JSON (http, script, rutina, comando de K-Desktop; `tools
 El asistente de K-Desktop se quitó de K-Desktop en el commit fedf695d (5.1.1); su código está en el commit anterior:
 `git show fedf695d^:src/KDesktop.Assistant.Tools/Builtin/<Archivo>.cs`. Echo copia de ahí el diseño y los textos de
 las herramientas (Files, Sight, Clipboard, Writing, Computer) y de «Lo que sabe» (Knowledge/).
+
+## Comandos de K-Desktop
+
+- No preguntan antes por defecto (son del usuario); Ajustes › Conexiones › «Preguntar antes de cada comando» lo cambia.
+- Se ofrecen al modelo solo si se nombran (o el parecido es muy alto). Y se ejecutan sin consultar al modelo («sin duda») solo si la orden empieza por su verbo y dice su nombre entero («vacía la papelera», «abre la papelera»): «mira si la papelera está vacía» no abre ni vacía nada.

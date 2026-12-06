@@ -93,7 +93,13 @@ class Toolbox:
         return next((t for t in self.enabled() if t.name == name), None)
 
     def risk(self, tool: Tool) -> str:
-        return self.tcfg.get("risk", {}).get(tool.name, tool.risk)
+        own = self.tcfg.get("risk", {}).get(tool.name)
+        if own:
+            return own
+        # K-Desktop's commands are the user's own: they run without asking, unless Ajustes › Conexiones says to ask
+        if tool.kind == "kdesktop":
+            return "once" if self.core.cfg.get("kdesktop", {}).get("ask") else "safe"
+        return tool.risk
 
     def warm(self):
         self.chooser.warm(TOOLS)

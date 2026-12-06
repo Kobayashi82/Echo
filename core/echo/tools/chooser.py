@@ -50,11 +50,15 @@ class Chooser:
         """The last order asked for its best tool beyond doubt (its example almost said, far ahead of the rest):
         no need to ask the model whether a tool fits."""
         r = self.last
-        return len(r) >= 2 and r[0][0] >= CLEAR and r[0][0] - r[1][0] >= CLEAR_GAP
+        if len(r) < 2 or r[0][0] < CLEAR or r[0][0] - r[1][0] < CLEAR_GAP:
+            return False
+        # a K-Desktop command acts, and its example is only its name: «la papelera» is close to «Abrir papelera» but
+        # may be a question about it. Run without asking only if its whole name, verb included, was said
+        return r[0][1].kind != "kdesktop" or (named(self.said, r[0][1], whole=True) and verb_first(self.said, r[0][1]))
 
     def choose(self, said: str, tools: list[Tool], recent: list[str] | None = None) -> list[Tool]:
         ranked = [r for r in self.scores(said, tools) if r[1].kind != "kdesktop" or r[0] >= NAMED_ONLY or named(said, r[1])]
-        self.last = ranked
+        self.last, self.said = ranked, said
         chosen: list[Tool] = []
         if ranked and ranked[0][0] >= FLOOR:
             top = ranked[0][0]
@@ -76,7 +80,7 @@ class Chooser:
         return [t for s, t, _ in ranked[:most] if s >= FLOOR - 0.07]
 
 
-def named(said: str, tool: Tool) -> bool:
+def named(said: str, tool: Tool, whole: bool = False) -> bool:
     """The command's name is in what was said: its words (3+ letters), also by how they sound («abre el ain»)."""
     import re
     from ..sounds import alike, plain
@@ -85,4 +89,33 @@ def named(said: str, tool: Tool) -> bool:
     words = [w for w in re.findall(r"[a-z0-9]+", plain(label)) if len(w) >= 3]
     if not words:
         return plain(label).strip() in plain(said)
-    return all(any(h == w or (len(h) >= 3 and alike(h, w) >= 0.78) for h in heard) for w in words[:2])
+    return all(any(h == w or (len(h) >= 3 and (alike(h, w) >= 0.78 or same_verb(h, w))) for h in heard) for w in (words if whole else words[:2]))
+
+
+def same_verb(said: str, label: str) -> bool:
+    """«abre» is «Abrir», «cierra» is «Cerrar», «vuelve» is «Volver»: the order says the verb another way than the
+    command's name (imperative vs. infinitive, its vowel changing). The same stem of 3+ letters."""
+    import re
+    flat = lambda w: re.sub(r"ue", "o", re.sub(r"ie", "e", w))
+    a, b = flat(said), flat(label)
+    if not re.search(r"(ar|er|ir)$", b) or len(b) < 4:
+        return False
+    stem = b[:-2]
+    return len(stem) >= 2 and a.startswith(stem[:max(3, len(stem))][:len(stem)]) and len(a) <= len(b) + 3
+
+
+FILLER = {"echo", "eco", "oye", "por", "favor", "pues", "ahora", "venga", "vale", "please", "now", "hey", "and", "y", "puedes",
+          "podrias", "can", "could", "you", "me", "porfa"}
+
+
+def verb_first(said: str, tool: Tool) -> bool:
+    """The command's verb opens the order («vacía la papelera», «Echo, abre…»), not somewhere in a question («mira si la
+    papelera está vacía»)."""
+    import re
+    from ..sounds import alike, plain
+    words = [w for w in re.findall(r"[a-z0-9]+", plain(tool.title.get("es") or tool.name)) if len(w) >= 3]
+    heard = [h for h in re.findall(r"[a-z0-9]+", plain(said)) if h not in FILLER]
+    if not words or not heard:
+        return False
+    w, h = words[0], heard[0]
+    return h == w or alike(h, w) >= 0.78 or same_verb(h, w)

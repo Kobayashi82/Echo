@@ -70,7 +70,7 @@ DEFAULTS = {
     "tools": {"enabled": True, "location": "", "disabled": [], "risk": {}, "approved": []},
     "display": {"face": "screen", "mode": "screen", "monitor": 1, "desktop_size": 520},
     # K-Desktop through its web API (kdesktop.py); the token is a secret (vault.py). hidden: its hidden commands too
-    "kdesktop": {"enabled": True, "url": "http://localhost:2502", "hidden": False},
+    "kdesktop": {"enabled": True, "url": "http://localhost:2502", "hidden": False, "ask": False},
     # MCP servers (tools/mcp.py): [{name, command, args, env, url, enabled}]; started when used, stopped when idle
     "mcp": {"servers": []},
     # the browser (web.py): always from this PC; lan lets the other devices of the local network in (no key)

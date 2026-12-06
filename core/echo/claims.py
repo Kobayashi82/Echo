@@ -18,7 +18,7 @@ CLAIMS = {
              r"\b(lo )?he (apuntado|anotado|guardado)", r"\b(apuntado|anotado)\b", r"\bnota (guardada|creada|apuntada)"],
     "open": [r"\b(i'?ve|i have|i) (just )?(opened|launched)\b", r"\b(opening|launching) (it|that|now|\w+ for you)", r"\b(is|it'?s) (now )?open\b",
              r"\b(he|te he) (abierto|lanzado|arrancado)", r"\b(abierto|abriendo)\b.*\b(ya|listo|para ti)", r"\bya (esta|tienes) abiert"],
-    "volume": [r"\b(turned|turning|put) (the volume|it) (up|down)", r"\bvolume (is )?(now )?(at|up|down|set)", r"\bmuted\b|\bunmuted\b",
+    "volume": [r"\b(turned|turning|put) (the volume|it) (up|down)", r"\bvolume (is )?(now )?(at|up|down|set)", r"^(?!.*\b(mic|microphone|micro|microfono)\b).*\b(un)?muted\b",
                r"\b(he |ya )?(subido|bajado|silenciado) (el volumen|el sonido)", r"\bvolumen (al|subido|bajado|puesto)"],
     "media": [r"\b(i'?ve|i have|i) (just )?(paused|resumed|skipped|stopped)\b", r"\bskipped to the next",
               r"\b(i'?ve|i have) (started|put on) (the |your )?(music|song|track|video|playing)",
@@ -36,6 +36,9 @@ CLAIMS = {
                   r"\b(lo he|te lo he|he) copiado\b", r"\b(copiado|copiada) (al|en el) portapapeles"],
     "edit": [r"\b(i'?ve|i have|i) (just )?(corrected|fixed|replaced|translated|rewritten|rewrote|improved)\b.*\b(text|selection|it|paragraph)",
              r"\b(he|lo he|te lo he|la he) (corregido|traducido|cambiado|reemplazado|mejorado|sustituido)\b"],
+    "lookup": [r"\b(i'?ve|i have|i) (just )?(checked|looked( it)? up|looked (at|in|into)|searched|verified)\b",
+               r"\b(he|lo he|la he|te he|ya he) (mirado|comprobado|revisado|buscado|consultado)\b"],
+    "mic": [r"\b(i'?ve|i have|i) (just )?(muted|unmuted) (my|the) (mic|microphone)", r"\b(he|ya he) (silenciado|desactivado|activado) (mi|el) micro"],
     "delete": [r"\b(i'?ve|i have|i) (just )?(deleted|removed|cancelled|canceled|cleared)\b",
                r"\b(he|lo he|la he|te he|los he|las he) (borrado|eliminado|cancelado|quitado)\b"],
 }
