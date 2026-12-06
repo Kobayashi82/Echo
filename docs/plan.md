@@ -118,6 +118,9 @@ Descartada el 6-dic: solo habrá un avatar, Echo.
 
 ## Pendiente, transversal
 
+- **El micro del móvil por https://echo.kobayashi82.net**: el proxy del VPS manda `Permissions-Policy: … microphone=() … autoplay=()` (el fragmento `security_headers` de Caddy en KobaNet), y el navegador prohíbe el micro a la página. Arreglo: en el servicio de Echo en KobaNet, después de `import security_headers`, añadir `header Permissions-Policy "microphone=(self), autoplay=(self)"` (como bloque manual del servicio o como opción del hub). Es infraestructura de otro proyecto: lo decide el usuario.
+- Turnos con herramientas: la petición de herramientas no aprovecha la caché del servidor (con `--parallel 2`, la decisión de una letra y la petición de herramientas se pisan el hueco). Con `--parallel 3` en la entrada del avatar de Llama-Swap tendría su propio hueco (~35 KB por token de KV más). Lo decide el usuario (Llama-Swap se comparte con Radio Slop).
+
 - Turnos con herramientas más rápidos: hoy son 3,5–5 s hasta la respuesta, y «un momento…» suena antes.
 - **Parakeet** entiende mal al usuario, sobre todo con erre y con nombres («Cron» por Chrome, «Ain» por AIMP, «damas» por ramas). Plan propuesto:
   1. medir con su voz: guardar el audio de cada frase con lo entendido y corregir 50–100 en Ajustes (necesita su permiso para grabar);
