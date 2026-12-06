@@ -177,3 +177,18 @@ def suffix(cfg: dict) -> str:
     if texts(lang) == "es":
         return "\n[Responde en español.]"
     return f"\n[Answer in {LANGUAGES.get(lang, 'English')}.]"
+
+
+# «piénsalo bien» / «está mal»: the last question again (turn.py, fixed phrases)
+THINK_AGAIN = {
+    "en": "[The user asks you to think it over: answer their last question again («{q}»), carefully this time, checking "
+          "each step. Keep the answer spoken and short, with emotion tags.]",
+    "es": "[El usuario te pide que lo pienses bien: vuelve a responder su última pregunta («{q}»), esta vez con cuidado, "
+          "comprobando cada paso. La respuesta, hablada y breve, con etiquetas de emoción.]",
+}
+WRONG_ANSWER = {
+    "en": "[The user says your last answer was wrong. Admit it briefly, without excuses, and answer their question («{q}») "
+          "again, correctly; if a tool can check it, use it.]",
+    "es": "[El usuario dice que tu última respuesta está mal. Admítelo en pocas palabras, sin excusas, y vuelve a responder "
+          "su pregunta («{q}»), bien esta vez; si una herramienta puede comprobarlo, úsala.]",
+}

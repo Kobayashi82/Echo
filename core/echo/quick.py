@@ -15,7 +15,7 @@ from functools import lru_cache
 from pathlib import Path
 
 PHRASES = Path(__file__).with_name("phrases.json")
-KINDS = ["cancelTimer", "timer", "time", "note", "undo", "repeat", "cancel", "whatsPlaying",
+KINDS = ["cancelTimer", "timer", "time", "note", "undo", "repeat", "thinkAgain", "wrong", "cancel", "whatsPlaying",
          "weatherWeek", "weatherTomorrow", "weather", "openApp", "openWeb"]      # order: the more specific first
 MAX_APP_WORDS = 4
 

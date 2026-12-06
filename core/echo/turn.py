@@ -75,7 +75,9 @@ class Turn:
                 else:
                     msgs = await self.brain.prepare(self.text, note=note)
                     self.acted = handled == "tool"
-                    if handled:
+                    if handled == "again":
+                        await self._chat_or_tools(msgs)    # «piénsalo bien», «está mal»: the last question once more
+                    elif handled:
                         await self._chat(msgs)             # the tool already ran: she just says it
                     else:
                         await self._chat_or_tools(msgs)
@@ -129,6 +131,18 @@ class Turn:
                 "[The user asked to undo, but there is nothing recent to undo. Say so briefly.]"
         elif q.kind == "repeat":
             return "repeat", None
+        elif q.kind in ("thinkAgain", "wrong"):
+            # the same question again: «piénsalo bien» with the model's reasoning on; «está mal» admitting it, with
+            # the tools of the question (a wrong weather wants the weather again)
+            prev = next((m["content"] for m in reversed(self.brain.history) if m["role"] == "user"), "")
+            if not prev:
+                return None, None
+            self.tool_text = prev
+            t = prompts.texts(self.lang)
+            if q.kind == "thinkAgain":
+                self.reasoning = True
+                return "again", prompts.THINK_AGAIN[t].format(q=prev)
+            return "again", prompts.WRONG_ANSWER[t].format(q=prev)
         elif q.kind == "cancel":
             return "silent", None
         elif q.kind == "whatsPlaying":
@@ -155,7 +169,7 @@ class Turn:
     # ================================================================== 2-3. chat, or tools
     async def _chat_or_tools(self, msgs: list[dict]):
         loop = asyncio.get_running_loop()
-        candidates = await loop.run_in_executor(self.core.cpu_pool, self.box.choose, self.text)
+        candidates = await loop.run_in_executor(self.core.cpu_pool, self.box.choose, getattr(self, "tool_text", None) or self.text)
         if not candidates:
             await self._chat(msgs)
             return
@@ -341,6 +355,11 @@ class Turn:
         opts = {"tool_choice": "required" if required else None}
         if max_tokens:
             opts["max_tokens"] = max_tokens
+        if getattr(self, "reasoning", False):
+            # «piénsalo bien»: the same model with its reasoning on (Llama-Swap's id without «:nothink»: the same
+            # process, no reload); the reasoning comes apart from the answer and is never said
+            opts["model"] = self.brain.llm.cfg["model"].split(":")[0]
+            opts["max_tokens"] = (max_tokens or 700) + 2048
         async for ev in self.brain.llm.events(msgs, tools, **opts):
             if self.derailed:
                 break                               # closing the stream stops the model too

@@ -53,7 +53,7 @@ class LLM:
         """Streams a turn that may call tools: yields {"text": piece} as it is written, then, if the model called
         tools, one {"tool_calls": [{"id", "name", "arguments"}]} at the end."""
         c = self.cfg
-        body = {"model": c["model"], "messages": messages, "stream": True,
+        body = {"model": opts.get("model") or c["model"], "messages": messages, "stream": True,
                 "temperature": opts.get("temperature", c["temperature"]), "max_tokens": opts.get("max_tokens", c["max_tokens"]),
                 "presence_penalty": c.get("presence_penalty", 0.5)}
         if tools:
