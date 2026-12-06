@@ -578,7 +578,7 @@ function markType() { document.querySelector('#controls [data-act="type"]').clas
 function fitInput() { const m = $("msg"); m.style.height = "auto"; m.style.height = m.scrollHeight + 2 + "px"; $("send").disabled = !m.value.trim(); $("input").classList.toggle("has-text", !!m.value.trim()); }
 function sendInput() {
   const text = $("msg").value.trim(); if (!text) return;
-  send({ type: "text", text }); $("msg").value = ""; fitInput(); closeInput();
+  send({ type: "text", text }); $("msg").value = ""; fitInput();      // the box stays open for the next one (Esc closes it)
 }
 $("msg").addEventListener("input", fitInput);
 $("input").onsubmit = e => { e.preventDefault(); sendInput(); };
