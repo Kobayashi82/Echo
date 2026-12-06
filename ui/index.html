@@ -348,6 +348,7 @@ let voiceHere = true, screens = 1;           // whether her voice plays on this 
 const FACES = {
   screen: async () => new (await import("./faces/screenface.js")).ScreenFace($("face"), speaker),
   orb: async () => new (await import("./faces/orbface.js")).OrbFace($("face"), speaker),
+  plasma: async () => new (await import("./faces/classicorb.js")).ClassicOrbFace($("face"), speaker),
 };
 let stateSince = 0, doing = null;              // doing: what she is doing now (a tool's topic), from the core                              // when the core's state began, on its clock
 let face = null, faceId = null, state = "loading", cfg = null, ws = null, muted = false, attention = false, note = null, attentionUntil = 0;

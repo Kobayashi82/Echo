@@ -668,13 +668,14 @@ function connect() {
 // ---- the face cards: each face drawn live (the same code as the screen), going through a few moods and talking now and then
 const PREVIEW_MOODS = [["happy", 0], ["neutral", 1], ["surprised", 0], ["teasing", 1], ["thinking", 0], ["tender", 1], ["excited", 1], ["doubtful", 0]];
 async function facePreviews() {
-  const mods = { screen: () => import("./faces/screenface.js").then(m => m.ScreenFace), orb: () => import("./faces/orbface.js").then(m => m.OrbFace) };
+  const mods = { screen: () => import("./faces/screenface.js").then(m => m.ScreenFace), orb: () => import("./faces/orbface.js").then(m => m.OrbFace),
+    plasma: () => import("./faces/classicorb.js").then(m => m.ClassicOrbFace) };
   const live = [];
   for (const box of $$(".face-preview")) {
     const speaker = { speaking: false, energy: 0, weights: { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 } };
     try {
       const face = new (await mods[box.dataset.face]())(box, speaker);
-      face.scale = box.dataset.face === "orb" ? 1.3 : 1.55;
+      face.scale = box.dataset.face === "screen" ? 1.55 : 1.3;
       face.setState("listening");
       live.push({ box, face, speaker });
     } catch { box.remove(); }

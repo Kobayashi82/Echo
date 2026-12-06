@@ -164,10 +164,10 @@ function setCfg(patch) { sendPage({ type: "set_config", patch }); }
 // tray / right-click menu, in the interface's language (config ui.language)
 const MENU = {
   es: { show: "Mostrar / ocultar", write: "Escribirle…", screen: "Pantalla completa", window: "Ventana", desktop: "Sobre el escritorio",
-        face1: "Cara 1 · pantalla", face2: "Cara 2 · núcleo", mute: "Silenciar / activar micro", settings: "Ajustes…",
+        face1: "Cara 1 · pantalla", face2: "Cara 2 · núcleo", face3: "Cara 3 · núcleo clásico", mute: "Silenciar / activar micro", settings: "Ajustes…",
         restart: "Reiniciar el núcleo", language: "Idioma", quit: "Salir" },
   en: { show: "Show / hide", write: "Write to her…", screen: "Full screen", window: "Window", desktop: "On the desktop",
-        face1: "Face 1 · screen", face2: "Face 2 · core", mute: "Mute / unmute mic", settings: "Settings…",
+        face1: "Face 1 · screen", face2: "Face 2 · core", face3: "Face 3 · classic core", mute: "Mute / unmute mic", settings: "Settings…",
         restart: "Restart the core", language: "Language", quit: "Quit" },
 };
 let uiLang = readJson(CONFIG, {}).ui?.language || "es";
@@ -183,6 +183,7 @@ function menuTemplate() {
     { type: "separator" },
     { label: T("face1"), type: "radio", checked: display.face === "screen", click: () => setCfg({ display: { face: "screen" } }) },
     { label: T("face2"), type: "radio", checked: display.face === "orb", click: () => setCfg({ display: { face: "orb" } }) },
+    { label: T("face3"), type: "radio", checked: display.face === "plasma", click: () => setCfg({ display: { face: "plasma" } }) },
     { type: "separator" },
     { label: T("mute"), click: () => sendPage({ type: "toggle_mute" }) },
     { label: T("settings"), click: openSettings },
