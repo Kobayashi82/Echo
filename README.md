@@ -96,7 +96,7 @@ Los modelos van en `models/` (no están en el repo):
 
 ### En el navegador
 
-Con Echo abierto, **`http://localhost:8770/`** muestra la misma pantalla y **`/settings.html`** los mismos ajustes. Todo va por el núcleo: lo que cambias en el navegador o en la app se ve al momento en el otro y queda guardado (también el micro silenciado).
+Con Echo abierto, **`http://localhost:8770/`** muestra la misma pantalla y **`/settings.html`** los mismos ajustes. Todo va por el núcleo: lo que cambias en el navegador o en la app se ve al momento en el otro y queda guardado. El botón de silenciar es de cada uno: en la app silencia el micro del PC; en un navegador o un móvil, solo el micro de esa página.
 
 - Su voz suena en **una sola pantalla**: aquella desde la que le hablas o escribes; si le hablas al micro del PC, en la app. Las demás mueven la boca en silencio.
 - **Hablarle desde el móvil**: toca el botón del micro, habla y se envía solo al callarte (no hace falta su nombre). O, desde su menú (pulsación larga), **«Escuchar siempre desde aquí»**: el micro del móvil queda abierto y la llamas por su nombre, como en el PC. El micro del navegador necesita https (el VPS) o localhost.

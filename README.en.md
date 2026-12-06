@@ -96,7 +96,7 @@ The models go in `models/` (they're not in the repo):
 
 ### In the browser
 
-With Echo open, **`http://localhost:8770/`** shows the same screen and **`/settings.html`** the same settings. Everything goes through the core: what you change in the browser or in the app shows up in the other one right away and is saved (the muted mic too).
+With Echo open, **`http://localhost:8770/`** shows the same screen and **`/settings.html`** the same settings. Everything goes through the core: what you change in the browser or in the app shows up in the other one right away and is saved. The mute button is each one's own: in the app it mutes the PC's mic; in a browser or a phone, only that page's mic.
 
 - Her voice plays on **a single screen**: the one you talk or write to her from; if you talk to the PC's mic, the app's. The others move the mouth silently.
 - **Talking from the phone**: tap the mic button, talk, and it's sent by itself when you stop (no name needed). Or, from her menu (long press), **«Always listen from here»**: the phone's mic stays open and you call her by name, as on the PC. The browser's mic needs https (the VPS) or localhost.
