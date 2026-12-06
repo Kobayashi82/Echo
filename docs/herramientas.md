@@ -9,7 +9,7 @@ lo que dices
   │
   ├─ 1. Frases fijas (sin IA, al momento)
   │     hora, temporizadores y recordatorios, «cancela», «para», «repite», «deshaz eso»,
-  │     «recuerda que…», «abre youtube», el tiempo de hoy o de mañana, qué suena…
+  │     «recuerda que…», «abre youtube», «pon música», el tiempo de hoy o de mañana, qué suena…
   │     La orden entera tiene que encajar con una forma de decirlo. Si encaja, se hace y ella lo dice con sus palabras.
   │
   ├─ 2. Frase exacta de una herramienta (sin IA)
@@ -27,7 +27,7 @@ lo que dices
 ## El control
 
 - **Antes de hacer.** El programa ejecuta las herramientas, no el modelo. Cada una tiene un riesgo: *sin preguntar*, *la primera vez* o *siempre*. Lo arriesgado (cerrar programas, borrar, apagar) pregunta por voz y en pantalla. Se contesta «sí», «no» o «sí, y no vuelvas a preguntar».
-- **Lo que dice que ha hecho.** Se comprueba contra lo que de verdad hizo en ese turno. Si dice «te he puesto un temporizador» y ninguna herramienta de temporizadores ha funcionado, esa frase se quita y se dice la verdad (como `ActionClaims` en K-Desktop). Si pediste algo y no se hizo, también se dice.
+- **Lo que dice que ha hecho.** Se comprueba contra lo que de verdad hizo en ese turno. Si dice «te he puesto un temporizador» y ninguna herramienta de temporizadores ha funcionado, esa frase se quita y se dice la verdad (como `ActionClaims` en K-Desktop). Si pediste algo y no se hizo, también se dice. Tampoco vale «ahora te lo abro», «ya está sonando» o «he mirado» sin haberlo hecho.
 - **Su respuesta.**
   - Se quita lo que no se puede decir en voz alta.
   - Se quitan las preguntas vacías del final («¿algo más?»), que harían que escuchara una respuesta que nadie da.
@@ -55,8 +55,8 @@ Primera tanda (fase 2):
 | Hora y avisos | hora y fecha · temporizador · recordatorio a una hora · ver lo pendiente · quitar un aviso · cuentas con fechas |
 | Cálculo | calculadora · convertir unidades · convertir monedas (BCE) |
 | Tiempo | el tiempo (Open-Meteo), de hoy o los próximos días, de tu ciudad o de otra |
-| Internet | buscar en internet · leer una página · abrir una web |
-| PC | abrir y cerrar un programa · volumen general · qué suena y controlarlo · estado del PC (CPU, GPU, memoria, disco) · bloquear · la papelera (si está vacía) |
+| Internet | buscar en internet · leer una página · abrir una web (la dirección dicha, un sitio conocido o una búsqueda cuyo dominio lleve el nombre; nunca adivina probando .com) |
+| PC | abrir y cerrar un programa · volumen general · qué suena y controlarlo · reproducir (si el reproductor no está abierto, abre el habitual, le da al play y comprueba que suena) · estado del PC (CPU, GPU, memoria, disco) · bloquear · la papelera (si está vacía) |
 | Notas | apuntar · buscar · cambiar · borrar |
 | Archivos | buscar (índice de Windows y un repaso de tus carpetas) · abrir o enseñar en su carpeta · leer (también PDF escaneados e imágenes) |
 | Pantalla y textos | leer la pantalla (OCR de Windows) · captura · portapapeles · lo seleccionado (leer, traducir, corregir, resumir, tono, lista, más corto o largo) |

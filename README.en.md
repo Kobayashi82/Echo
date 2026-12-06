@@ -22,7 +22,7 @@ Everything runs locally: speech recognition, the voice and the LLM (through an O
   - **Open chat**: everything you say is for her.
 - **Interrupt her**: say her name while she talks (in open chat, just talk). «Echo, stop» or «quiet» cut her off without going through the AI.
 - **She doesn't hear herself or whatever plays on the PC.** The mic goes through Windows' own echo canceller (the one Teams or Discord use), which removes everything coming out of the speakers, from any program. If a mic doesn't offer it, she uses her own (Speex with the speaker signal). As a safety net, she also compares the words with what is playing.
-- **A voice with emotions, in 16 languages.** She uses Libra TTS (8 voices, with an optional WORLD anime effect). Every sentence carries an emotion tag that picks the voice style and the face's expression.
+- **A voice with emotions, in 16 languages.** She uses Libra TTS (8 voices, with an optional WORLD anime effect). Every sentence carries an emotion tag that picks the voice style and the face's expression. A check without AI fixes the tag when the words make it clear (an apology is sad, good news is happy).
 - **Saved voices.** Adjust language, voice, pace, pitch and timbre, and save it under a name to pick it later with one click.
 - **Turns everything else down** while she listens and talks. So, with a video in the background, your sentence ends when you stop talking. Call her by name alone and she answers «Yes?» right away.
 - **Three faces.** A screen face (eyes and mouth of light), an energy core with a face, and the classic core (the first sphere of light, with rings rippling with her voice).
@@ -33,7 +33,7 @@ Everything runs locally: speech recognition, the voice and the LLM (through an O
   - timers and reminders that survive restarts and show up in the HUD;
   - the weather, calculations, units and currencies;
   - web search and reading pages;
-  - opening and closing programs and websites, the volume, what's playing and controlling it, the PC's status, locking it;
+  - opening and closing programs and websites, the volume, what's playing and controlling it, «play some music» (opens the player if it isn't open and checks that it plays), the PC's status, locking it;
   - files: finding them (with Windows' index), opening and reading them (Word, PDF scanned too, Excel, PowerPoint, pictures…);
   - the screen: reading what it says (with Windows' OCR) and taking screenshots; the clipboard;
   - what you have selected in any program: translating, correcting, summarizing it, changing its tone, shortening it…;
@@ -52,7 +52,7 @@ Everything runs locally: speech recognition, the voice and the LLM (through an O
         │
 ┌───────▼──────────────────────────┐   WebSocket 127.0.0.1:8770   ┌──────────────────────────┐
 │ core/  (Python 3.12, uv)         │ ───────────────────────────► │ app/ + ui/  (Electron)   │
-│  echo cancellation → VAD         │   states, sentences + audio, │  faces in Canvas 2D      │
+│  echo cancellation → VAD         │   states, sentences + audio, │  faces in WebGL 2        │
 │  → Parakeet (STT) → LLM          │   visemes, emotions          │  plays the audio         │
 │  → Libra (TTS) + effect + visemes│ ◄─────────────────────────── │  and moves the mouth     │
 └──────────────────────────────────┘   what's playing, text,      └──────────────────────────┘
@@ -112,13 +112,13 @@ The configuration is saved in `config/config.json`, only with what you change fr
 Echo.vbs            launcher without a console
 app/                Electron: windows, tray, starting the core
 ui/                 index.html (screen), settings.html, lipsync.js, faces/
-core/echo/          server.py (turns, WebSocket), web.py (browser pages and who may connect), listen.py (microphone + VAD), aec.py (echo cancellation),
+core/echo/          server.py (turns, WebSocket), web.py (browser pages and who may connect), listen.py (microphone + VAD), wincapture.py (Windows' echo cancellation), aec.py (Speex's),
                     voice.py (Libra + effect + visemes), voicefx.py, align.py, tts.py (Paradee: phonemes and durations),
-                    config.py (settings and avatar), brain.py, turn.py, memory.py, meaning.py (EmbeddingGemma),
+                    config.py (settings and avatar), brain.py, turn.py, quick.py (fixed phrases), claims.py (what she says she did), emotion.py, memory.py, meaning.py (EmbeddingGemma),
                     knowledge.py (what she knows), doctext.py (documents' text), tools/ (tools, MCP, desktop and files)
 core/bin/           speexdsp.dll
 core/tools/         manual tests: chat_test, selftalk_test, listen_live, echo_live, echo_test
-docs/               protocol
+docs/               protocol, tools and roadmap (plan.md)
 ```
 
 ## Roadmap
