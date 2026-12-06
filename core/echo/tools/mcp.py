@@ -62,7 +62,8 @@ class Server:
         argv = [exe] + [str(a) for a in self.cfg.get("args", [])]
         if exe.lower().endswith((".cmd", ".bat")):        # npx, uvx installed as .cmd
             argv = ["cmd", "/c"] + argv
-        env = dict(os.environ, **{k: str(v) for k, v in (self.cfg.get("env") or {}).items()})
+        from .custom import child_env              # without Echo's own Python settings (they break a uvx server)
+        env = child_env({k: str(v) for k, v in (self.cfg.get("env") or {}).items()})
         self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         self.stderr = []

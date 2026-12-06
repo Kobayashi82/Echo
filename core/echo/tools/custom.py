@@ -33,6 +33,17 @@ NAME_RE = re.compile(r"^(?!mcp_|kd_|kde_)[a-z][a-z0-9_]{1,47}$")
 PARAM_TYPES = ("string", "number", "integer", "boolean")
 
 
+# what `uv run` puts in Echo's environment for its own Python: inherited, it breaks other Pythons (a uvx server, a
+# .py script: «SRE module mismatch»)
+OWN_PYTHON = ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV", "UV_INTERNAL__PYTHONHOME", "UV_RUN_RECURSION_DEPTH", "__PYVENV_LAUNCHER__")
+
+
+def child_env(extra: dict | None = None) -> dict:
+    env = {k: v for k, v in os.environ.items() if k not in OWN_PYTHON}
+    env.update(extra or {})
+    return env
+
+
 class MissingSecret(Exception):
     pass
 
@@ -293,7 +304,7 @@ class CustomTools:
             cmd = ["node", str(path)]
         else:
             cmd = [str(path)]
-        env = dict(os.environ, **{k: fill(v, args) for k, v in (s.get("env") or {}).items()}, PYTHONIOENCODING="utf-8")
+        env = child_env({**{k: fill(v, args) for k, v in (s.get("env") or {}).items()}, "PYTHONIOENCODING": "utf-8"})
         p = subprocess.run(cmd + extra, capture_output=True, timeout=float(d.get("timeout") or 30), cwd=str(path.parent),
                            env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         out = (p.stdout or b"").decode("utf-8", "replace").strip()

@@ -9,7 +9,7 @@ const N = 64;   // voice history, drawn around the rim
 const FU = 0.25;  // one face unit, in orb radii
 
 const FRAG = FACE_GLSL + `
-uniform vec2 uRes, uCenter; uniform float uR, uPx, uTime, uWake,  uEn, uThink, uSpin, uBg, uListen, uFlow;
+uniform vec2 uRes, uCenter; uniform float uR, uPx, uTime, uWake, uEn, uGlow, uThink, uSpin, uBg, uListen, uFlow;
 uniform float uHist[${N}];
 uniform float uBoot, uShock, uZ, uSpark, uRot;   // HUD starting up, the mood-change wave, sleep Zs, sparks, face tilt
 out vec4 o;
@@ -34,7 +34,7 @@ void main() {
     if (uBg > .5) col += c1 * .06 * w * exp(-(r - 1.) * 1.2);
   } else {
     // halo around the sphere
-    col += c1 * w * (.16 * exp(-max(r - 1., 0.) * 5.) + .05 * exp(-max(r - 1., 0.) * 1.5)) * (1. + uEn * 1.5);
+    col += c1 * w * (.16 * exp(-max(r - 1., 0.) * 5.) + .05 * exp(-max(r - 1., 0.) * 1.5)) * (1. + uGlow * .6);      // her voice: the light breathes with the sentence (uGlow), it doesn't flash per syllable
 
     // inside: plasma seen through a sphere (sampled on its curved surface), brighter toward the rim
     if (r < 1.06) {
@@ -50,10 +50,10 @@ void main() {
       body += pal(20., .9, .7) * .12 * exp(-dot(p - vec2(0., .1), p - vec2(0., .1)) * 2.5);   // a soft glow behind her face
       body *= .5 + .9 * fres;
       body += c1 * .4 * fres * fres;
-      body *= 1. + uEn * .35 + uThink * .35;
+      body *= 1. + uGlow * .18 + uThink * .35;
       // her voice: soft waves of light rising from the centre
-      body += c2 * uEn * .3 * pow(max(0., sin(r * 11. - uTime * 7.)), 6.) * (1. - r) * (.5 + n);
-      body += c1 * uEn * .12 * exp(-r * r * 4.);
+      body += c2 * uGlow * .1 * pow(max(0., sin(r * 7. - uTime * 2.4)), 4.) * (1. - r) * (.5 + n);
+      body += c1 * uGlow * .08 * exp(-r * r * 4.);
       // glass: a soft highlight up left, the bottom a little darker
       float hl = smoothstep(.5, .0, length((p - vec2(-.38, -.5)) * vec2(1., 1.6)));
       body += vec3(.9, .95, 1.) * hl * .18;
@@ -78,7 +78,7 @@ void main() {
       float rr = 1.1 + .14 * h + .03 * sin(uTime * (1. + h) + id);
       vec2 dp = vec2(f * 2. * PI * r / cells, r - rr);
       float tw = .5 + .5 * sin(uTime * (2. + 3. * h) + h * 30.);
-      col += c2 * w * tw * step(.55 - .35 * uSpark, h) * (1. + uEn * 2. + uSpark * 1.5) * exp(-length(dp) * 90.) * .9;
+      col += c2 * w * tw * step(.55 - .35 * uSpark, h) * (1. + uGlow * .8 + uSpark * 1.5) * exp(-length(dp) * 90.) * .9;
     }
 
     // HUD rings: a dashed one, three arcs turning the other way (a bright one runs while she thinks), the ticks
@@ -137,7 +137,7 @@ export class OrbFace extends GLFace {
     this.extra = 0;                    // rim turn beyond the steady one (thinking, voice, emotion)
     this.flow = 0;                     // the plasma's own time: faster while she thinks or talks
     this.userE = new Smooth(0); this.userTarget = 0;
-    this.think = new Smooth(0); this.en = new Smooth(0);
+    this.think = new Smooth(0); this.en = new Smooth(0); this.glow = new Smooth(0);   // glow: the voice, slowed (no flicker)
     this.sleepy = new Smooth(0); this.spark = new Smooth(0); this.lean = new Smooth(0);
     this.scale = 1; this.bg = 1;
     this.desktopScale = 1.3;          // on the desktop its rings must fit the window
@@ -167,11 +167,11 @@ export class OrbFace extends GLFace {
     this.flow += dt * (0.5 + th * 1.2 + en * 1.5) * s.energy;
     this.extra += dt * (1 - f.sweep) * 6;          // starting up: the rings spin into place
     const spin = t * 0.15 + this.extra;
-    const cx = W / 2 + (this.shift ?? 0), cy = H * (this.bg ? 0.46 : 0.5), R = Math.min(W * 0.3, H * 0.235) * this.scale * (0.9 + 0.1 * wake) * (1 + en * 0.05 + Math.sin(t * 1.3) * 0.006 + f.pop * 0.05 + Math.sin(t * 1.05) * 0.02 * this.sleepy.v);   // asleep: she breathes
+    const cx = W / 2 + (this.shift ?? 0), cy = H * (this.bg ? 0.46 : 0.5), R = Math.min(W * 0.3, H * 0.235) * this.scale * (0.9 + 0.1 * wake) * (1 + this.glow.v * 0.025 + Math.sin(t * 1.3) * 0.006 + f.pop * 0.05 + Math.sin(t * 1.05) * 0.02 * this.sleepy.v);   // asleep: she breathes
     this.cx = cx; this.cy = cy; this.R = R;
     const u = {
       uRes: [this.canvas.width, this.canvas.height], uCenter: [cx * d, cy * d], uR: R * d, uPx: 1 / (R * d),
-      uTime: t % 3600, uWake: wake, uEn: en, uThink: th, uSpin: spin % 3600, uBg: this.bg,
+      uTime: t % 3600, uWake: wake, uEn: en, uGlow: this.glow.to(en, dt, 0.4), uThink: th, uSpin: spin % 3600, uBg: this.bg,
       uListen: this.userE.v, uFlow: this.flow % 3600, uHist: this.hist,
       uBoot: f.sweep, uShock: Math.min(1, f.kick / 0.9),
     };

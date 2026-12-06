@@ -24,7 +24,7 @@ void main() {
   // the screen behind: a soft light around her, rings while you talk to her, a few motes drifting up
   if (uBg > .5) {
     float r = length(p * vec2(.75, 1.));
-    col += base * .1 * exp(-r * r * .08) * (.6 + .4 * uTalk);
+    col += base * .1 * exp(-r * r * .08) * (.7 + .2 * uTalk);
     for (int k = 0; k < 3; k++) {
       float ph = fract(uTime * .35 + float(k) / 3.);
       col += base * uUser * .25 * (1. - ph) * exp(-abs(r - 1.8 - ph * 4.) * 9.);
@@ -113,7 +113,7 @@ export class ScreenFace extends GLFace {
     this.userE.to(f.st === "listening" ? this.userTarget : 0, dt, 0.08);
     const idleFor = f.st === "idle" ? f.time - f.stateSince : 0;      // the same on every screen
     this.sleepy.to(idleFor > 45 ? 1 : 0, dt, 1.2);
-    this.talk.to(sp.speaking ? sp.energy : 0, dt, 0.1);
+    this.talk.to(sp.speaking ? sp.energy : 0, dt, 0.35);      // slowed: the light breathes with the sentence, no flicker
     const s = f.s, W = this.w, H = this.h, t = f.time, ue = this.userE.v, d = this.d;
     const U = Math.min(W / 7, H / 7.5) * this.scale;      // a tall screen (a phone): as wide as it fits
     // a slow float, a bounce while you talk to her, a little nod with each syllable of her own voice
