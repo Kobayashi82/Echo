@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 import json
 import logging
 import subprocess
@@ -19,6 +20,7 @@ class LLM:
         self._cfg = get_cfg           # always the live config (settings may change it)
         self._on_status = on_status
         self._starting: asyncio.Lock | None = None
+        self._alive_at = 0.0          # when the server last answered: no need to ask again for a few seconds
 
     @property
     def cfg(self) -> dict:
@@ -191,9 +193,14 @@ class LLM:
             raise RuntimeError("El LLM no arrancó")
 
     async def _alive(self) -> bool:
+        # asked before every request it cost 150-250 ms each, 3 or 4 times in a tool turn: an answer is good for 20 s
+        if time.monotonic() - self._alive_at < 20:
+            return True
         try:
             async with httpx.AsyncClient(timeout=3) as cli:
                 (await cli.get(self._url("/models"))).raise_for_status()
+            self._alive_at = time.monotonic()
             return True
         except Exception:
+            self._alive_at = 0.0
             return False

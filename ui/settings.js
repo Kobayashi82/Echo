@@ -421,6 +421,8 @@ function renderCustom() {
 }
 $("#custom-list").onclick = e => { const b = e.target.closest(".open-file"); if (b) send({ type: "custom_open", file: b.closest(".row-item").dataset.file }); };
 $("#custom-new").onclick = () => send({ type: "custom_new" });
+// the core on its own at sign-in: not in the config (it is the user's Windows sign-in), asked and set through the core
+$("#core-autostart").onclick = e => { e.stopPropagation(); send({ type: "core_autostart", on: !$("#core-autostart").classList.contains("on") }); };
 $("#custom-folder").onclick = () => send({ type: "custom_open" });
 
 function renderMcp() {
@@ -604,7 +606,7 @@ function connect() {
   ws.onopen = () => {
     $("#offline").hidden = true;
     send({ type: "list_devices" }); send({ type: "list_models" }); send({ type: "tools_list" }); send({ type: "web_info" }); send({ type: "kdesktop_state" });
-    send({ type: "custom_list" }); send({ type: "mcp_list" }); send({ type: "secrets_list" });
+    send({ type: "custom_list" }); send({ type: "mcp_list" }); send({ type: "secrets_list" }); send({ type: "core_autostart" });
     refreshLists();
   };
   ws.onclose = () => { $("#offline").hidden = false; setTimeout(connect, 2000); };
@@ -648,6 +650,7 @@ function connect() {
     if (m.type === "mcp") { mcpServers = m.servers; renderMcp(); send({ type: "tools_list" }); }
     if (m.type === "mcp_imported") toast(m.count ? t("mcp.imported", { n: m.count }) : t("mcp.none"));
     if (m.type === "secrets") { secretNames = m.names; renderSecrets(); }
+    if (m.type === "core_autostart") $("#core-autostart").classList.toggle("on", !!m.on);
     if (m.type === "tool_result") {
       const pre = document.querySelector(`.tool[data-name="${m.name}"] pre`);
       if (pre) { pre.hidden = false; pre.textContent = m.text; pre.classList.toggle("err", m.text.startsWith("Error")); }

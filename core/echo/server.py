@@ -971,6 +971,11 @@ class Core:
                     if ws in self.screens:
                         self.voice_claim = ws
                         await self.announce_screens()
+                elif t == "core_autostart":    # Ajustes › General: the core on its own at sign-in (autostart.py)
+                    from . import autostart
+                    if "on" in m:
+                        autostart.set_enabled(bool(m["on"]))
+                    await ws.send(json.dumps({"type": "core_autostart", "on": autostart.enabled()}))
                 elif t.startswith(("custom_", "mcp_", "secret")):
                     await self._tools_message(ws, m)
                 elif t == "sheet_note":        # the sheet's «save as a note»
