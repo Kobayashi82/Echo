@@ -423,12 +423,19 @@ class Turn:
             await self.core.show_sheet(text, self.text or "")
 
     def _tags(self, s: str, emotion: str) -> tuple[str, str]:
+        """The sentence's emotion (its tag, else the one before) as the words confirm it (emotion.py), and its text."""
+        from .emotion import refine
         from .server import clean_text
+        tagged = False
         for t in TAG_RE.findall(s):
             if t.lower() in EMOTIONS:
-                emotion = t.lower()
+                emotion, tagged = t.lower(), True
         self.emotion = emotion
-        return emotion, clean_text(TAG_RE.sub("", s))
+        text = clean_text(TAG_RE.sub("", s))
+        face = refine(emotion, text, tagged) if text else emotion
+        if face != emotion:
+            LOG.info("emotion: [%s] -> [%s] for %r", emotion, face, text[:60])
+        return face, text
 
     async def _say(self, emo: str, sent: str):
         """A sentence to her voice, unless it claims an action no tool did in this turn. After an action, a question
