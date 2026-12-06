@@ -1,6 +1,6 @@
 # Echo — notes for Claude
 
-Local AI companion: a face on screen that listens, thinks (external LLM) and talks. See README.md (Spanish, for the user) and docs/protocol.md.
+Local AI companion: a face on screen that listens, thinks (external LLM) and talks. See README.md (Spanish, the main one) and docs/protocol.md. README.en.md is its English translation: when README.md changes, change README.en.md the same way. Keep the centered header block of both.
 
 ## Layout
 - `core/` Python 3.12 managed with **uv** (run things with `uv run` from `core/`). Package `echo`:

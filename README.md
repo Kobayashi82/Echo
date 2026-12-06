@@ -1,6 +1,15 @@
-# Echo
+<div align="center">
 
-Un compañero de IA local con cara, voz y conversación. Le hablas en el idioma que quieras y te contesta hablando en el de su voz: inglés, español o cualquiera de los 16 de Libra. Mientras tanto, una cara de luz en la pantalla escucha, piensa, habla con la boca sincronizada y pone emociones.
+# 🔮 Echo
+
+**Un compañero de IA local con cara, voz y conversación.**
+
+Le hablas en el idioma que quieras y te contesta hablando en el de su voz: inglés, español o cualquiera de los 16 de Libra.<br>
+Mientras tanto, una cara de luz en la pantalla escucha, piensa, habla con la boca sincronizada y pone emociones.
+
+**Español** · [English](README.en.md)
+
+</div>
 
 Todo funciona en local: el reconocimiento de voz, la voz y el LLM (a través de un servidor compatible con OpenAI, como Llama-Swap o llama.cpp).
 
