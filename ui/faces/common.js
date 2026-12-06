@@ -59,6 +59,9 @@ function glanceAt(T) {
   return [rand(m, 5) - 0.5, rand(m, 6) - 0.5];
 }
 
+// between two hues the short way round
+function hueLerp(a, b, k) { const d = ((b - a + 540) % 360) - 180; return (a + d * k + 360) % 360; }
+
 export class Smooth {
   constructor(v = 0) { this.v = v; }
   to(t, dt, tau = 0.2) { this.v += (t - this.v) * (1 - Math.exp(-dt / tau)); return this.v; }
@@ -69,6 +72,7 @@ export class FaceState {
   constructor() {
     this.emotion = "neutral"; this.state = "idle";
     this.s = { ...SHAPES.neutral, ...ZERO };
+    this.pal = [SHAPES.neutral.hue, SHAPES.neutral.hue, 1];   // colour fading from [0] to [1], [2] how far (0..1)
     this.blink = { v: 0 };
     this.gaze = { x: new Smooth(), y: new Smooth(), tx: 0, ty: 0 };
     this.wake = new Smooth(0);   // 0 asleep/dim .. 1 fully present
@@ -99,10 +103,16 @@ export class FaceState {
     else this.time += off * Math.min(1, dt * 2);
     if (this.emotion !== "neutral" && this.time - this.since > 9) this.emotion = "neutral";
     const target = { ...ZERO, ...SHAPES[this.emotion] };
-    for (const k in target) {
-      if (k === "hue") { let d = ((target.hue - this.s.hue + 540) % 360) - 180; this.s.hue += d * (1 - Math.exp(-dt / 0.4)); }
-      else this.s[k] += (target[k] - (this.s[k] ?? 0)) * (1 - Math.exp(-dt / 0.18));
+    for (const k in target) if (k !== "hue") this.s[k] += (target[k] - (this.s[k] ?? 0)) * (1 - Math.exp(-dt / 0.22));
+    // colour: a straight fade from where it was to the new emotion's colour (the shaders mix the two, pal())
+    const P = this.pal;
+    if (target.hue !== P[1]) {
+      const now = hueLerp(P[0], P[1], P[2]);             // mid-fade: start again from about where it is
+      P[0] = P[2] > 0.5 ? P[1] : P[2] < 0.05 ? P[0] : now; P[1] = target.hue; P[2] = 0; this.palT = 0;
     }
+    this.palT = Math.min(1, (this.palT ?? 1) + dt / 0.8);
+    P[2] = this.palT * this.palT * (3 - 2 * this.palT);
+    this.s.hue = hueLerp(P[0], P[1], P[2]);                 // for the page around her (the HUD's colour)
     const st = speaking ? "speaking" : this.state;
     if (this.st === "idle" && st !== "idle" && this.wake.v < 0.6) this.sweep = 0;     // waking up
     this.sweep = Math.min(1, this.sweep + dt / 0.9);

@@ -5,7 +5,7 @@ import { GLFace } from "./gl.js";
 import { FACE_GLSL, faceUniforms } from "./cute.js";
 
 const FRAG = FACE_GLSL + `
-uniform vec2 uRes, uCenter; uniform float uU, uPx, uTime, uWake, uHue, uBg, uUser, uTalk;
+uniform vec2 uRes, uCenter; uniform float uU, uPx, uTime, uWake,  uBg, uUser, uTalk;
 uniform float uRot, uPop, uSweep, uZ, uTear, uStar;   // head tilt, bounce, waking sweep, sleep Zs, tear, sparkles
 uniform vec2 uTearAt;
 out vec4 o;
@@ -17,7 +17,7 @@ void main() {
   vec2 fc = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
   vec2 p = (fc - uCenter) / uU;
   float px = uPx * 1.2;
-  vec3 base = hsl2rgb(uHue, .95, .58) * uWake, base2 = hsl2rgb(uHue + 25., .95, .62) * uWake;
+  vec3 base = pal(0., .95, .58) * uWake, base2 = pal(25., .95, .62) * uWake;
   vec3 col = vec3(0.);
   float cov = 0.;              // how solid the pixel is (opaque on the desktop)
 
@@ -67,7 +67,7 @@ void main() {
   if (uZ > .01) for (int i = 0; i < 2; i++) {
     float ph = fract(uTime / 3.2 + float(i) * .5);
     float d = sdZ(p - vec2(2.1 + ph * .8, -1.2 - ph * 1.1), .2 + .17 * ph) - .03;
-    vec3 zc = hsl2rgb(uHue, .9, .62) * .75;
+    vec3 zc = pal(0., .9, .62) * .75;
     col += (zc * smoothstep(px, -px, d) + fglow(d, zc, .6)) * uZ * sin(ph * PI);
   }
   // her light: the screen's faint lines across it, a slow shimmer; waking up, a band of light sweeps down
@@ -124,7 +124,7 @@ export class ScreenFace extends GLFace {
     const u = faceUniforms(f, sp, { ue, sleepy: this.sleepy.v, bob });
     Object.assign(u, {
       uRes: [this.canvas.width, this.canvas.height], uCenter: [cx * d, cy * d], uU: U * d, uPx: 1 / (U * d),
-      uTime: t % 3600, uWake: f.wake.v, uHue: s.hue, uBg: this.bg, uUser: ue, uTalk: this.talk.v,
+      uTime: t % 3600, uWake: f.wake.v, uBg: this.bg, uUser: ue, uTalk: this.talk.v,
     });
     const lean = { doubtful: 0.08, teasing: -0.07, thinking: 0.06, tender: -0.06, sad: 0.03, happy: -0.03 }[f.emotion] ?? 0;
     u.uRot = f.sway() * 0.03 * s.energy + this.lean.to(lean, dt, 0.35);

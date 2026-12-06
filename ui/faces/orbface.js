@@ -9,7 +9,7 @@ const N = 64;   // voice history, drawn around the rim
 const FU = 0.25;  // one face unit, in orb radii
 
 const FRAG = FACE_GLSL + `
-uniform vec2 uRes, uCenter; uniform float uR, uPx, uTime, uWake, uHue, uEn, uThink, uSpin, uBg, uListen, uFlow;
+uniform vec2 uRes, uCenter; uniform float uR, uPx, uTime, uWake,  uEn, uThink, uSpin, uBg, uListen, uFlow;
 uniform float uHist[${N}];
 uniform float uBoot, uShock, uZ, uSpark, uRot;   // HUD starting up, the mood-change wave, sleep Zs, sparks, face tilt
 out vec4 o;
@@ -26,7 +26,7 @@ void main() {
   vec2 fc = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
   vec2 p = (fc - uCenter) / uR;
   float r = length(p), a = atan(p.y, p.x), px = uPx * 1.3;
-  vec3 c1 = hsl2rgb(uHue, 1., .55), c2 = hsl2rgb(uHue + 40., 1., .6), c3 = hsl2rgb(uHue - 30., 1., .5);
+  vec3 c1 = pal(0., 1., .55), c2 = pal(40., 1., .6), c3 = pal(-30., 1., .5);
   vec3 col = vec3(0.);
   float w = uWake, cov = 0.;   // cov: how solid the pixel is (the sphere is glass: mostly opaque on the desktop)
 
@@ -47,7 +47,7 @@ void main() {
       float fres = pow(clamp(r, 0., 1.), 3.);
       vec3 body = mix(c3, c1, n) * (.1 + .32 * n);
       body += mix(c1, c2, n) * pow(rid, 12.) * (.25 + .3 * fres);         // a few faint threads of light
-      body += hsl2rgb(uHue + 20., .9, .7) * .12 * exp(-dot(p - vec2(0., .1), p - vec2(0., .1)) * 2.5);   // a soft glow behind her face
+      body += pal(20., .9, .7) * .12 * exp(-dot(p - vec2(0., .1), p - vec2(0., .1)) * 2.5);   // a soft glow behind her face
       body *= .5 + .9 * fres;
       body += c1 * .4 * fres * fres;
       body *= 1. + uEn * .35 + uThink * .35;
@@ -171,7 +171,7 @@ export class OrbFace extends GLFace {
     this.cx = cx; this.cy = cy; this.R = R;
     const u = {
       uRes: [this.canvas.width, this.canvas.height], uCenter: [cx * d, cy * d], uR: R * d, uPx: 1 / (R * d),
-      uTime: t % 3600, uWake: wake, uHue: s.hue, uEn: en, uThink: th, uSpin: spin % 3600, uBg: this.bg,
+      uTime: t % 3600, uWake: wake, uEn: en, uThink: th, uSpin: spin % 3600, uBg: this.bg,
       uListen: this.userE.v, uFlow: this.flow % 3600, uHist: this.hist,
       uBoot: f.sweep, uShock: Math.min(1, f.kick / 0.9),
     };
