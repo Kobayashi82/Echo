@@ -117,7 +117,9 @@ export class ScreenFace extends GLFace {
     const s = f.s, W = this.w, H = this.h, t = f.time, ue = this.userE.v, d = this.d;
     const U = Math.min(W / 7, H / 7.5) * this.scale;      // a tall screen (a phone): as wide as it fits
     // a slow float, a bounce while you talk to her, a little nod with each syllable of her own voice
-    const bob = Math.sin(t * 1.4) * 0.05 * s.energy + ue * 0.06 * Math.sin(t * 9) + this.talk.v * 0.07;
+    // asleep: a slow, deep breath instead
+    const sl = this.sleepy.v;
+    const bob = Math.sin(t * 1.4) * 0.05 * s.energy * (1 - sl) + Math.sin(t * 1.05) * 0.07 * sl + ue * 0.06 * Math.sin(t * 9) + this.talk.v * 0.07;
     const shake = s.tilt > 0.45 ? (s.tilt - 0.45) * 0.1 : 0;              // angry: a small tremble
     const cx = W / 2 + Math.sin(t * 43) * shake * U, cy = H * 0.47 + Math.sin(t * 37 + 1) * shake * U * 0.5;
     this.U = U; this.cx = cx; this.cy = cy;
@@ -127,8 +129,8 @@ export class ScreenFace extends GLFace {
       uTime: t % 3600, uWake: f.wake.v, uBg: this.bg, uUser: ue, uTalk: this.talk.v,
     });
     const lean = { doubtful: 0.08, teasing: -0.07, thinking: 0.06, tender: -0.06, sad: 0.03, happy: -0.03 }[f.emotion] ?? 0;
-    u.uRot = f.sway() * 0.03 * s.energy + this.lean.to(lean, dt, 0.35);
-    u.uPop = 1 + f.pop * 0.07;
+    u.uRot = f.sway() * 0.03 * s.energy * (1 - sl) + this.lean.to(lean, dt, 0.35) + f.tilt.v * 0.11;   // a question: head on one side
+    u.uPop = (1 + f.pop * 0.07) * (1 + Math.sin(t * 1.05 - 0.6) * 0.025 * sl);
     u.uSweep = f.sweep;
     u.uZ = this.sleepy.v > 0.6 ? (this.sleepy.v - 0.6) / 0.4 : 0;
     u.uTear = this.sad.to(f.emotion === "sad" ? 1 : 0, dt, 0.4);

@@ -412,7 +412,7 @@ async function onMsg(m) {
     case "error": $("err").textContent = m.text; setTimeout(() => $("err").textContent = "", 8000); break;
   }
 }
-speaker.onstart = u => { face?.setEmotion(u.emotion); cur = u; if (!u.test) send({ type: "playback_started", id: u.id, text: u.text }); };
+speaker.onstart = u => { face?.setEmotion(u.emotion); cur = u; if (face) face.f.asking = /\?\s*$/.test(u.text || ""); if (!u.test) send({ type: "playback_started", id: u.id, text: u.text }); };
 speaker.onfinish = u => { if (!u.test) send({ type: "playback_ended", id: u.id }); if (cur === u) setTimeout(() => { if (!speaker.speaking) clearSubs(); }, 2500); };
 // the captions fade out, then go
 function clearSubs() {
@@ -603,6 +603,16 @@ function showControls() {
   ctlTimer = setTimeout(() => { if (!$("controls").matches(":hover")) { $("controls").classList.remove("on"); document.body.style.cursor = "none"; } }, 3000);
 }
 addEventListener("mousemove", showControls);
+// her eyes follow the pointer for a moment; a tap on her face, a giggle (only here: other screens don't see it)
+addEventListener("pointermove", e => {
+  if (!face?.cx) return;
+  const reach = Math.min(innerWidth, innerHeight) * 0.45;
+  face.f.lookAt((e.clientX - face.cx) / reach, (e.clientY - face.cy) / reach);
+});
+addEventListener("click", e => {
+  if (mode === "desktop" || !face?.hit || e.target.closest("button, form, #controls, #confirm, #timers, #start")) return;
+  if (face.hit(e.clientX, e.clientY)) face.f.poke();
+});
 addEventListener("touchstart", showControls, { passive: true });     // a phone: a tap shows them
 const ACT = {
   mute: () => send({ type: "mute", on: !muted }),

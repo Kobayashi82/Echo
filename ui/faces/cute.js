@@ -153,7 +153,7 @@ const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)
 
 // Every value FACE_GLSL needs, in face units. o: { ue: your voice while she listens, sleepy: 0..1, bob, look: 1 }
 export function faceUniforms(f, sp, o) {
-  const s = f.s, ue = o.ue ?? 0, sleepy = o.sleepy ?? 0, bob = o.bob ?? 0;
+  const s = f.s, ue = o.ue ?? 0, sleepy = o.sleepy ?? 0, bob = (o.bob ?? 0) + f.nod * 0.12;
   const gx = f.gaze.x.v, gy = -f.gaze.y.v;                 // gaze: x right, y down
   const u = { uHueA: f.pal[0], uHueB: f.pal[1], uHueT: f.pal[2], uFWake: f.wake.v };
   const closed = Math.min(1, Math.max(sleepy, s.closed ?? 0));
@@ -163,7 +163,9 @@ export function faceUniforms(f, sp, o) {
     const w2 = 0.58 * size, h2 = 0.71 * size;
     // closing into «^» (happy) or «‿» (asleep): the eye shuts like a blink toward where the arc will be, and only
     // then the arc appears (both at once looked like a double image)
-    const arc = Math.min(1, s.arc + (side < 0 ? s.wink : 0));
+    // «^» from the emotion, a teasing wink, a passing wink; a peek opens one of the «^ ^» for a moment
+    let arc = Math.min(1, s.arc + (side < 0 ? s.wink : 0) + (f.wink[1] === side ? f.wink[0] : 0));
+    if (f.peek[1] === side) arc *= 1 - f.peek[0];
     const shut = Math.max(arc, closed), sq = sstep(0, 0.6, shut);
     const hh2 = Math.max(0.05, h2 * (1 - 0.94 * Math.max(f.blink.v, sq)));
     const toward = arc + closed > 0.01 ? (arc * -0.4 + closed * 0.35) / (arc + closed) : 0.55;

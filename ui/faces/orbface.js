@@ -167,7 +167,7 @@ export class OrbFace extends GLFace {
     this.flow += dt * (0.5 + th * 1.2 + en * 1.5) * s.energy;
     this.extra += dt * (1 - f.sweep) * 6;          // starting up: the rings spin into place
     const spin = t * 0.15 + this.extra;
-    const cx = W / 2, cy = H * (this.bg ? 0.46 : 0.5), R = Math.min(W * 0.3, H * 0.235) * this.scale * (0.9 + 0.1 * wake) * (1 + en * 0.05 + Math.sin(t * 1.3) * 0.006 + f.pop * 0.05);
+    const cx = W / 2, cy = H * (this.bg ? 0.46 : 0.5), R = Math.min(W * 0.3, H * 0.235) * this.scale * (0.9 + 0.1 * wake) * (1 + en * 0.05 + Math.sin(t * 1.3) * 0.006 + f.pop * 0.05 + Math.sin(t * 1.05) * 0.02 * this.sleepy.v);   // asleep: she breathes
     this.cx = cx; this.cy = cy; this.R = R;
     const u = {
       uRes: [this.canvas.width, this.canvas.height], uCenter: [cx * d, cy * d], uR: R * d, uPx: 1 / (R * d),
@@ -180,7 +180,7 @@ export class OrbFace extends GLFace {
     u.uZ = this.sleepy.v > 0.6 ? (this.sleepy.v - 0.6) / 0.4 : 0;
     u.uSpark = this.spark.to(f.emotion === "excited" || f.emotion === "happy" && sp.speaking ? 1 : 0, dt, 0.3);
     const lean = { doubtful: 0.08, teasing: -0.07, thinking: 0.05, tender: -0.05 }[f.emotion] ?? 0;
-    u.uRot = this.lean.to(lean, dt, 0.35) + f.sway() * 0.025 * s.energy;
+    u.uRot = this.lean.to(lean, dt, 0.35) + f.sway() * 0.025 * s.energy + f.tilt.v * 0.12;
     Object.assign(u, faceUniforms(f, sp, { ue: this.userE.v, sleepy: this.sleepy.v, bob: Math.sin(t * 1.4) * 0.04 }));
     u.uFLight = 0.55;
     this.draw(u);

@@ -59,6 +59,21 @@ function glanceAt(T) {
   return [rand(m, 5) - 0.5, rand(m, 6) - 0.5];
 }
 
+// little gestures, now and then, the same on every screen: in each 7 s stretch maybe one, at a random moment.
+// kind (by salt): a wink, or when her eyes are «^ ^», one of them peeking open. 0..1 how far, and which eye (-1, 1)
+function gestureAt(T, salt, chance, length) {
+  const n = Math.floor(T / 7);
+  for (const k of [n - 1, n]) {
+    if (rand(k, salt) >= chance) continue;
+    const s = k * 7 + 0.5 + rand(k, salt + 1) * 5, d = T - s;
+    if (d >= 0 && d <= length) {
+      const e = Math.min(1, d / 0.12, (length - d) / 0.16);            // in fast, hold, out
+      return [e * e * (3 - 2 * e), rand(k, salt + 2) < 0.5 ? -1 : 1];
+    }
+  }
+  return [0, 1];
+}
+
 // between two hues the short way round
 function hueLerp(a, b, k) { const d = ((b - a + 540) % 360) - 180; return (a + d * k + 360) % 360; }
 
@@ -81,7 +96,18 @@ export class FaceState {
     this.pop = 0; this.popV = 0;   // a springy bounce when the mood changes (faces scale by 1 + pop)
     this.kick = 99;                // seconds since the mood changed, for one-off effects
     this.sweep = 0;                // a light sweeping down as she wakes up (and when the page opens): 0..1, 1 done
+    this.nod = 0; this.nodV = 0;   // a small nod (face units, down): you finished talking, she heard you
+    this.tilt = new Smooth(0);     // head tilt: curious while she asks something
+    this.asking = false;
+    this.look = null;              // [x, y, until]: the pointer, which she follows with her eyes for a moment
+    this.wink = [0, 1]; this.peek = [0, 1];
   }
+  // a nod: «got it»
+  nodNow(k = 1) { this.nodV += 1.6 * k; }
+  // her eyes follow the pointer (x, y from -1 to 1 around her face) for a couple of seconds
+  lookAt(x, y) { this.look = [Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y)), this.time + 2]; }
+  // poked: a giggle (happy, a bounce)
+  poke() { this.setEmotion("happy"); this.popV += 2.5; this.nodV -= 1.2; }
   // what she is doing (from the core's «doing»: web, weather, time, calc, pc, notes, memory, kdesktop…) moves her eyes
   setActivity(a) { this.activity = a || null; }
   // long asleep: nothing moves fast, the page may draw fewer frames
@@ -93,7 +119,12 @@ export class FaceState {
   }
   // a slow sway of the head, the same on every screen (from the shared time)
   sway() { const T = this.time; return Math.sin(T * 0.37) * 0.6 + Math.sin(T * 0.61 + 1) * 0.4; }
-  setState(s, since) { if (s !== this.state) { this.state = s; this.stateSince = since ?? clock.now(); } else if (since) this.stateSince = since; }
+  setState(s, since) {
+    if (s !== this.state) {
+      if (this.state === "listening" && s === "thinking") this.nodNow();      // you finished: she nods
+      this.state = s; this.stateSince = since ?? clock.now();
+    } else if (since) this.stateSince = since;
+  }
   update(dt, speaking) {
     // smooth time: frame by frame, nudged toward the shared clock (some browsers give Date.now in coarse steps,
     // and a busy GPU makes frames uneven: reading the clock every frame looked jerky). Far off: it jumps.
@@ -118,6 +149,12 @@ export class FaceState {
     this.sweep = Math.min(1, this.sweep + dt / 0.9);
     // the bounce: a damped spring
     this.popV += (-170 * this.pop - 11 * this.popV) * dt; this.pop += this.popV * dt;
+    this.nodV += (-90 * this.nod - 9 * this.nodV) * dt; this.nod += this.nodV * dt;
+    this.tilt.to(this.asking && speaking ? 1 : 0, dt, 0.35);
+    // a wink now and then while she is at ease (awake, not sad or cross, eyes open); a peek when they are «^ ^»
+    const easy = st !== "idle" && !["sad", "angry", "thinking", "doubtful"].includes(this.emotion);
+    this.wink = easy && this.s.arc < 0.3 ? gestureAt(this.time, 20, 0.18, 0.5) : [0, 1];
+    this.peek = easy && this.s.arc > 0.7 ? gestureAt(this.time, 30, 0.35, 0.8) : [0, 1];
     this.kick += dt;
     this.wake.to(st === "idle" ? 0.35 : 1, dt, st === "idle" ? 1.2 : 0.25);
     // blink
@@ -130,6 +167,9 @@ export class FaceState {
     if (act === "web") { lx = Math.sin(T * 2.6) * 0.8; ly = -0.1; g.tx *= 0.2; g.ty *= 0.2; }        // reading: eyes sweep side to side
     else if (act === "memory" || act === "notes") { lx = -0.55; ly = 0.5; }                         // remembering: up, the other side
     else if (act) { lx = Math.sin(T * 1.1) * 0.25; ly = -0.55; }                                    // working on something: looking down at it
+    if (this.look && this.time < this.look[2] && !act) {                                       // the pointer
+      lx = this.look[0] * 0.9; ly = -this.look[1] * 0.7; g.tx *= 0.15; g.ty *= 0.15;
+    }
     g.x.to(g.tx + lx, dt, act === "web" ? 0.05 : 0.08); g.y.to(g.ty + ly, dt, 0.08);
     this.st = st;
   }
