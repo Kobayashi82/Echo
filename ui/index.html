@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Echo</title>
 <link rel="icon" href="icon.svg">
 <style>
@@ -108,8 +109,18 @@
     border-radius: 50%; border: 1.5px solid var(--c); background: #06101cdd; color: var(--c); cursor: pointer; touch-action: none;
     box-shadow: 0 0 18px var(--cd), inset 0 0 12px hsl(var(--hue) 90% 60% / .12); transition: background .25s, color .25s, transform .15s, opacity .3s;
     -webkit-tap-highlight-color: transparent; }
-  body.browser:not(.desktop) #talk { display: block; }
-  body.browser:not(.desktop) #subs { bottom: 108px; }
+  /* in a browser (a phone, a PC): a bar like a chat app's at the bottom, the box to write and the mic at its right
+     (the mic turns into «send» as soon as there is text); the controls in a small row under it */
+  body.bar #input { display: flex; bottom: calc(58px + env(safe-area-inset-bottom)); width: min(640px, calc(100% - 28px)); align-items: flex-end; }
+  body.bar #input textarea { min-height: 50px; border-radius: 25px; padding: 13px 20px; font-size: 17px; border-color: var(--cd); background: #06101cdd; box-shadow: 0 0 14px hsl(var(--hue) 90% 55% / .15); }
+  body.bar #input textarea::placeholder { font-size: 15px; letter-spacing: .01em; opacity: .6; }
+  body.bar #input textarea:focus { border-color: var(--c); box-shadow: 0 0 18px var(--cd); }
+  body.bar #input button { border-radius: 50%; }
+  body.bar #talk { display: block; position: relative; left: auto; bottom: auto; margin: 0; width: 50px; height: 50px; padding: 13px; flex: none; }
+  body.bar #send { display: none; } body.bar #input.has-text #send { display: block; } body.bar #input.has-text #talk { display: none; }
+  body.bar #controls { left: 0; right: 0; bottom: calc(8px + env(safe-area-inset-bottom)); justify-content: center; }
+  body.bar #controls [data-act="type"] { display: none; }
+  body.bar #subs { bottom: 136px; } body.bar #confirm { bottom: 150px; }
   #talk svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   #talk::before { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--c); opacity: 0;
     transform: scale(calc(1 + var(--lv, 0) * .45)); transition: transform .08s linear, opacity .3s; pointer-events: none; }
@@ -222,9 +233,6 @@
     #timers { top: 80px; right: 30px; } #controls { right: 30px; bottom: 26px; }
     #you { top: 18%; } #confirm { min-width: 0; max-width: 90%; }
     #name::after, #clock::before { width: 36px; }
-    /* the talk button takes the bottom centre: the controls go above it, the captions above them */
-    body.browser:not(.desktop) #controls { bottom: 100px; left: 0; right: 0; justify-content: center; }
-    body.browser:not(.desktop) #subs { bottom: 150px; }
   }
 </style>
 </head>
@@ -265,7 +273,7 @@
 </nav>
 <form id="input"><textarea id="msg" rows="1" data-i18n-ph="input.ph"></textarea>
   <button type="submit" id="send" data-i18n-title="input.send"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/></svg></button></form>
-<button id="talk" data-i18n-title="talk.tap"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+<button id="talk" type="button" data-i18n-title="talk.tap"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
 <div id="start"><div><div class="q" data-i18n="start.title"></div><b data-i18n="start.go"></b><small data-i18n="start.why"></small></div></div>
 <script type="module">
 import { Speaker } from "./lipsync.js";
@@ -485,7 +493,7 @@ const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&g
 // ---- typing to her (T or Enter opens the box)
 addEventListener("keydown", e => {
   if (e.key === "Escape" && talker.state === "listening") { talker.stop(false); return; }
-  if (inputOpen()) {
+  if (inputOpen() && (!bar || document.activeElement === $("msg"))) {
     if (e.key === "Escape") closeInput();
     if (e.key === "Enter" && !e.shiftKey && document.activeElement === $("msg")) { e.preventDefault(); sendInput(); }   // Shift+Enter: new line
     return;
@@ -562,10 +570,10 @@ $("end-talk").onclick = () => {
 
 // ---- the text box: grows with what you write, Enter sends, Shift+Enter a new line
 const inputOpen = () => $("input").classList.contains("on");
-function openInput() { $("input").classList.add("on"); document.body.classList.add("typing"); $("msg").focus(); fitInput(); markType(); }
-function closeInput() { $("input").classList.remove("on"); document.body.classList.remove("typing"); $("msg").blur(); markType(); }
+function openInput() { if (bar) { $("msg").focus(); return; } $("input").classList.add("on"); document.body.classList.add("typing"); $("msg").focus(); fitInput(); markType(); }
+function closeInput() { if (bar) { $("msg").blur(); return; } $("input").classList.remove("on"); document.body.classList.remove("typing"); $("msg").blur(); markType(); }
 function markType() { document.querySelector('#controls [data-act="type"]').classList.toggle("open", inputOpen()); }
-function fitInput() { const m = $("msg"); m.style.height = "auto"; m.style.height = m.scrollHeight + 2 + "px"; $("send").disabled = !m.value.trim(); }
+function fitInput() { const m = $("msg"); m.style.height = "auto"; m.style.height = m.scrollHeight + 2 + "px"; $("send").disabled = !m.value.trim(); $("input").classList.toggle("has-text", !!m.value.trim()); }
 function sendInput() {
   const text = $("msg").value.trim(); if (!text) return;
   send({ type: "text", text }); $("msg").value = ""; fitInput(); closeInput();
@@ -617,6 +625,14 @@ shell?.on?.("cmd", c => {
 });
 
 // ---- talking from this page (a phone, a browser): the talk button
+// a browser: the bar (box + mic) is always there; the app keeps its box that opens with T
+const bar = !shell && mode !== "desktop";
+if (bar) {
+  document.body.classList.add("bar");
+  $("input").classList.add("on");
+  $("input").append($("talk"));
+  $("msg").dataset.i18nPh = "input.ph.bar";
+}
 const talker = new Talker(m => send(m), st => {
   $("talk").classList.toggle("listening", st === "listening");
   $("talk").classList.toggle("starting", st === "starting");
