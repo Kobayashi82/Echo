@@ -40,14 +40,18 @@ function rand(n, salt) {
   h = Math.imul(h ^ (h >>> 16), 0x7feb352d); h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
-// blinks: one somewhere in every 4 s (so 0.8 to 7 s apart), sometimes a double one; 0..1 how closed now
+// blinks: one somewhere in every 4 s (so 0.8 to 7 s apart), sometimes a double one; 0..1 how closed now.
+// Like a real one: the lid drops fast (80 ms), stays shut a moment and opens slower (140 ms), eased at both ends, so
+// every frame shows a different step of it, not a jump
+const smooth = x => x * x * (3 - 2 * x);
 function blinkAt(T) {
   let v = 0;
   for (let n = Math.floor(T / 4) - 1; n <= Math.floor(T / 4); n++) {
     const s = n * 4 + rand(n, 2) * 3.2;
-    for (const s2 of rand(n, 3) < 0.2 ? [s, s + 0.31] : [s]) {
+    for (const s2 of rand(n, 3) < 0.2 ? [s, s + 0.36] : [s]) {
       const d = T - s2;
-      if (d >= 0 && d <= 0.16) v = Math.max(v, Math.sin(Math.PI * d / 0.16));
+      if (d < 0 || d > 0.25) continue;
+      v = Math.max(v, d < 0.08 ? smooth(d / 0.08) : d < 0.11 ? 1 : 1 - smooth((d - 0.11) / 0.14));
     }
   }
   return v;

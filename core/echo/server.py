@@ -621,6 +621,7 @@ class Core:
         if verdict == "bye":                   # a goodbye back, and no listening without her name afterwards
             self.no_follow_up = True
             await self.send({"type": "user_text", "text": text})
+            await self.voice_to(None)            # the PC's mic: she answers on the PC
             await self.start_turn(text, t_user_end=t0, stt_ms=stt_ms)
             return
         if (self.turn_said and not self.turn_heard and time.perf_counter() - self.turn_t < 12
@@ -629,6 +630,7 @@ class Core:
             text = self.turn_said + " " + text
         LOG.info("user: %r (stt %d ms)", text, stt_ms)
         await self.send({"type": "user_text", "text": text, "stt_ms": stt_ms})
+        await self.voice_to(None)                # the PC's mic: she answers on the PC
         await self.start_turn(text, t_user_end=t0, stt_ms=stt_ms)
 
     # ---------- Ajustes › Herramientas: her own (JSON), MCP servers, secrets ----------
@@ -691,9 +693,7 @@ class Core:
         if self.state in ("speaking", "thinking"):
             await self.interrupt()
         await self.set_attention(0)
-        if ws in self.screens and self.voice_claim is not ws:
-            self.voice_claim = ws               # you talk to her here: she answers here
-            await self.announce_screens()
+        await self.voice_to(ws)                 # you talk to her here: she answers here
         self.screen_talk = True
         await self.set_state("listening")
         if self.brain:
@@ -928,6 +928,14 @@ class Core:
                 return ws
         return next(iter(self.screens), None)
 
+    async def voice_to(self, ws):
+        """Her voice goes where you talk to her: the screen you wrote or spoke on (a phone, a browser), or, for the PC's
+        mic, back to the app's window (None)."""
+        claim = ws if ws in self.screens else None
+        if claim is not self.voice_claim:
+            self.voice_claim = claim
+            await self.announce_screens()
+
     async def announce_screens(self):
         voice = self.voice_screen()
         for ws in list(self.screens):
@@ -1032,6 +1040,8 @@ class Core:
                     self.unplayed.pop(m.get("id"), None)
                 elif t == "text":
                     LOG.info("user (typed): %r", m["text"])
+                    if ws in self.screens:
+                        await self.voice_to(ws)      # written on a screen: she answers there
                     await self.set_attention(0)
                     await self.send({"type": "user_text", "text": m["text"]})
                     await self.start_turn(m["text"], source="text")

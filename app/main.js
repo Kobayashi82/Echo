@@ -113,12 +113,15 @@ function createWindow() {
     win.setIgnoreMouseEvents(true, { forward: true });
     win.on("moved", saveState);
   }
+  // a new window (another mode, another monitor) takes the keyboard, so F, T, M… work at once
+  if (!startHidden) win.webContents.once("did-finish-load", () => { if (win && !win.isDestroyed() && win.isVisible()) win.focus(); });
   startHidden = false;
   win.loadURL(pageUrl());
   // closing the window keeps Echo in the tray (or quits, if so chosen)
   win.on("close", e => { if (!quitting && appCfg.close_to_tray) { e.preventDefault(); win.hide(); } else if (!quitting) app.quit(); });
   win.webContents.on("console-message", e => { if (e.level === "error") console.log("[page]", e.message); });
   win.on("closed", () => { win = null; });
+  win.on("show", refreshTray); win.on("hide", refreshTray);
 }
 
 function contains(area, b) {
@@ -157,26 +160,27 @@ function trayIcon() {
   }
   return nativeImage.createFromBitmap(buf, { width: n, height: n });
 }
-function toggleWin() { if (!win) createWindow(); else if (win.isVisible()) win.hide(); else { win.show(); win.focus(); } }
+function toggleWin() { if (!win) createWindow(); else if (win.isVisible()) win.hide(); else { win.show(); win.focus(); } refreshTray(); }
 function sendPage(cmd) { win?.webContents.send("cmd", cmd); }
 // the change goes to the core, which saves it and tells every page (this one too): the window follows from there
 function setCfg(patch) { sendPage({ type: "set_config", patch }); }
 // tray / right-click menu, in the interface's language (config ui.language)
 const MENU = {
-  es: { show: "Mostrar / ocultar", write: "Escribirle…", screen: "Pantalla completa", window: "Ventana", desktop: "Sobre el escritorio",
-        face1: "Cara 1 · pantalla", face2: "Cara 2 · núcleo", face3: "Cara 3 · núcleo clásico", mute: "Silenciar / activar micro", settings: "Ajustes…",
+  es: { show: "Mostrar", hide: "Ocultar", write: "Escribirle…", screen: "Pantalla completa", window: "Ventana", desktop: "Sobre el escritorio",
+        face1: "Cara 1 · pantalla", face2: "Cara 2 · núcleo", face3: "Cara 3 · núcleo clásico", mute: "Silenciar el micro", unmute: "Activar el micro", settings: "Ajustes…",
         restart: "Reiniciar el núcleo", language: "Idioma", quit: "Salir" },
-  en: { show: "Show / hide", write: "Write to her…", screen: "Full screen", window: "Window", desktop: "On the desktop",
-        face1: "Face 1 · screen", face2: "Face 2 · core", face3: "Face 3 · classic core", mute: "Mute / unmute mic", settings: "Settings…",
+  en: { show: "Show", hide: "Hide", write: "Write to her…", screen: "Full screen", window: "Window", desktop: "On the desktop",
+        face1: "Face 1 · screen", face2: "Face 2 · core", face3: "Face 3 · classic core", mute: "Mute the mic", unmute: "Unmute the mic", settings: "Settings…",
         restart: "Restart the core", language: "Language", quit: "Quit" },
 };
 let uiLang = readJson(CONFIG, {}).ui?.language || "es";
+let micMuted = !!readJson(CONFIG, {}).mic?.muted;
 const T = k => (MENU[uiLang] ?? MENU.es)[k];
 
 function menuTemplate() {
-  const mode = m => ({ label: T(m), type: "radio", checked: display.mode === m, click: () => setCfg({ display: { mode: m } }) });
+  const mode = m => ({ label: T(m), type: "radio", checked: display.mode === m, click: () => setMode(m) });
   return [
-    { label: T("show"), click: toggleWin },
+    { label: T(win && !win.isDestroyed() && win.isVisible() ? "hide" : "show"), click: toggleWin },
     { label: T("write"), click: () => { win?.show(); win?.focus(); sendPage({ type: "open_input" }); } },
     { type: "separator" },
     mode("screen"), mode("window"), mode("desktop"),
@@ -185,7 +189,7 @@ function menuTemplate() {
     { label: T("face2"), type: "radio", checked: display.face === "orb", click: () => setCfg({ display: { face: "orb" } }) },
     { label: T("face3"), type: "radio", checked: display.face === "plasma", click: () => setCfg({ display: { face: "plasma" } }) },
     { type: "separator" },
-    { label: T("mute"), click: () => sendPage({ type: "toggle_mute" }) },
+    { label: T(micMuted ? "unmute" : "mute"), click: () => sendPage({ type: "toggle_mute" }) },
     { label: T("settings"), click: openSettings },
     { label: T("language"), submenu: [["es", "Español"], ["en", "English"]].map(([code, name]) => ({
       label: name, type: "radio", checked: uiLang === code, click: () => sendPage({ type: "set_config", patch: { ui: { language: code } } }) })) },
@@ -210,12 +214,23 @@ ipcMain.on("hide", () => win?.hide());
 ipcMain.handle("displays", () => screen.getAllDisplays().map(d => ({ width: d.bounds.width, height: d.bounds.height, primary: d.id === screen.getPrimaryDisplay().id })));
 ipcMain.on("menu", () => Menu.buildFromTemplate(menuTemplate()).popup({ window: win }));
 ipcMain.on("settings", openSettings);
-// F and the HUD button: full screen <-> window (from the floating mode, back to the window)
-ipcMain.on("toggle-mode", () => setCfg({ display: { mode: display.mode === "screen" ? "window" : "screen" } }));
+// F and the HUD button: full screen <-> window (from the floating mode, back to the window). Full screen goes to the
+// monitor the window is on now, not always the same one
+function setMode(m) {
+  if (m !== "screen") return setCfg({ display: { mode: m } });
+  const here = win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay();
+  const monitor = Math.max(0, screen.getAllDisplays().findIndex(d => d.id === here.id));
+  setCfg({ display: { mode: "screen", monitor } });
+}
+ipcMain.on("toggle-mode", () => setMode(display.mode === "screen" ? "window" : "screen"));
+ipcMain.on("set-mode", (_e, m) => { if (["screen", "window", "desktop"].includes(m)) setMode(m); });
+ipcMain.on("quit", () => app.quit());
+ipcMain.on("restart-core", async () => { await stopCore(); setTimeout(startCore, 500); });
 // the core's settings, as the screen page receives them: from the app, the settings or a browser
 ipcMain.on("config", (_e, cfg) => {
   if (cfg?.display) applyDisplay(cfg.display);
   if (cfg?.ui?.language) uiLang = cfg.ui.language;
+  micMuted = !!cfg?.mic?.muted;
   const next = { ...APP_DEFAULT, ...(cfg?.app || {}) };
   if (JSON.stringify(next) !== JSON.stringify(appCfg)) { appCfg = next; applyAppSettings(); }
   refreshTray();

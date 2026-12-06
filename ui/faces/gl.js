@@ -60,9 +60,10 @@ vec3 hsl2rgb(float h, float s, float l) {
 vec3 tonemap(vec3 c) { return 1. - exp(-c); }
 `;
 
-// How many canvas pixels per CSS pixel. The shaders cost by area: up to ~4 MP at full quality (0.3 ms a frame at 2.4 MP on an RTX 4070), and the
+// How many canvas pixels per CSS pixel. The shaders cost by area: up to ~6 MP at full quality (a 3440×1440 screen draws at its own
+// resolution, not blurred; 0.3 ms a frame at 2.4 MP on an RTX 4070), and the
 // quality factor (lowered when frames come late, see Renderer.pace) shrinks it further.
-export const MAX_PIXELS = 4e6;
+export const MAX_PIXELS = 6e6;
 
 export class GLFace {
   // host: the element to fill; frag: the fragment shader's body (after LIB)
