@@ -25,7 +25,8 @@ from .prompts import LANGUAGES, system_prompt, tool_prompt  # noqa: E402,F401  (
 DEFAULTS = {
     "llm": {
         "url": "http://localhost:8082/v1",
-        "model": "llama-bonsai2.5-27b-ptq1-avatar:nothink",
+        # shared with Radio Slop and Anyone (one slot each in Llama-Swap); GPU Swap decides who uses the GPU
+        "model": "llama-bonsai2.5-27b-ptq1-shared:nothink",
         "temperature": 0.8,
         # the server's own is 1.5 (Llama-Swap): it made her stop mid-answer whenever words had to repeat (code,
         # lists of numbers). Her repetition guard (turn.py) handles repeating a whole answer.
@@ -71,6 +72,8 @@ DEFAULTS = {
     "display": {"face": "screen", "mode": "screen", "monitor": 1, "desktop_size": 520},
     # K-Desktop through its web API (kdesktop.py); the token is a secret (vault.py). hidden: its hidden commands too
     "kdesktop": {"enabled": True, "url": "http://localhost:2502", "hidden": False, "ask": False},
+    # GPU Swap (E:\ProjectAI\GPU Swap, gpu.py): turns on the GPU shared with Radio Slop and Anyone. Not running: as before
+    "gpuswap": {"url": "http://127.0.0.1:8095"},
     # MCP servers (tools/mcp.py): [{name, command, args, env, url, enabled}]; started when used, stopped when idle
     "mcp": {"servers": []},
     # the browser (web.py): always from this PC; lan lets the other devices of the local network in (no key)

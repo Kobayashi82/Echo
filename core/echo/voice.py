@@ -113,6 +113,7 @@ class Voice:
         # Libra (the only part on the GPU, ~1.9 GB) loads when she has something to say and is freed after a while
         # without talking (load / unload, called on the TTS thread). Parakeet, the aligner and the rest run on the CPU.
         self.libra = None
+        self.on_change = None   # called with True / False when Libra loads or leaves the GPU (tells GPU Swap)
         self.sample_rate = json.loads((LIBRA_DIR / "config.json").read_text(encoding="utf-8"))["sample_rate"]
         asr = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", str(PARAKEET_DIR), quantization="int8")
         self.asr = asr
@@ -136,6 +137,8 @@ class Voice:
         self.libra = LibraTTS(str(LIBRA_DIR))
         self.libra.synthesize("Hi there.", voice=self.voice, lang="en", style="cheerful")
         LOG.info("voice: Libra loaded in %d ms", 1000 * (time.perf_counter() - t0))
+        if self.on_change:
+            self.on_change(True)
 
     def unload(self):
         """Frees the GPU from Libra."""
@@ -148,6 +151,8 @@ class Voice:
         gc.collect()
         torch.cuda.empty_cache()
         LOG.info("voice: Libra unloaded")
+        if self.on_change:
+            self.on_change(False)
 
     def configure(self, v: dict):
         """The active voice from the config (voice.*): Libra speaker, language, pace and the anime effect."""

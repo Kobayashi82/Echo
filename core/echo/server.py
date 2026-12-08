@@ -223,6 +223,7 @@ class Core:
         self.tts_pool = ThreadPoolExecutor(1, thread_name_prefix="tts")   # Libra (CUDA graphs) on one thread
         self.cpu_pool = ThreadPoolExecutor(2, thread_name_prefix="cpu")
         self.voice = None
+        self.gpu = None             # GPU Swap's turns (gpu.py)
         self.listener = None
         self.echo = None
         self.turn = None            # running response task
@@ -265,6 +266,11 @@ class Core:
     async def set_state(self, s: str):
         if s != "idle":
             self.last_busy = time.perf_counter()    # listening, thinking, talking: she is in use (the GPU stays)
+        if self.gpu and s != self.state and s not in ("loading",):
+            if s == "idle":
+                asyncio.create_task(self.gpu.release())   # at rest: the GPU's turn goes back (Libra stays loaded)
+            else:
+                self.gpu.want()
         if s != self.state:
             self.state = s
             self.state_t = time.time()
@@ -303,6 +309,9 @@ class Core:
         v = self.cfg["voice"]
         self.voice = await asyncio.get_running_loop().run_in_executor(
             self.tts_pool, lambda: Voice(v["name"], v["pitch"], v["formant"], v["effect"], v.get("language", "en"), v.get("pace", "normal")))
+        from .gpu import Gpu
+        self.gpu = Gpu(self)                     # turns on the shared GPU (GPU Swap)
+        self.voice.on_change = self.gpu.libra
         self.asr = self.voice.asr
         try:
             self.echo = EchoProcessor()
@@ -365,12 +374,39 @@ class Core:
             await self.set_state("idle")
         await self.set_attention(0)
         self.turn_t = 0.0                        # not «in a conversation» any more: nothing keeps them warm
-        if self.brain:
-            await self.brain.llm.unload()
-        if self.voice and self.voice.loaded:
-            await asyncio.get_running_loop().run_in_executor(self.tts_pool, self.voice.unload)
+        await self.free_llm()
+        await self.drop_voice()
         await self.send({"type": "note", "key": "freed"})
         await asyncio.sleep(3)
+        await self.send({"type": "note", "key": None})
+
+    async def free_llm(self):
+        """Her model leaves the GPU. It is shared (Radio Slop, Anyone): GPU Swap frees it only if nobody else is using
+        it; without GPU Swap a shared model is left to Llama-Swap's own timeout."""
+        if not self.brain:
+            return
+        if self.gpu and await self.gpu.free_llm() is not None:
+            return
+        if "-shared" in self.cfg["llm"].get("model", ""):
+            LOG.info("her model is shared and GPU Swap isn't running: left to Llama-Swap")
+            return
+        await self.brain.llm.unload()
+
+    async def drop_voice(self):
+        if self.voice and self.voice.loaded:
+            await asyncio.get_running_loop().run_in_executor(self.tts_pool, self.voice.unload)
+
+    async def gpu_lost(self, why: str):
+        """GPU Swap took the GPU back while she was busy (a game started, the pause): she stops and says why."""
+        await self.interrupt()
+        await self.set_state("idle")
+        await self.drop_voice()
+        await self.gpu_blocked(why)
+
+    async def gpu_blocked(self, why: str):
+        """No GPU now (a game or GPU Swap's pause): the screen says so instead of a silent wait."""
+        await self.send({"type": "note", "key": f"gpu_{why}" if why in ("juego", "pausa") else "gpu_pausa"})
+        await asyncio.sleep(4)
         await self.send({"type": "note", "key": None})
 
     async def _keep_warm(self):
@@ -388,9 +424,9 @@ class Core:
                 continue
             if await self.brain.llm.loaded() and not self._talking():     # asked again: you may have called her meanwhile
                 LOG.info("idle for llm.keep_minutes: her model leaves the GPU")
-                await self.brain.llm.unload()
+                await self.free_llm()
             if self.voice.loaded and not self._talking():
-                await asyncio.get_running_loop().run_in_executor(self.tts_pool, self.voice.unload)
+                await self.drop_voice()
 
     def attentive(self) -> bool:
         return self.mode == "open" or time.perf_counter() < self.attentive_until
@@ -438,6 +474,8 @@ class Core:
 
     async def _wake_brain(self):
         """Her model (and her voice) load while you finish your sentence; the screen says so if it has to."""
+        if self.gpu and await self.gpu.take():
+            return                              # a game or the pause: nothing loads (the turn will say why)
         self.load_voice()
         llm = self.brain.llm
         if await llm.loaded() is False:
@@ -841,6 +879,12 @@ class Core:
         lat = {"stt_ms": stt_ms}
         await self.set_state("thinking")
         self.turn_said = text
+        if self.gpu and (why := await self.gpu.take()):   # a game or GPU Swap's pause: no GPU, she says so
+            await self.set_state("idle")
+            if self.brain:
+                self.brain.resume()
+            await self.gpu_blocked(why)
+            return
         self.load_voice()
         if await self.brain.llm.loaded() is False:
             # her model isn't loaded (Echo starts without it, and closing frees it): it starts loading now and she
@@ -1248,8 +1292,10 @@ class Core:
             self.ducker.close()            # waits until the volumes are back
         if self.brain:
             self.brain.meaning.save_cache()
+            if self.gpu:
+                await self.gpu.release()
             if self.cfg["llm"].get("unload_on_exit", True):
-                await self.brain.llm.unload()      # Echo closed: the GPU is free at once, not after Llama-Swap's 10 min
+                await self.free_llm()      # Echo closed: the GPU is free at once, not after Llama-Swap's 10 min
         logging.shutdown()
         os._exit(0)
 
