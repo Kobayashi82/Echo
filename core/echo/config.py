@@ -25,8 +25,9 @@ from .prompts import LANGUAGES, system_prompt, tool_prompt  # noqa: E402,F401  (
 DEFAULTS = {
     "llm": {
         "url": "http://localhost:8082/v1",
-        # shared with Radio Slop and Anyone (one slot each in Llama-Swap); GPU Swap decides who uses the GPU
-        "model": "llama-bonsai2.5-27b-ptq1-shared:nothink",
+        # Qwen4 35B A3B on Strata (since 2026-12-09), shared with Radio Slop and Anyone through Llama-Swap; Strata answers
+        # one request at a time and GPU Swap decides who uses the GPU
+        "model": "strata-qwen4-35b-a3b-shared:nothink",
         "temperature": 0.8,
         # the server's own is 1.5 (Llama-Swap): it made her stop mid-answer whenever words had to repeat (code,
         # lists of numbers). Her repetition guard (turn.py) handles repeating a whole answer.

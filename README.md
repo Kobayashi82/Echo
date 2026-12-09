@@ -67,7 +67,7 @@ Todo funciona en local: el reconocimiento de voz, la voz y el LLM (a través de 
 
 - Windows 10/11 con una gráfica NVIDIA (CUDA 13). Libra usa unos 1,8 GB de VRAM.
 - [uv](https://docs.astral.sh/uv/) y Node.js.
-- Un servidor LLM compatible con OpenAI. Por defecto, Llama-Swap en `http://localhost:8082/v1` con el modelo `llama-bonsai2.5-27b-ptq1-shared:nothink`. Si no responde, Echo lo arranca con el comando configurado.
+- Un servidor LLM compatible con OpenAI. Por defecto, Llama-Swap en `http://localhost:8082/v1` con el modelo `strata-qwen4-35b-a3b-shared:nothink` (Qwen4 35B A3B servido por Strata). Si no responde, Echo lo arranca con el comando configurado.
 
 ## Instalación
 
