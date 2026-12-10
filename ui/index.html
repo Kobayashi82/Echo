@@ -133,6 +133,9 @@
   #talk.off { opacity: .35; }
   /* always listening: a slow breathing ring around the mic */
   #talk.always:not(.listening)::before { opacity: .45; animation: always 2.4s ease-in-out infinite; }
+  /* in a conversation (a tap): the mic stays open, a steady ring and its colour until the conversation ends */
+  #talk.convo:not(.listening) { color: var(--c); border-color: var(--c); }
+  #talk.convo:not(.listening)::before { opacity: .7; animation: none; }
   @keyframes always { 50% { opacity: .12; } }
   /* the reading sheet: a long answer, code or a list, shown whole beside her */
   #sheet { position: fixed; right: 44px; top: 118px; bottom: 118px; width: min(580px, 44vw); z-index: 3; display: flex; flex-direction: column;
@@ -334,7 +337,7 @@
 <div id="start"><div><div class="q" data-i18n="start.title"></div><b data-i18n="start.go"></b><small data-i18n="start.why"></small></div></div>
 <script type="module">
 import { Speaker } from "./lipsync.js";
-import { Talker } from "./talk.js";
+import { Talker, HOLD_MS } from "./talk.js";
 import { render as renderSheet, normalize as normalizeSheet } from "./sheet.js";
 import { t, setLang, applyI18n, locale } from "./i18n.js";
 import { clock as coreClock } from "./faces/common.js";
@@ -789,17 +792,13 @@ let talkDown = 0;
 // the mic's mute is each one's own: in the app it is the PC's mic (the core's, mic.muted); in a browser or a phone it is
 // that page's own mic (kept on that device), and it doesn't touch the PC's or the other screens'
 function localMuted() { try { return localStorage.echoMicOff === "1"; } catch { return false; } }
-// another device (a phone, another PC) listens always by default, as the PC's mic does: say her name and she hears.
-// On this PC (localhost) the PC's own mic already listens: the page only with the button, unless asked
-const onThisPC = /^(localhost|127\.|\[::1\])/.test(location.hostname);
-function wantsAlways() {
-  try { const v = localStorage.echoAlways; return v === "1" || (!v && !shell && !onThisPC); } catch { return !shell && !onThisPC; }
-}
+// always listening only when asked for on this device (her menu): otherwise the mic opens with the button only
+function wantsAlways() { try { return localStorage.echoAlways === "1"; } catch { return false; } }
 function toggleMute() {
   if (shell) { send({ type: "mute", on: !muted }); return; }
   muted = !muted;
   try { localStorage.echoMicOff = muted ? "1" : ""; } catch {}
-  if (muted) { if (talker.state === "listening") talker.stop(false); talker.setAlways(false); }
+  if (muted) { if (talker.state === "listening") talker.stop(false); talker.endConvo(); talker.setAlways(false); }
   else if (wantsAlways() && Talker.possible()) talker.setAlways(true).catch(() => {});
   $("talk").classList.toggle("always", talker.always);
   $("talk").classList.toggle("off", muted || !Talker.possible());
@@ -814,6 +813,16 @@ async function setAlways(on) {
   $("talk").classList.toggle("always", talker.always);
 }
 talker.onAlways = on => $("talk").classList.toggle("always", on);
+talker.onConvo = on => $("talk").classList.toggle("convo", on);
+// a conversation started with a tap ends when the core stops waiting for you (its follow-up ran out, «eso es todo»,
+// the ✕): idle, not attentive and nothing being said here for a moment
+let convoQuiet = 0;
+setInterval(() => {
+  if (!talker.convo) return;
+  const waiting = state === "idle" && !attention && talker.state === "idle" && !talker.seg;
+  convoQuiet = waiting ? convoQuiet + 1 : 0;
+  if (convoQuiet >= 3) { convoQuiet = 0; talker.endConvo(); }
+}, 500);
 if (wantsAlways() && !localMuted() && Talker.possible()) {
   // at once if the browser already lets this page use the mic; its sound starts with the first touch (browsers ask for one)
   talker.setAlways(true).then(() => $("talk").classList.toggle("always", talker.always)).catch(() => {});
@@ -823,15 +832,19 @@ if (wantsAlways() && !localMuted() && Talker.possible()) {
 $("talk").addEventListener("pointerdown", async e => {
   e.preventDefault();
   $("start").classList.remove("on"); speaker.ctx.resume();          // the tap also lets her voice play here
-  if (talker.state === "listening") { talker.stop(true); return; }
+  if (talker.state === "listening") { talker.stop(true); return; }               // a second tap: send it now
+  if (talker.convo && talker.state === "idle" && state === "idle" && !talker.seg) {  // she waits for you: a tap ends it
+    talker.endConvo(); attention = false; send({ type: "end_conversation" }); showState(); return;
+  }
   if (!Talker.possible()) { showErr(t("talk.insecure")); return; }
   if (muted) toggleMute();                           // the mic button: you want to talk, so this page's mic comes back
   talkDown = performance.now();
   try { await talker.start(); }
   catch (err) { showErr(t(err?.name === "NotAllowedError" ? "talk.denied" : "talk.nomic")); }
 });
-// held down and let go: that was push-to-talk
-addEventListener("pointerup", () => { if (talkDown && talker.state === "listening" && performance.now() - talkDown > 450) talker.stop(true); talkDown = 0; });
+// let go: held down, that sentence and no more; a tap, a conversation
+const talkUp = () => { if (talkDown) talker.release(performance.now() - talkDown > HOLD_MS); talkDown = 0; };
+addEventListener("pointerup", talkUp); addEventListener("pointercancel", talkUp);
 function showErr(text) { $("err").textContent = text; clearTimeout(showErr.t); showErr.t = setTimeout(() => $("err").textContent = "", 6000); }
 
 // for tests (screenshots): set the face, its state and a fake voice from the outside

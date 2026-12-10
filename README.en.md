@@ -20,7 +20,7 @@ Everything runs locally: speech recognition, the voice and the LLM (through an O
   - **Hybrid**, the default: call her by name («Echo, …», «Hey Echo, …» or «…, Echo?») and, when she finishes answering, she keeps listening for a few seconds without you repeating her name.
   - **Name only.**
   - **Open chat**: everything you say is for her.
-- **Interrupt her**: say her name while she talks (in open chat, just talk). «Echo, stop» or «quiet» cut her off without going through the AI.
+- **Interrupt her**: say her name while she talks, or «stop», «quiet» (they cut her off without going through the AI). Other voices in the room, a video or her own voice don't cut her off. In open chat, or with «Cut her off while she talks: By talking» in Settings, just talking to her through the PC's mic is enough.
 - **She doesn't hear herself or whatever plays on the PC.** The mic goes through Windows' own echo canceller (the one Teams or Discord use), which removes everything coming out of the speakers, from any program. If a mic doesn't offer it, she uses her own (Speex with the speaker signal). As a safety net, she also compares the words with what is playing.
 - **A voice with emotions, in 16 languages.** She uses Libra TTS (8 voices, with an optional WORLD anime effect). Every sentence carries an emotion tag that picks the voice style and the face's expression. A check without AI fixes the tag when the words make it clear (an apology is sad, good news is happy).
 - **Saved voices.** Adjust language, voice, pace, pitch and timbre, and save it under a name to pick it later with one click.
@@ -99,7 +99,10 @@ The models go in `models/` (they're not in the repo):
 With Echo open, **`http://localhost:8770/`** shows the same screen and **`/settings.html`** the same settings. Everything goes through the core: what you change in the browser or in the app shows up in the other one right away and is saved. The mute button is each one's own: in the app it mutes the PC's mic; in a browser or a phone, only that page's mic.
 
 - Her voice plays on **a single screen**: the one you talk or write to her from; if you talk to the PC's mic, the app's. The others move the mouth silently.
-- **Talking from the phone or another PC**: it always listens, like the PC's mic: say her name and she hears you (turn it off in her menu, with a long press or right-click). You can also tap the mic button and talk without her name. On the PC itself (localhost) the browser doesn't listen by itself, since the PC's mic already does. If the PC and the phone hear the same sentence, it counts once. The browser's mic needs https (the VPS) or localhost.
+- **Talking from the phone or another PC**, with the mic button and without her name:
+  - **A tap**: a conversation. What you say is sent when you stop talking and, after she answers, she keeps listening without her name; leave her a while without talking and it ends and the mic closes. Another tap while she waits for you ends it.
+  - **Holding it down**: a single sentence. It is sent when you let go and the mic closes.
+  - **Always listen** (in her menu, with a long press or right-click; remembered on that device): the mic stays open like the PC's and you call her by name. Off unless you turn it on. If the PC and the phone hear the same sentence, it counts once. The browser's mic needs https (the VPS) or localhost.
 - The first time, the browser asks for a click to let the audio play.
 - **From the internet**, with your domain: turn on «From the internet, through your VPS» in the same card. What arrives from the VPS over WireGuard (10.0.0.1) has already passed Authelia and gets in.
 - **Other devices on your network** (phone, tablet): turn it on in Settings › General › Browser and open the address shown there (http://PC-IP:8770/). No key: any device on your local network gets in; from the internet, only through the VPS.

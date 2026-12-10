@@ -61,9 +61,9 @@ DEFAULTS = {
         "vad_threshold": 0.5,
         "min_silence_ms": 600,     # pause that ends your turn
         "min_speech_ms": 250,
-        "barge_in": "smart",
+        "barge_in": "name",        # cutting her off while she talks: name (her name or «para») | smart (any words, PC mic) | off
         "duck": True,              # turn other programs down while she listens and talks
-        "duck_level": 0.15,       # off | smart (ignores her own echo) | always
+        "duck_level": 0.15,
     },
     "memory": {"enabled": True, "learn": True, "recall": 4},
     # «Lo que sabe» (knowledge.py): the user's folders, indexed by meaning so she can search them

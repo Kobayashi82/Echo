@@ -9,16 +9,18 @@ export const EMOTIONS = ["neutral", "happy", "excited", "sad", "angry", "surpris
 //  arc:   happy «^ ^» eyes (0..1)                 size: eye scale        closed: eyes shut «‿ ‿» (0..1)
 //  mouth: base curve (+ smile, - frown)           grin: mouth open in a smile while silent    cat: «ω» mouth
 //  hue:   accent colour (deg)   energy: motion speed   blush: rosy cheeks (there is always a little)
+// Each emotion has its own colour, spread round the wheel so no two look alike: neutral her cyan, sad blue, thinking
+// violet, teasing magenta, tender pink, angry red, excited orange, happy gold, surprised lemon, doubtful sea green
 export const SHAPES = {
   neutral:   { lid: 0,    tilt: 0,     arc: 0, size: 1,    mouth: 0.45, hue: 190, energy: 1 },
-  happy:     { lid: 0,    tilt: 0,     arc: 1, size: 1,    mouth: 0.9,  hue: 175, energy: 1.2, grin: 1, blush: 0.4 },
-  excited:   { lid: 0,    tilt: 0,     arc: 0, size: 1.14, mouth: 1,    hue: 160, energy: 1.8, grin: 1, blush: 0.3 },
-  sad:       { lid: 0.14, tilt: -0.4,  arc: 0, size: 1.02, mouth: -0.55, hue: 220, energy: 0.6 },
+  happy:     { lid: 0,    tilt: 0,     arc: 1, size: 1,    mouth: 0.9,  hue: 45, energy: 1.2, grin: 1, blush: 0.4 },
+  excited:   { lid: 0,    tilt: 0,     arc: 0, size: 1.14, mouth: 1,    hue: 25, energy: 1.8, grin: 1, blush: 0.3 },
+  sad:       { lid: 0.14, tilt: -0.4,  arc: 0, size: 1.02, mouth: -0.55, hue: 225, energy: 0.6 },
   angry:     { lid: 0.26, tilt: 0.55,  arc: 0, size: 0.94, mouth: -0.45, hue: 0,  energy: 1.4 },
-  surprised: { lid: 0,    tilt: 0,     arc: 0, size: 1.18, mouth: 0,    hue: 195, energy: 1.5, mouthOpen: 1 },
-  thinking:  { lid: 0.12, tilt: 0.1,   arc: 0, size: 0.97, mouth: 0.05, hue: 260, energy: 0.8, lookUp: 1, asym: 0.6 },
-  doubtful:  { lid: 0.18, tilt: 0.22,  arc: 0, size: 0.97, mouth: -0.1, hue: 210, energy: 0.9, asym: 1 },
-  teasing:   { lid: 0.1,  tilt: 0,     arc: 0, size: 1,    mouth: 0.5,  hue: 300, energy: 1.1, wink: 1, cat: 1, blush: 0.3 },
+  surprised: { lid: 0,    tilt: 0,     arc: 0, size: 1.18, mouth: 0,    hue: 70, energy: 1.5, mouthOpen: 1 },
+  thinking:  { lid: 0.12, tilt: 0.1,   arc: 0, size: 0.97, mouth: 0.05, hue: 265, energy: 0.8, lookUp: 1, asym: 0.6 },
+  doubtful:  { lid: 0.18, tilt: 0.22,  arc: 0, size: 0.97, mouth: -0.1, hue: 150, energy: 0.9, asym: 1 },
+  teasing:   { lid: 0.1,  tilt: 0,     arc: 0, size: 1,    mouth: 0.5,  hue: 295, energy: 1.1, wink: 1, cat: 1, blush: 0.3 },
   tender:    { lid: 0,    tilt: -0.15, arc: 1, size: 1,    mouth: 0.7,  hue: 330, energy: 0.8, blush: 1 },
 };
 

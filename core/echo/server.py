@@ -58,6 +58,12 @@ def is_stop(text: str) -> bool:
     return w in STOP_WORDS
 
 
+def cuts_her(text: str) -> bool:
+    """A stop word said while she talks: «para», «calla», «stop»; a lone «ya» is nodding along, not an order."""
+    words = re.findall(r"\w+", text.lower())
+    return is_stop(text) and not (len(words) == 1 and words[0] in BACKCHANNEL)
+
+
 YES = {"si", "sí", "vale", "claro", "hazlo", "adelante", "venga", "ok", "okay", "yes", "yeah", "yep", "sure", "do it", "go ahead", "por supuesto", "de acuerdo"}
 NO = {"no", "nope", "mejor no", "no lo hagas", "cancela", "don't", "dont", "nah", "para", "stop"}
 ALWAYS = ["no vuelvas a preguntar", "no me vuelvas a preguntar", "no preguntes mas", "no preguntes más", "don't ask again", "dont ask again", "never ask again"]
@@ -238,6 +244,7 @@ class Core:
         self.attentive_until = 0.0         # she listens without her name until then (after being called, or replying)
         self.named_early = False           # her name was heard in the stretch you are still saying
         self.screen_talk = False           # you are talking on a screen's button (a phone): no ducking the PC
+        self.screen_convo = False          # that screen is in a conversation (a tap): she keeps listening after answering
         self.ducker = None                 # turns other programs down while she listens and talks (duck.py)
         self.confirming: asyncio.Future | None = None   # a yes/no she asked before a risky tool
         self.no_follow_up = False          # the user said goodbye: no listening without her name after her answer
@@ -503,7 +510,7 @@ class Core:
         asyncio.run_coroutine_threadsafe(self._segment(pcm, info.get("ref"), info), self.loop)
 
     async def _maybe_barge_in(self):
-        mode = self.cfg["mic"].get("barge_in", "smart")
+        mode = self.cfg["mic"].get("barge_in", "name")
         if mode == "off" or self.confirming:      # she asked «¿lo hago?»: your answer is not an interruption
             return
         if mode == "name" or (self.mode != "open" and not (self.listener and self.listener.system_aec)):
@@ -570,7 +577,8 @@ class Core:
             return
 
     async def _barge_in_by_name(self):
-        """While she talks, only her name stops her: look at what you have said so far, a few times."""
+        """While she talks, only her name (or «para», «calla») stops her: look at what you have said so far, a few
+        times. Other voices in the room, a video, her own voice leaking back: none of them cut her off."""
         name = self.cfg["avatar"]["name"]
         for wait in (0.5, 0.4, 0.5):
             await asyncio.sleep(wait)
@@ -578,7 +586,14 @@ class Core:
                 return
             pcm = self.listener.peek()
             text = await self._transcribe(pcm)
-            yes, _ = called(text, name)
+            yes, rest = called(text, name)
+            if not yes and cuts_her(text) and self._is_user(text):
+                ref = self.listener.peek_ref(len(pcm))
+                if ref is None or self._similar(text, await self._transcribe(ref)) < self.cfg["mic"].get("echo_text_sim", 0.6):
+                    LOG.info("barge-in by a stop word: %r", text)
+                    await self.interrupt()
+                    await self.set_state("idle")
+                    return
             if not yes:
                 continue
             if not self._is_user(text):
@@ -592,6 +607,9 @@ class Core:
                     return
             LOG.info("barge-in by name: %r", text)
             await self.interrupt()
+            if cuts_her(rest):                  # «Echo, para»
+                await self.set_state("idle")
+                return
             await self.set_state("listening")
             await self.set_attention(8)
             return
@@ -658,6 +676,8 @@ class Core:
             if self.state == "listening" and not self.attentive():
                 await self.set_state("idle")
             return
+        if screen is None:
+            self.screen_convo = False          # the PC's mic took over: the phone's conversation is over
         if verdict == "called":                # just her name: a short «yes?» and she waits for what you want
             await self.interrupt()
             await self.acknowledge()
@@ -799,6 +819,7 @@ class Core:
         sr = int(m.get("sample_rate") or 16000)
         if sr != 16000 and len(pcm):
             pcm = np.interp(np.arange(0, len(pcm), sr / 16000), np.arange(len(pcm)), pcm).astype(np.float32)
+        self.screen_convo = bool(m.get("convo"))  # a tap: after answering she keeps listening there; held down: not
         if m.get("continuous"):
             # always listening on a screen: decided as the PC's mic (her name, or just after she answered)
             await self._segment(pcm if len(pcm) else None, None, {"from": "screen"}, screen=ws)
@@ -837,17 +858,22 @@ class Core:
         if ending and (self.attentive() or busy or yes):
             return ("end" if ending == "quiet" else "bye"), text
         if self.mode == "open":
-            if busy and self.cfg["mic"].get("barge_in", "smart") == "off":
+            if busy and self.cfg["mic"].get("barge_in", "name") == "off":
                 return "busy", text
             return ("stop" if is_stop(text) else "turn"), text
         if named:
             if not rest:
                 return "called", text
             return ("stop" if is_stop(rest) else "turn"), text
-        if busy and self.listener and self.listener.system_aec and self.cfg["mic"].get("barge_in", "smart") in ("smart", "always"):
+        if busy and cuts_her(text):
+            return "stop", text
+        if (busy and info.get("from") != "screen" and self.listener and self.listener.system_aec
+                and self.cfg["mic"].get("barge_in", "name") in ("smart", "always")):
             words = re.findall(r"\w+", text.lower())
             if len(words) >= 2 and not all(w in BACKCHANNEL for w in words):
-                return ("stop" if is_stop(text) else "turn"), text          # talking over her: it is for her
+                return "turn", text          # «Hablándole»: talking over her on the PC's mic is for her
+        # (a phone's mic has no Windows canceller behind it: her voice from its speaker, or people in the room, would
+        #  cut her off; there only her name or «para» do)
         if busy or not self.attentive():
             return "not for her", text
         return ("stop" if is_stop(text) else "turn"), text
@@ -945,7 +971,8 @@ class Core:
                 self.brain.resume()
             if self.no_follow_up:
                 self.no_follow_up = False
-            elif (self.mode == "hybrid" and self.turn_source == "voice") or keep_attention:
+            elif (self.mode == "hybrid" and self.turn_source == "voice") or keep_attention or (
+                    self.screen_convo and self.turn_source in ("voice", "screen")):
                 await self.set_attention(self.cfg["mic"].get("follow_up_s", 8))
 
     ACK_FILE = cfgmod.ROOT / "data" / "voice_cache.pkl"

@@ -1,11 +1,15 @@
 // Talking to her from a screen (a phone, a browser): the page records with its own mic and sends what you said, whole,
 // to the core (Parakeet transcribes it there).
-// - The button: tap to talk; it sends by itself when you stop talking, or on a second tap (holding the button and
-//   letting go works too). No name needed: you pressed it.
-// - Always listening (optional, «Escucha continua» in her menu, kept on this device): the mic stays open, each sentence
-//   is cut by its silence and sent; the core decides as with the PC's mic (her name, or the moment after she answered).
-// The browser cancels its own echo (her voice from this phone). Without always listening the mic is let go after each
-// sentence, so the phone doesn't show it in use all the time.
+// - Held down: one sentence. It is heard while you hold it and sent when you let go; then the mic is let go.
+// - A tap: a conversation. It is sent by itself when you stop talking (or on a second tap), and the mic stays open:
+//   after she answers you go on without her name, until you leave her a while without talking (the core's follow-up,
+//   mic.follow_up_s) and the conversation ends by itself; then the mic is let go. A tap while she waits for you ends it.
+//   No name needed for the first sentence: you pressed it.
+// - Always listening (optional, «Escuchar siempre» in her menu, kept on this device, off unless asked): the mic stays
+//   open, each sentence is cut by its silence and sent; the core decides as with the PC's mic (her name, or the moment
+//   after she answered).
+// The browser cancels its own echo (her voice from this phone); the core still lets only her name or «para» cut her off
+// while she talks, so her voice leaking back, or people talking in the room, doesn't.
 
 const WORKLET = `
 class Tap extends AudioWorkletProcessor {
@@ -14,6 +18,7 @@ class Tap extends AudioWorkletProcessor {
 registerProcessor("echo-tap", Tap);`;
 
 const PREROLL_MS = 400;      // kept from before the voice starts (the first syllable)
+export const HOLD_MS = 450;         // pressed longer than this: held down (one sentence), shorter: a tap (a conversation)
 
 export class Talker {
   // send(msg): to the core; on(state): "idle" | "starting" | "listening" | "sending"; level(0..1) while listening
@@ -21,12 +26,16 @@ export class Talker {
     this.send = send; this.on = on; this.level = level;
     this.state = "idle";
     this.always = false;       // always listening
-    this.seg = null;           // always listening: the sentence being heard
+    this.convo = false;        // a conversation started with a tap: the mic stays open until it ends
+    this.seg = null;           // always listening or a conversation: the sentence being heard
   }
+  get open() { return this.always || this.convo; }
   // a mic needs a secure page (https, or this PC's localhost)
   static possible() { return !!(window.isSecureContext && navigator.mediaDevices?.getUserMedia); }
 
-  async _open() {
+  // once at a time: the button and «always listening» may ask together (the first touch of the page)
+  _open() { return this.opening ??= this._openNow().finally(() => this.opening = null); }
+  async _openNow() {
     if (this.stream) return;
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
     this.ctx ??= new AudioContext();
@@ -42,7 +51,11 @@ export class Talker {
     this.src.connect(this.tap);
     this.floor = null; this.pre = []; this.preN = 0;
     // the mic taken away (another app, the phone locked): always listening ends quietly
-    this.stream.getTracks()[0].onended = () => { this._close(); if (this.always) { this.always = false; this.onAlways?.(false); } };
+    this.stream.getTracks()[0].onended = () => {
+      this._close();
+      if (this.always) { this.always = false; this.onAlways?.(false); }
+      this.endConvo();
+    };
   }
   _close() {
     try { this.src?.disconnect(); this.tap?.disconnect(); } catch {}
@@ -61,6 +74,25 @@ export class Talker {
     this.t0 = performance.now(); this.voiced = 0; this.quiet = 0; this.lastLevel = 0;
     this.state = "listening"; this.on("listening");
     this.send({ type: "talk_start" });
+    if (this.released !== undefined) { const held = this.released; this.released = undefined; this.release(held); }
+  }
+
+  // the button let go: held down, the sentence goes now and nothing stays open; a tap, the conversation goes on.
+  // (let go while the mic was still opening: decided as soon as it is open)
+  release(held) {
+    if (this.state === "starting") { this.released = held; return; }
+    if (this.state !== "listening") return;
+    if (held) { this.convo = false; this.stop(true); this.endConvo(true); }
+    else if (!this.convo) { this.convo = true; this.onConvo?.(true); }
+  }
+
+  // the conversation is over (the core stopped waiting for you, a tap, the mic taken away): the mic is let go
+  endConvo(force = false) {
+    if (!this.convo && !force) return;
+    this.convo = false; this.seg = null; this.pre = []; this.preN = 0;
+    if (!this.always && this.state !== "listening") this._close();
+    this.level(0);
+    this.onConvo?.(false);
   }
 
   // always listening on or off
@@ -70,8 +102,8 @@ export class Talker {
       await this._open();                                   // throws if the mic is refused
       this.always = true;
     } else {
-      this.always = false; this.seg = null;
-      if (this.state !== "listening") this._close();
+      this.always = false;
+      if (!this.convo) { this.seg = null; if (this.state !== "listening") this._close(); }
     }
   }
 
@@ -98,11 +130,13 @@ export class Talker {
       this.chunks.push(x); this.n += x.length;
       if (speech) { this.voiced += ms; this.quiet = 0; } else this.quiet += ms;
       this._level(rms);
-      // you stopped talking (after saying something), or it went on too long: send it
-      if ((this.voiced > 300 && this.quiet > 1100) || performance.now() - this.t0 > 30000) this.stop(true);
+      // you stopped talking (after saying something), or it went on too long: send it; nothing said: let it go
+      const long = performance.now() - this.t0;
+      if ((this.voiced > 300 && this.quiet > 1100) || long > 30000) this.stop(true);
+      else if (this.voiced < 250 && long > 8000) this.stop(false);
       return;
     }
-    if (!this.always) return;
+    if (!this.open) return;
     // always listening: a sentence starts with the voice (the moment before it included) and ends with its silence
     if (!this.seg) {
       this.pre.push(x); this.preN += x.length;
@@ -118,7 +152,7 @@ export class Talker {
       this.seg = null; this.pre = []; this.preN = 0;
       this.level(0);
       if (g.voiced > 350)                                    // a cough or a knock is not a sentence
-        this.send({ type: "talk_audio", continuous: true, sample_rate: 16000, pcm16: toPcm16(g.chunks, g.n, this.ctx.sampleRate) });
+        this.send({ type: "talk_audio", continuous: true, convo: this.convo, sample_rate: 16000, pcm16: toPcm16(g.chunks, g.n, this.ctx.sampleRate) });
     }
   }
 
@@ -126,14 +160,14 @@ export class Talker {
   stop(send = true) {
     if (this.state !== "listening") return;
     this.state = "sending"; this.on("sending");
-    if (!this.always) this._close();
+    if (!this.open) this._close();
     this.level(0);
     if (!send || this.voiced < 250) {
       this.send({ type: "talk_cancel" });
     } else {
-      this.send({ type: "talk_audio", sample_rate: 16000, pcm16: toPcm16(this.chunks, this.n, this.ctx.sampleRate) });
+      this.send({ type: "talk_audio", convo: this.convo, sample_rate: 16000, pcm16: toPcm16(this.chunks, this.n, this.ctx.sampleRate) });
     }
-    this.chunks = []; this.pre = []; this.preN = 0;
+    this.chunks = []; this.pre = []; this.preN = 0; this.seg = null;
     this.state = "idle"; this.on("idle");
   }
 }

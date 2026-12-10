@@ -20,7 +20,7 @@ Todo funciona en local: el reconocimiento de voz, la voz y el LLM (a través de 
   - **Híbrido**, el modo por defecto: la llamas por su nombre («Echo, …», «Oye Echo, …» o «…, Echo?») y, cuando termina de responder, sigue escuchando unos segundos sin que repitas el nombre.
   - **Solo por su nombre.**
   - **Charla continua**: todo lo que digas es para ella.
-- **Interrumpirla**: di su nombre mientras habla (en charla continua, basta con hablar). «Echo, para» o «calla» la cortan sin pasar por la IA.
+- **Interrumpirla**: di su nombre mientras habla, o «para», «calla» (la cortan sin pasar por la IA). Otras voces de la sala, un vídeo o su propia voz no la cortan. En charla continua, o con «Cortarla mientras habla: Hablándole» en Ajustes, basta con hablarle por el micro del PC.
 - **No se oye a sí misma ni a lo que suena en el PC.** El micro pasa por el cancelador de eco del propio Windows (el de Teams o Discord), que quita todo lo que suena por los altavoces, de cualquier programa. Si un micro no lo ofrece, usa el de Echo (Speex con la señal de los altavoces). Como red de seguridad, además compara las palabras con lo que suena.
 - **Voz con emociones, en 16 idiomas.** Usa Libra TTS (8 voces, con efecto anime WORLD opcional). Cada frase lleva una etiqueta de emoción que elige el estilo de la voz y la expresión de la cara. Una revisión sin IA corrige la etiqueta cuando las palabras lo dejan claro (una disculpa es triste, una buena noticia alegre).
 - **Voces guardadas.** Ajusta idioma, voz, ritmo, tono y timbre, y guárdalo con un nombre para elegirlo después de un clic.
@@ -99,7 +99,10 @@ Los modelos van en `models/` (no están en el repo):
 Con Echo abierto, **`http://localhost:8770/`** muestra la misma pantalla y **`/settings.html`** los mismos ajustes. Todo va por el núcleo: lo que cambias en el navegador o en la app se ve al momento en el otro y queda guardado. El botón de silenciar es de cada uno: en la app silencia el micro del PC; en un navegador o un móvil, solo el micro de esa página.
 
 - Su voz suena en **una sola pantalla**: aquella desde la que le hablas o escribes; si le hablas al micro del PC, en la app. Las demás mueven la boca en silencio.
-- **Hablarle desde el móvil u otro PC**: escucha siempre, como el micro del PC: di su nombre y te oye (se quita en su menú, con pulsación larga o botón derecho). También puedes tocar el botón del micro y hablar sin decir su nombre. En el propio PC (localhost) el navegador no escucha solo, porque ya lo hace el micro del PC. Si el PC y el móvil oyen la misma frase, cuenta una vez. El micro del navegador necesita https (el VPS) o localhost.
+- **Hablarle desde el móvil u otro PC**, con el botón del micro y sin decir su nombre:
+  - **Un toque**: una conversación. Envía lo que dices al callarte y, cuando responde, sigue escuchando sin el nombre; si la dejas un rato sin hablarle, termina y el micro se cierra. Otro toque mientras te espera la termina.
+  - **Mantenerlo pulsado**: una sola frase. Se envía al soltar y el micro se cierra.
+  - **Escuchar siempre** (en su menú, con pulsación larga o botón derecho; se recuerda en ese dispositivo): el micro queda abierto como el del PC y la llamas por su nombre. Viene apagado. Si el PC y el móvil oyen la misma frase, cuenta una vez. El micro del navegador necesita https (el VPS) o localhost.
 - La primera vez, el navegador pide un clic para dejar sonar el audio.
 - **Desde internet**, con tu dominio: activa «Desde internet, por tu VPS» en la misma tarjeta. Lo que llega del VPS por WireGuard (10.0.0.1) ya ha pasado por Authelia y entra.
 - **Otros dispositivos de tu red** (móvil, tablet): actívalo en Ajustes › General › Navegador y abre la dirección que aparece allí (http://IP-del-PC:8770/). Sin clave: entra cualquier dispositivo de tu red local; desde internet solo por el VPS.
