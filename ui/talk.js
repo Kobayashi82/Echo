@@ -67,6 +67,7 @@ export class Talker {
   async start() {
     if (this.state !== "idle") return;
     this.state = "starting"; this.on("starting");
+    this.down = true;          // the button is still pressed: held down, only letting go sends it
     try { await this._open(); }
     catch (e) { this.state = "idle"; this.on("idle"); throw e; }
     this.chunks = [...this.pre]; this.n = this.preN;        // with always listening, what was just said counts too
@@ -80,6 +81,7 @@ export class Talker {
   // the button let go: held down, the sentence goes now and nothing stays open; a tap, the conversation goes on.
   // (let go while the mic was still opening: decided as soon as it is open)
   release(held) {
+    this.down = false;
     if (this.state === "starting") { this.released = held; return; }
     if (this.state !== "listening") return;
     if (held) { this.convo = false; this.stop(true); this.endConvo(true); }
@@ -130,10 +132,11 @@ export class Talker {
       this.chunks.push(x); this.n += x.length;
       if (speech) { this.voiced += ms; this.quiet = 0; } else this.quiet += ms;
       this._level(rms);
-      // you stopped talking (after saying something), or it went on too long: send it; nothing said: let it go
+      // you stopped talking (after saying something), or it went on too long: send it; nothing said: let it go.
+      // While the button is held down a pause doesn't end it: letting go does
       const long = performance.now() - this.t0;
-      if ((this.voiced > 300 && this.quiet > 1100) || long > 30000) this.stop(true);
-      else if (this.voiced < 250 && long > 8000) this.stop(false);
+      if ((this.voiced > 300 && this.quiet > 1100 && !this.down) || long > 30000) this.stop(true);
+      else if (this.voiced < 250 && long > 8000 && !this.down) this.stop(false);
       return;
     }
     if (!this.open) return;
@@ -151,7 +154,7 @@ export class Talker {
     if (g.quiet > 900 || performance.now() - g.t0 > 30000) {
       this.seg = null; this.pre = []; this.preN = 0;
       this.level(0);
-      if (g.voiced > 350)                                    // a cough or a knock is not a sentence
+      if (g.voiced > 180)                    // a knock is not a sentence (a short «para» is; a cough comes back empty)
         this.send({ type: "talk_audio", continuous: true, convo: this.convo, sample_rate: 16000, pcm16: toPcm16(g.chunks, g.n, this.ctx.sampleRate) });
     }
   }

@@ -58,10 +58,26 @@ def is_stop(text: str) -> bool:
     return w in STOP_WORDS
 
 
+# said around a stop word: «vale, para», «he dicho que pares», «para ya, por favor»
+STOP_BEFORE = {"vale", "oye", "eh", "ey", "hey", "bueno", "venga", "pues", "ok", "okay", "he", "te", "dicho", "que", "ya", "no",
+               "please", "i", "said", "just", "so", "oh"}
+STOP_AFTER = {"ya", "por", "favor", "please", "now", "ahora", "un", "momento", "porfa", "eh"}
+STOP_ROOTS = {"para", "pares", "parate", "calla", "callate", "stop", "basta", "silencio", "quiet", "enough", "cancela", "cancel"}
+
+
 def cuts_her(text: str) -> bool:
-    """A stop word said while she talks: «para», «calla», «stop»; a lone «ya» is nodding along, not an order."""
-    words = re.findall(r"\w+", text.lower())
-    return is_stop(text) and not (len(words) == 1 and words[0] in BACKCHANNEL)
+    """A stop word said while she talks: «para», «calla», «stop», also with a little around it («vale, para», «he
+    dicho que pares»); a lone «ya» or «vale» is nodding along, not an order."""
+    words = re.findall(r"\w+", "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c)))
+    if len(words) == 1 and words[0] in BACKCHANNEL:
+        return False
+    if is_stop(text):
+        return True
+    roots = [i for i, w in enumerate(words) if w in STOP_ROOTS]
+    if not roots or len(words) > 6:
+        return False
+    i = roots[0]
+    return all(w in STOP_BEFORE for w in words[:i]) and all(w in STOP_AFTER or w in STOP_ROOTS for w in words[i + 1:])
 
 
 YES = {"si", "sí", "vale", "claro", "hazlo", "adelante", "venga", "ok", "okay", "yes", "yeah", "yep", "sure", "do it", "go ahead", "por supuesto", "de acuerdo"}

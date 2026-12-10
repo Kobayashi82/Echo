@@ -68,6 +68,18 @@ KEEP_LEAD, KEEP_TAIL, FADE = 0.03, 0.06, 0.012
 PAUSES = ((r"\.\.\.$|…$", 500), (r"[?!][\"')\]]*$", 420), (r"\.[\"')\]]*$", 380), (r"[,;:—–-]$", 160))
 
 
+# how a word must sound in a language whose rules read it wrong: her name «Echo» read with Spanish rules is «hecho»
+# (/ˈe.tʃo/); she says «Eco». Only what Libra reads changes: the subtitles and the conversation keep «Echo». The verb
+# («te echo de menos», «lo echo») is lower case or followed by «de menos», and stays.
+SAY_AS = {"es": [(re.compile(r"\bEcho\b(?! de menos)"), "Eco"), (re.compile(r"\bECHO\b"), "ECO")]}
+
+
+def spoken(text: str, lang: str) -> str:
+    for pat, sub in SAY_AS.get(lang, []):
+        text = pat.sub(sub, text)
+    return text
+
+
 def pause_after(text: str) -> int:
     """How long to wait after a piece, from how it ends (ms)."""
     t = text.strip()
@@ -170,12 +182,13 @@ class Voice:
         t0 = time.perf_counter()
         pace = self.pace if self.pace in ("slow", "fast") else None
         lang = written_in(text, self.language)      # a Spanish sentence is never read with English rules, nor the reverse
-        raw = self.libra.synthesize(text, voice=self.voice, lang=lang, style=style, pace=pace, seed=seed)
+        said = spoken(text, lang)                   # «Echo» in Spanish: «Eco», not «hecho»
+        raw = self.libra.synthesize(said, voice=self.voice, lang=lang, style=style, pace=pace, seed=seed)
         t1 = time.perf_counter()
         sr = self.sample_rate
         # effect and alignment in parallel (both CPU; alignment listens to the clean voice)
         fx = self._pool.submit(anime, raw, sr, self.pitch, self.formant) if self.effect else None
-        words = re.sub(r"\s+", " ", re.sub(r"<[^>]*>", " ", text)).strip()      # <laugh> is sound, not words
+        words = re.sub(r"\s+", " ", re.sub(r"<[^>]*>", " ", said)).strip()      # <laugh> is sound, not words
         al = (self._pool.submit(self.aligner.visemes_fast, raw, sr, words, lang) if self.fast_align or lang != "en"
               else self._pool.submit(self.aligner.visemes, raw, sr, words))
         phonemes, visemes, heard = al.result()
