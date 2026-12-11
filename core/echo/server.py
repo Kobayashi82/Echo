@@ -427,8 +427,9 @@ class Core:
         await self.gpu_blocked(why)
 
     async def gpu_blocked(self, why: str):
-        """No GPU now (a game or GPU Swap's pause): the screen says so instead of a silent wait."""
-        await self.send({"type": "note", "key": f"gpu_{why}" if why in ("juego", "pausa") else "gpu_pausa"})
+        """No GPU now (a game, GPU Swap's pause, or she doesn't fit): the screen says so instead of a silent wait.
+        Any other reason gets its own note, not «pausa» (on 2026-12-11 «no_cabe» showed as a pause that wasn't)."""
+        await self.send({"type": "note", "key": f"gpu_{why}" if why in ("juego", "pausa", "no_cabe") else "gpu_otro"})
         await asyncio.sleep(4)
         await self.send({"type": "note", "key": None})
 
