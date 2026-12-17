@@ -9,6 +9,8 @@ Meanwhile, a face of light on the screen listens, thinks, talks with a lip-synce
 
 [Español](README.md) · **English**
 
+![Echo's face](docs/images/echo.jpg)
+
 </div>
 
 Everything runs locally: speech recognition, the voice and the LLM (through an OpenAI-compatible server, such as Llama-Swap or llama.cpp).

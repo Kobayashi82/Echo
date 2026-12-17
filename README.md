@@ -9,6 +9,8 @@ Mientras tanto, una cara de luz en la pantalla escucha, piensa, habla con la boc
 
 **Español** · [English](README.en.md)
 
+![La cara de Echo](docs/images/echo.jpg)
+
 </div>
 
 Todo funciona en local: el reconocimiento de voz, la voz y el LLM (a través de un servidor compatible con OpenAI, como Llama-Swap o llama.cpp).
