@@ -78,7 +78,7 @@ cd core && uv sync          # Python environment (torch cu130, Libra, Paradee, P
 cd ../app && npm install    # Electron
 ```
 
-The models go in `models/` (they're not in the repo):
+The models go in `models/` (they're not in the repo). Inside K-Lab (`K-Lab\Texto\Echo`) the ones in `K-Lab\Modelos` are used:
 
 - `models/libra/` is [Ekam/Libra-TTS](https://huggingface.co/Ekam/Libra-TTS) (Apache 2.0).
 - `models/parakeet-v3/` downloads by itself the first time (Parakeet TDT 0.6B v3, int8, from onnx-asr).

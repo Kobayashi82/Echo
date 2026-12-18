@@ -295,7 +295,8 @@ if __name__ == "__main__":
     sf.write(out / "raw.wav", r, 16000); sf.write(out / "aec.wav", c, 16000)
     try:
         import onnx_asr
-        asr = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", str(Path(__file__).resolve().parents[2] / "models" / "parakeet-v3"), quantization="int8")
+        from .voice import PARAKEET_DIR
+        asr = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", str(PARAKEET_DIR), quantization="int8")
         print("raw heard:", asr.recognize(r[:16000 * 20], sample_rate=16000))
         print("aec heard:", asr.recognize(c[:16000 * 20], sample_rate=16000))
     except Exception as e:

@@ -12,14 +12,14 @@ import threading
 
 import numpy as np
 
-from .config import ROOT
+from .config import model_dir
 from .store import DATA_DIR
 
 LOG = logging.getLogger("echo")
 REPO = "onnx-community/embeddinggemma-300m-ONNX"
 REVISION = "5090578d9565bb06545b4552f76e6bc2c93e4a66"
 FILES = ["onnx/model_quantized.onnx", "onnx/model_quantized.onnx_data", "tokenizer.json"]
-MODEL_DIR = ROOT / "models" / "embeddinggemma"
+MODEL_DIR = model_dir("embeddinggemma", "Texto/EmbeddingGemma 300M")
 CACHE_FILE = DATA_DIR / "vectors.npz"
 MAX_TOKENS = 256
 

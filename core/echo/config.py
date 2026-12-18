@@ -7,6 +7,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = ROOT / "config"
+KLAB = ROOT.parents[1]        # K-Lab's folder: Echo lives in Texto\Echo, next to the engines and everyone's models
+
+
+def model_dir(name: str, shared: str) -> Path:
+    """Where a model is: in her own models/ if it is there, else with K-Lab's (K-Lab/Modelos)."""
+    own = ROOT / "models" / name
+    return own if own.exists() or not (KLAB / "Modelos").is_dir() else KLAB / "Modelos" / shared
+
 CONFIG_FILE = CONFIG_DIR / "config.json"
 
 # The avatar: who she is. Editable in the settings; later there can be several.
@@ -37,7 +45,7 @@ DEFAULTS = {
         "new_topic_hours": 6,
         "unload_on_exit": True,    # closing Echo frees her model from the GPU (only hers)
         "keep_minutes": 30,        # her model and her voice stay loaded this long after the last turn, then leave the GPU (0: the server decides)
-        "start_command": r"E:\ProjectAI\LLM\Llama-Swap\Llama-Swap.vbs",
+        "start_command": str(KLAB / "Motores" / "Llama-Swap" / "Llama-Swap.vbs"),
     },
     "avatar": DEFAULT_AVATAR,
     # the active voice; «preset» is the saved voice it came from (see «voices»)

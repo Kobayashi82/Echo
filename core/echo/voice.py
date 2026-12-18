@@ -14,12 +14,12 @@ from pathlib import Path
 
 import numpy as np
 
+from .config import model_dir
 from .voicefx import anime
 
-ROOT = Path(__file__).resolve().parents[2]
 LOG = logging.getLogger("echo")
-LIBRA_DIR = ROOT / "models" / "libra"
-PARAKEET_DIR = ROOT / "models" / "parakeet-v3"
+LIBRA_DIR = model_dir("libra", "Voz/Libra")
+PARAKEET_DIR = model_dir("parakeet-v3", "Voz/Parakeet v3")
 
 # emotion tag from the LLM -> Libra style
 STYLE_FOR_EMOTION = {
