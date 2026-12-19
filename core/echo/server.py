@@ -242,7 +242,7 @@ class Core:
         self.turn_t = 0.0           # when it started
         self.turn_heard = False     # whether any of its answer has sounded yet
         self.turn_source = "voice"  # voice | text: a typed conversation doesn't turn the other programs down
-        self.tts_pool = ThreadPoolExecutor(1, thread_name_prefix="tts")   # Libra (CUDA graphs) on one thread
+        self.tts_pool = ThreadPoolExecutor(1, thread_name_prefix="tts")   # her voice: one sentence after another
         self.cpu_pool = ThreadPoolExecutor(2, thread_name_prefix="cpu")
         self.voice = None
         self.gpu = None             # GPU Swap's turns (gpu.py)
@@ -334,7 +334,6 @@ class Core:
             self.tts_pool, lambda: Voice(v["name"], v["pitch"], v["formant"], v["effect"], v.get("language", "en"), v.get("pace", "normal")))
         from .gpu import Gpu
         self.gpu = Gpu(self)                     # turns on the shared GPU (GPU Swap)
-        self.voice.on_change = self.gpu.libra
         self.asr = self.voice.asr
         try:
             self.echo = EchoProcessor()
@@ -1059,7 +1058,7 @@ class Core:
 
     def load_voice(self):
         """Libra starts loading (on the TTS thread, so what she says next waits for it, in order)."""
-        if self.voice and not self.voice.loaded:
+        if self.voice:                           # even if it was: K-Lab may have freed it meanwhile
             asyncio.get_running_loop().run_in_executor(self.tts_pool, self.voice.load)
 
     # ---------- screens: which one speaks ----------

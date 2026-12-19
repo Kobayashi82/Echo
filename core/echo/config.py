@@ -81,7 +81,7 @@ DEFAULTS = {
     "display": {"face": "screen", "mode": "screen", "monitor": 1, "desktop_size": 520},
     # K-Desktop through its web API (kdesktop.py); the token is a secret (vault.py). hidden: its hidden commands too
     "kdesktop": {"enabled": True, "url": "http://localhost:2502", "hidden": False, "ask": False},
-    # GPU Swap (E:\ProjectAI\GPU Swap, gpu.py): turns on the GPU shared with Radio Slop and Anyone. Not running: as before
+    # K-Lab's GPU turns (gpu.py; it was GPU Swap): turns on the GPU shared with Radio Slop and Anyone. Not running: as before
     "gpuswap": {"url": "http://127.0.0.1:8095"},
     # MCP servers (tools/mcp.py): [{name, command, args, env, url, enabled}]; started when used, stopped when idle
     "mcp": {"servers": []},

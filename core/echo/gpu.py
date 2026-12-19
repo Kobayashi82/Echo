@@ -1,12 +1,12 @@
-"""Echo and GPU Swap (E:\\ProjectAI\\GPU Swap): the GPU is shared with Radio Slop and Anyone.
+"""Echo and the GPU turns that K-Lab gives (port 8095; it was K-Lab, and the client file keeps its name).
 
 - While she listens, thinks or talks, Echo holds an «immediate» turn (her model + Libra): it never waits; whatever runs
   in the background (a Radio Slop song) is cut to make room. Back at rest she lets it go.
-- Libra stays loaded between turns (so a pause doesn't cost a reload). Echo tells GPU Swap when it loads and frees
-  it; if something else needs the room, GPU Swap asks for it («suelta libra») and she frees it.
-- Her model is shared: freeing it goes through GPU Swap, which leaves it alone if somebody else is using it.
+- Libra is in K-Lab's voice service («voz»), which serves one program at a time: her turn cuts Radio Slop's voice too. It
+  stays loaded between turns (so a pause doesn't cost a reload), and K-Lab frees it if something else needs the room.
+- Her model is shared: freeing it goes through K-Lab, which leaves it alone if somebody else is using it.
 - A game or the manual pause: no turn. She says so on the screen instead of using the GPU.
-- GPU Swap not running: everything as before (the turn is granted at once, nothing is asked).
+- K-Lab not running: everything as before (the turn is granted at once, nothing is asked).
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ CLIENT = "echo"
 
 
 def model_resource(model: str) -> str:
-    """GPU Swap's name for her model: «qwen4» for the Strata entry (since 2026-12-09), «bonsai» for the others."""
+    """K-Lab's name for her model: «qwen4» for the Strata entry (since 2026-12-09), «bonsai» for the others."""
     return "qwen4" if "qwen4" in (model or "").lower() else "bonsai"
 
 
@@ -32,7 +32,6 @@ class Gpu:
         self.turn: gs.Turno | None = None
         self._lock = asyncio.Lock()
         self._watch: asyncio.Task | None = None
-        self.avisos = gs.Avisos(CLIENT, {"libra": self._drop_libra}, url=self.url)
 
     def llm_resource(self) -> str:
         return model_resource(self.core.cfg.get("llm", {}).get("model", ""))
@@ -44,7 +43,7 @@ class Gpu:
             if self.turn is not None and not self.turn.cancelado():
                 return None
             try:
-                t = await asyncio.to_thread(gs.pedir, CLIENT, [self.llm_resource(), "libra"], "inmediata", 30, url=self.url)
+                t = await asyncio.to_thread(gs.pedir, CLIENT, [self.llm_resource(), "voz"], "inmediata", 30, url=self.url)
             except gs.Denegado as e:
                 LOG.info("gpu: no turn (%s)", e.motivo)
                 return e.motivo
@@ -75,28 +74,11 @@ class Gpu:
                 return
             await asyncio.sleep(0.2)
 
-    # ---------- Libra ----------
-    def libra(self, loaded: bool):
-        """Called by the voice when Libra loads or leaves the GPU (any thread)."""
-        self.avisos.cargado("libra", loaded)
-
-    def _drop_libra(self):
-        """GPU Swap needs the room (called on the notices' thread)."""
-        loop = self.core.loop
-        if loop is None or self.core.state != "idle":
-            return
-        LOG.info("gpu: GPU Swap asks for Libra's room")
-        fut = asyncio.run_coroutine_threadsafe(self.core.drop_voice(), loop)
-        fut.result(30)
-
     # ---------- her model ----------
     async def free_llm(self) -> bool | None:
-        """Frees her (shared) model through GPU Swap. None when GPU Swap isn't running."""
+        """Frees her (shared) model through K-Lab. None when K-Lab isn't running."""
         done = await asyncio.to_thread(gs.liberar, [self.llm_resource()], url=self.url)
         if done is None:
             return None
         LOG.info("gpu: free her model: %s", done or "nothing freed (not loaded, or another program is using it)")
         return bool(done)
-
-    def close(self):
-        self.avisos.cerrar()

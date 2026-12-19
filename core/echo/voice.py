@@ -14,12 +14,13 @@ from pathlib import Path
 
 import numpy as np
 
+from . import gpuswap_cliente as gs
 from .config import model_dir
+from .klabvoice import URL, Parakeet, VoiceService
 from .voicefx import anime
 
 LOG = logging.getLogger("echo")
-LIBRA_DIR = model_dir("libra", "Voz/Libra")
-PARAKEET_DIR = model_dir("parakeet-v3", "Voz/Parakeet v3")
+LIBRA_DIR = model_dir("libra", "Voz/Libra")        # only its config.json (languages) is read here
 
 # emotion tag from the LLM -> Libra style
 STYLE_FOR_EMOTION = {
@@ -114,21 +115,20 @@ def trim(pcm: np.ndarray, sr: int, db: float = -42) -> tuple[np.ndarray, float]:
 
 class Voice:
     def __init__(self, voice: str = "nina", pitch: float = 1.35, formant: float = 1.12, effect: bool = True,
-                 language: str = "en", pace: str = "normal"):
-        import onnx_asr
+                 language: str = "en", pace: str = "normal", url: str = URL):
         from .align import Aligner
         from .tts import TTS
 
         self.voice, self.pitch, self.formant, self.effect = voice, pitch, formant, effect
         self.language, self.pace = language, pace
         self.fast_align = True
-        # Libra (the only part on the GPU, ~1.9 GB) loads when she has something to say and is freed after a while
-        # without talking (load / unload, called on the TTS thread). Parakeet, the aligner and the rest run on the CPU.
-        self.libra = None
-        self.on_change = None   # called with True / False when Libra loads or leaves the GPU (tells GPU Swap)
+        # Libra (GPU) and Parakeet (CPU) live in K-Lab's voice service, shared with the other programs. Libra loads when
+        # she has something to say and is freed after a while without talking (load / unload, on the TTS thread).
+        self.service = VoiceService(url)
+        self.loaded = False     # she asked for it; K-Lab may free it on its own, and then it loads again by itself
         self.sample_rate = json.loads((LIBRA_DIR / "config.json").read_text(encoding="utf-8"))["sample_rate"]
-        asr = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", str(PARAKEET_DIR), quantization="int8")
-        self.asr = asr
+        self.service.load("parakeet")
+        self.asr = asr = Parakeet(self.service)
         self.aligner = Aligner(asr.with_timestamps(), TTS(voice="af_heart", threads=2))
         self._pool = ThreadPoolExecutor(2)
         try:                                        # warm-up of the CPU parts (misaki, ONNX sessions), no GPU
@@ -136,35 +136,21 @@ class Voice:
         except Exception as e:
             LOG.info("voice: aligner warm-up: %s", e)
 
-    @property
-    def loaded(self) -> bool:
-        return self.libra is not None
-
     def load(self):
-        """Libra onto the GPU, warmed up (CUDA graphs): a few seconds, while her model loads too."""
-        if self.libra is not None:
-            return
-        from libra_tts import LibraTTS
+        """Libra onto the GPU (a few seconds if it wasn't there, nothing if it was)."""
         t0 = time.perf_counter()
-        self.libra = LibraTTS(str(LIBRA_DIR))
-        self.libra.synthesize("Hi there.", voice=self.voice, lang="en", style="cheerful")
-        LOG.info("voice: Libra loaded in %d ms", 1000 * (time.perf_counter() - t0))
-        if self.on_change:
-            self.on_change(True)
+        self.service.load("libra")
+        if not self.loaded:
+            LOG.info("voice: Libra ready in %d ms", 1000 * (time.perf_counter() - t0))
+        self.loaded = True
 
     def unload(self):
-        """Frees the GPU from Libra."""
-        if self.libra is None:
+        """She won't talk for a while: K-Lab frees the GPU from Libra, unless another program is using it."""
+        if not self.loaded:
             return
-        import gc
-
-        import torch
-        self.libra = None
-        gc.collect()
-        torch.cuda.empty_cache()
-        LOG.info("voice: Libra unloaded")
-        if self.on_change:
-            self.on_change(False)
+        self.loaded = False
+        freed = gs.liberar(["voz"])
+        LOG.info("voice: %s", "Libra unloaded" if freed else "Libra left where it is (another program is using it)")
 
     def configure(self, v: dict):
         """The active voice from the config (voice.*): Libra speaker, language, pace and the anime effect."""
@@ -178,12 +164,12 @@ class Voice:
         return {k: v["name"] for k, v in langs.items()}
 
     def say(self, text: str, style: str | None = "cheerful", seed: int = 0) -> Utterance:
-        self.load()
         t0 = time.perf_counter()
         pace = self.pace if self.pace in ("slow", "fast") else None
         lang = written_in(text, self.language)      # a Spanish sentence is never read with English rules, nor the reverse
         said = spoken(text, lang)                   # «Echo» in Spanish: «Eco», not «hecho»
-        raw = self.libra.synthesize(said, voice=self.voice, lang=lang, style=style, pace=pace, seed=seed)
+        raw = self.service.speak(said, self.voice, lang, style, pace, seed)
+        self.loaded = True
         t1 = time.perf_counter()
         sr = self.sample_rate
         # effect and alignment in parallel (both CPU; alignment listens to the clean voice)

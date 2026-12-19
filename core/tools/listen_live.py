@@ -2,11 +2,10 @@
 import sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import onnx_asr
 from echo.aec import EchoProcessor
 from echo.listen import Listener
-from echo.voice import PARAKEET_DIR
-asr = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", str(PARAKEET_DIR), quantization="int8")
+from echo.klabvoice import Parakeet, VoiceService
+asr = Parakeet(VoiceService())
 cfg = {"vad_threshold": 0.5, "min_silence_ms": 600, "min_speech_ms": 250, "enabled": True}
 from echo.aec import now_tick
 import difflib

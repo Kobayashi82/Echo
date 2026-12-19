@@ -67,14 +67,15 @@ Todo funciona en local: el reconocimiento de voz, la voz y el LLM (a través de 
 
 ## Requisitos
 
-- Windows 10/11 con una gráfica NVIDIA (CUDA 13). Libra usa unos 1,8 GB de VRAM.
+- Windows 10/11 con una gráfica NVIDIA (CUDA 13). Libra usa unos 2 GB de VRAM.
+- [K-Lab](https://gitea.kobayashi82.net/Kobayashi82/K-Lab): su servicio de voz (Libra y Parakeet, en el puerto 8082) la hace hablar y oír.
 - [uv](https://docs.astral.sh/uv/) y Node.js.
 - Un servidor LLM compatible con OpenAI. Por defecto, Llama-Swap en `http://localhost:8082/v1` con el modelo `strata-qwen4-35b-a3b-shared:nothink` (Qwen4 35B A3B servido por Strata). Si no responde, Echo lo arranca con el comando configurado.
 
 ## Instalación
 
 ```sh
-cd core && uv sync          # entorno de Python (torch cu130, Libra, Paradee, Parakeet...)
+cd core && uv sync          # entorno de Python (Silero, Paradee...)
 cd ../app && npm install    # Electron
 ```
 
@@ -118,7 +119,7 @@ Echo.vbs            lanzador sin consola
 app/                Electron: ventanas, bandeja, arranque del núcleo
 ui/                 index.html (pantalla), settings.html, lipsync.js, faces/
 core/echo/          server.py (turnos, WebSocket), web.py (páginas en el navegador y quién puede entrar), listen.py (micrófono + VAD), wincapture.py (cancelación de eco de Windows), aec.py (la de Speex),
-                    voice.py (Libra + efecto + visemas), voicefx.py, align.py, tts.py (Paradee: fonemas y duraciones),
+                    voice.py (Libra + efecto + visemas), klabvoice.py (la voz y el oído, en K-Lab), voicefx.py, align.py, tts.py (Paradee: fonemas y duraciones),
                     config.py (ajustes y avatar), brain.py, turn.py, quick.py (frases fijas), claims.py (lo que dice que ha hecho), emotion.py, memory.py, meaning.py (EmbeddingGemma),
                     knowledge.py (lo que sabe), doctext.py (el texto de los documentos), tools/ (herramientas, MCP, escritorio y archivos)
 core/bin/           speexdsp.dll
